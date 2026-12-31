@@ -29,6 +29,7 @@
         <span class="counter">🐑 <b id="count"></b></span>
         <span class="counter points" title="金币">🪙 <b id="coins"></b></span>
         <span class="counter yarn" title="羊毛"><span id="woolIcon" class="wool-icon" aria-hidden="true">🧶</span> <b id="woolCount"></b></span>
+        <button id="dailyBtn" aria-label="每日牧场任务">📋 每日</button>
         <button id="album">图鉴</button>
       </div>
     </header>
@@ -191,6 +192,10 @@
       <button id="companionToggle" aria-expanded="false" aria-label="伙伴技能说明" aria-controls="companionDesc">?</button>
       <small id="companionDesc"></small>
     </section>
+    <div id="boosterBar" role="group" aria-label="闯关道具" hidden>
+      <button id="useHammer" class="booster-btn"></button>
+      <button id="useExtraMoves" class="booster-btn"></button>
+    </div>
     <div class="play">
       <div id="grid" aria-label="消除棋盘"></div>
       <div id="effects" aria-hidden="true"></div>

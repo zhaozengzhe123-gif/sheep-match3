@@ -2,6 +2,16 @@
   const game = globalThis.SheepMatch3 = globalThis.SheepMatch3 || {};
   game.DATA = {
     DEV_MODE: true,
+    BOOSTERS: {
+      hammer: { id: 'hammer', name: '小木锤', icon: '🔨', desc: '敲除任意 1 格并剥 1 层泥（不耗步）', coins: 45, wool: 1, maxPerGame: 2, starter: 1 },
+      extraMoves: { id: 'extraMoves', name: '+3 步', icon: '🍬', desc: '本局立即增加 3 步', coins: 60, wool: 2, maxPerGame: 2, starter: 1 }
+    },
+    DAILY_QUESTS: [
+      { id: 'pet', name: '温柔问候', desc: '在牧场摸摸小羊 3 次', target: 3, coins: 40, wool: 1, boosters: {} },
+      { id: 'harvest', name: '丰收羊毛', desc: '收取 2 次羊毛泡泡', target: 2, coins: 50, wool: 0, boosters: { hammer: 1 } },
+      { id: 'clear', name: '牧场小试', desc: '通关任意普通关卡 1 次', target: 1, coins: 60, wool: 2, boosters: { extraMoves: 1 } }
+    ],
+    DAILY_BONUS: { coins: 80, wool: 3, boosters: {} },
     ONBOARDING_CONFIG: { starterLevelId: 1, starterSkillType: 'extra_moves', rewardCoins: 60, rewardWool: 3 },
     ECONOMY: { levelWinCoins: [0, 30, 50, 80], repeatThreeStarCoins: 25, fullAlbumCoins: 60, defenseWinCoins: 60, rescueWinCoins: 80, woolCooldownMs: 45000, woolPerHarvest: 1 },
     SHEEP_MOODS: {

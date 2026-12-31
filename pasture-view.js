@@ -1,6 +1,6 @@
 (() => {
   const game = globalThis.SheepMatch3 = globalThis.SheepMatch3 || {};
-  function createPastureView({ store, session, ui, home, show, picker, visit, openWarehouse, startTicker, onOnboardingChange, openShepherd, openRescue }) {
+  function createPastureView({ store, session, ui, home, show, picker, visit, openWarehouse, startTicker, onOnboardingChange, onDailyChange, openShepherd, openRescue }) {
     const { DATA, Audio: audio } = game;
     const { SHEEP_CATALOG, TILES } = DATA;
     const { $, modal, motion, node, button, illustrated, avatar, sheepRow } = ui;
@@ -98,6 +98,7 @@
       hideBubble();
       const result = store.petSheep(a.id);
       session.save = result.save;
+      onDailyChange?.();
       if (!session.save.onboarding?.dismissed && !session.save.onboarding?.petted) {
         session.save = store.updateOnboarding({ petted: true });
         onOnboardingChange?.();
@@ -144,6 +145,7 @@
         total = result.woolAdded;
         ids = result.harvestedIds;
       }
+      onDailyChange?.();
       if (!total) return resumeStage();
       if (!session.save.onboarding?.dismissed && !session.save.onboarding?.harvested) {
         session.save = store.updateOnboarding({ harvested: true });

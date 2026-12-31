@@ -122,12 +122,21 @@ check(wolf["trackGoal"] == 3 and wolf["captureRescueChances"] == 5 and wolf["def
       set(wolf["rescueByRarity"]) == {"normal", "rare", "hidden"}, "wolf battles and chances")
 check(data.get("ONBOARDING_CONFIG") == dict(starterLevelId=1, starterSkillType="extra_moves",
       rewardCoins=60, rewardWool=3), "M12 starter and onboarding rewards")
-fields = """starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
+boosters = data["BOOSTERS"]
+check(set(boosters) == {"hammer", "extraMoves"} and
+      {key: (b["id"], b["coins"], b["wool"], b["starter"], b["maxPerGame"]) for key,b in boosters.items()} ==
+      {"hammer": ("hammer",45,1,1,2), "extraMoves": ("extraMoves",60,2,1,2)}, "M23 booster costs, starting stock and limits")
+quests = data["DAILY_QUESTS"]
+check(len(quests) == 3 and [(q["id"], q["target"], q["coins"], q["wool"], q["boosters"]) for q in quests] ==
+      [("pet",3,40,1,{}), ("harvest",2,50,0,{"hammer":1}), ("clear",1,60,2,{"extraMoves":1})] and
+      data["DAILY_BONUS"] == {"coins":80, "wool":3, "boosters":{}}, "M23 daily quests and bonus")
+fields = """boosters dailyQuests starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
             trackProgress capturedFrom rescueBadges pastureSlots activeSheepId levelFirstThreeStarClaimed activeBattle wolfState rescueChances cooldownGames"""
 check(all(re.search(r"\b" + field + r"\s*:", files["storage.js"]) for field in fields.split()),
       "legacy save fields and per-level streaks")
 for name, methods in {
-    "storage.js": "claimStarterSheep updateOnboarding claimOnboardingReward ensureShopRotation refreshShopManual forceRefreshShop spawnShepherdVisit clearShepherdVisit tickShepherdCooldown buyShepherdOffer load save recordLevelResult unlockSheep addBonusPoints placeOnPasture recallToWarehouse "
+    "storage.js": "consumeBooster getDailyStatus claimDailyQuest claimDailyBonus encodeSaveCode decodeSaveCode exportSaveCode importSaveCode "
+                  "claimStarterSheep updateOnboarding claimOnboardingReward ensureShopRotation refreshShopManual forceRefreshShop spawnShepherdVisit clearShepherdVisit tickShepherdCooldown buyShepherdOffer load save recordLevelResult unlockSheep addBonusPoints placeOnPasture recallToWarehouse "
                   "applyDefenseOutcome applyRescueOutcome tickWolfCooldown advanceWolfTrack unlockAllLevels setRescueChances "
                   "setActiveSheep claimLevelFirstThreeStar saveActiveBattle clearActiveBattle setActivePasture setPastureTime setPastureWeather exchangeSheep claimMilestone "
                   "addCoins addWool addAffection collectAllWool petSheep collectWool markAllWoolReady buyDecoration placeDecoration removeDecoration",
@@ -455,6 +464,15 @@ check(all(t in files["style.css"] for t in (".mood-chatter", ".mood-pill", "chat
           "Pasture.buildDialoguePool(", "capturedNames:", "rescuedName:", "el.dataset.mood")) and
       all(t in selftest for t in ("M20", "P.resolveSheepMood(", "P.formatMoodLine(", "P.triggerRescueCelebration(",
           "celebrate_gather", "butterfly_hop", "chatterCooldown")), "M20 pasture celebrations and ambient chatter")
+booster_ids = {"dailyBtn", "boosterBar", "useHammer", "useExtraMoves"}
+check(booster_ids <= set(ids) and booster_ids <= refs and "'SHEEP1:'" in files["storage.js"] and
+      "'hammer'" in files["engine.js"] and "onDailyChange?.()" in view and
+      all(t in app for t in ("openDailyQuests(", "openBackupModal(", "renderBoosters(", "store.consumeBooster(",
+          "store.exportSaveCode(", "store.importSaveCode(", "saveCodeIn", "saveCodeOut", "boosterUses")) and
+      all(t in files["style.css"] for t in (".daily-row", ".backup-box", ".hammer-targeting", "#boosterBar")) and
+      all(t in selftest for t in ("M23", "type:'hammer'", "restored.boosterUses.hammer", "store.consumeBooster(", "store.getDailyStatus(",
+          "store.claimDailyBonus(", "store.claimDailyQuest(", "S.encodeSaveCode(", "S.decodeSaveCode(",
+          "store.exportSaveCode(", "store.importSaveCode(")), "M23 play controls, daily rewards and backup regression cases")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

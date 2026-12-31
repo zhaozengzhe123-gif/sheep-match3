@@ -985,6 +985,7 @@ addEventListener('DOMContentLoaded', () => {
     check(restored.hp === 400 && restored.moves === 4 && restored.initialMoves === def.moves);
     check(JSON.stringify(restored.board) === JSON.stringify(board));
     check(restored.activeSheepId === 'wool' && restored.skillCharge === 12 && restored.skillUses === 1);
+    check(restored.boosterUses.hammer === 0 && restored.boosterUses.extraMoves === 0);
     check(store.clearActiveBattle().activeBattle === null);
     store.saveActiveBattle(snapshot);
     check(store.applyDefenseOutcome(null,true,C).activeBattle === null);
@@ -1538,6 +1539,103 @@ addEventListener('DOMContentLoaded', () => {
     for (const invalid of [0,-1,Infinity,NaN,'360']) {
       const rect = P.computeCoverRect(960,720,invalid,640);
       check(rect.sx === 0 && rect.sy === 0 && rect.sw === 960 && rect.sh === 720);
+    }
+  });
+
+  test('M23 小木锤单格剥泥、特殊连锁与木栏保护', () => {
+    const board = latin(), hammer = {type:'hammer',row:3,col:3};
+    board[3][3].mud = 2;
+    board[3][4] = fence();
+    const resolveHit = effect => E.resolveSkillEffect(board,effect,types,D.SCORING,seeded(2301));
+    const hit = resolveHit(hammer);
+    const first = hit.steps[0];
+    check(hit.valid && first.cleared.length === 1 && first.mudCleared[0].remaining === 1);
+    check(first.score === D.SCORING.perTile + D.SCORING.mudBonus && first.board[3][3].mud === 1);
+    check(first.clearedTypes[board[3][3].type] === 1 && board[3][3].mud === 2);
+    board[3][3].special = 'row';
+    board[3][5].special = 'bomb';
+    const chain = resolveHit(hammer);
+    check(chain.steps[0].activated.length === 2 && chain.steps[0].blasts.length === 1);
+    check(chain.steps[0].board[3][4].blocked);
+    stable(chain.board);
+    for (const col of [4,1.5,-1,7]) check(!resolveHit({...hammer,col}).valid);
+  });
+  test('M23 道具先扣库存，再扣金币与羊毛，不足时保留余额', () => {
+    const store = memoryStore();
+    check(store.save({version:1}).boosters.hammer === 1);
+    for (const id of ['hammer','extraMoves']) {
+      const def = D.BOOSTERS[id];
+      const stock = store.consumeBooster(id);
+      check(stock.ok && stock.source === 'stock' && stock.save.boosters[id] === 0);
+      store.addCoins(def.coins);
+      check(!store.consumeBooster(id).ok && store.load().coins === def.coins);
+      store.addWool(def.wool);
+      const paid = store.consumeBooster(id);
+      check(paid.ok && paid.source === 'currency' && !paid.save.coins && !paid.save.wool);
+      check(!store.consumeBooster(id).ok);
+    }
+    check(!store.consumeBooster('invalid').ok);
+  });
+  test('M23 狼战重载保留增加的步数与道具使用上限', () => {
+    const store = memoryStore(), def = W.buildDefenseBattle('empty',C);
+    const board = E.createBoard(7,7,types.slice(0,def.tileCount),seeded(2303),def);
+    store.saveActiveBattle({kind:'defense',tier:'empty',board,hp:def.hp,maxHp:def.hp,tileCount:def.tileCount,
+      moves:def.moves+3,initialMoves:def.moves+3,boosterUses:{hammer:2,extraMoves:1}});
+    const restored = store.load().activeBattle;
+    check(restored.moves === def.moves+3 && restored.moves === restored.initialMoves);
+    check(restored.boosterUses.hammer === D.BOOSTERS.hammer.maxPerGame && restored.boosterUses.extraMoves === 1);
+  });
+  test('M23 每日任务、摸头冷却、批量收取、全勤礼袋与本地跨日', () => {
+    let time = new Date(2026,4,9,23,59).getTime();
+    const store = memoryStore(()=>time), [a,b] = catalog;
+    store.unlockSheep(a.id);
+    store.unlockSheep(b.id);
+    store.placeOnPasture(a.id,0);
+    store.placeOnPasture(b.id,1);
+    check(!store.claimDailyQuest('pet').ok && !store.claimDailyBonus().ok);
+    for (let i=0; i<3; i++) store.petSheep(a.id);
+    check(store.load().sheepAffection[a.id] === 2 && store.getDailyStatus().claimableCount === 1);
+    store.markAllWoolReady();
+    store.collectWool(a.id,1,time+45000);
+    store.collectWool(a.id,1,time+45000);
+    check(store.load().dailyQuests.progress.harvest === 1);
+    store.markAllWoolReady();
+    check(store.collectAllWool(1,time+45000).count === 2 && store.load().dailyQuests.progress.harvest === 3);
+    store.recordLevelResult(1,0);
+    check(!store.getDailyStatus().allDone);
+    store.recordLevelResult(1,1);
+    const daily = store.getDailyStatus();
+    check(daily.date === '2026-05-09' && daily.bonusReady && daily.items.every(i=>i.ready));
+    check(store.claimDailyBonus().ok && !store.claimDailyBonus().ok);
+    for (const q of daily.items) check(store.claimDailyQuest(q.id).ok && !store.claimDailyQuest(q.id).ok);
+    const after = store.load();
+    check(after.coins === 230 && after.wool === 9 && !store.getDailyStatus().claimableCount);
+    check(after.boosters.hammer === 2 && after.boosters.extraMoves === 2);
+    time = new Date(2026,4,10).getTime();
+    const next = store.getDailyStatus();
+    check(next.date === '2026-05-10' && !next.bonusClaimed && next.items.every(q=>!q.progress && !q.claimed));
+    check(next.save.coins === after.coins && next.save.boosters.hammer === 2);
+  });
+  test('M23 SHEEP1: 中文往返，校验失败不覆盖进度', () => {
+    const store = memoryStore(()=>1234), id = catalog[0].id;
+    store.addCoins(125);
+    store.unlockSheep(id);
+    store.recordLevelResult(1,2);
+    store.consumeBooster('hammer');
+    store.spawnShepherdVisit(seeded(2302));
+    const data = store.load(), code = store.exportSaveCode();
+    check(/^SHEEP1:[0-9a-f]{8}:/.test(code));
+    check(JSON.stringify(S.decodeSaveCode(code)) === JSON.stringify(data));
+    const meta = {version:1,note:'晴晴牧场 🐑'};
+    check(S.decodeSaveCode(S.encodeSaveCode(meta)).note === meta.note);
+    store.reset();
+    const result = store.importSaveCode(code);
+    check(result.ok && JSON.stringify(result.save) === JSON.stringify(data));
+    check(result.save.shepherdVisit.greeting === data.shepherdVisit.greeting && result.save.sheepInventory[id].status === 'owned');
+    const bad = code.slice(0,7) + (code[7] === '0' ? '1' : '0') + code.slice(8);
+    // The byte "a" has a valid FNV-1a checksum but is invalid JSON.
+    for (const invalid of [bad,code.replace('SHEEP1:', 'OTHER:'),'SHEEP1:e40c292c:YQ==',S.encodeSaveCode({version:2})]) {
+      check(!store.importSaveCode(invalid).ok && store.exportSaveCode() === code);
     }
   });
 

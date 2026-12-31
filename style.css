@@ -32,6 +32,28 @@ h1 { font-size: clamp(26px,3vw,34px); letter-spacing: .02em; gap: 7px }
 .brand-sheep { width: 1.74em; height: 1.74em }
 h1 span { color: #528060; font-size: .71em; font-weight: 700 }
 .account { font-size: 14px }
+#dailyBtn { position: relative; border-radius: 20px; padding: 7px 10px; white-space: nowrap }
+#dailyBtn.has-dot::after {
+  content: ""; position: absolute; top: -2px; right: 1px; width: 8px; height: 8px;
+  background: #e14b3e; border-radius: 50%; box-shadow: 0 0 0 2px var(--cream);
+}
+.daily-row {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; text-align: left;
+  margin: 9px 0; padding: 10px; gap: 6px; font-size: 14px; border-radius: 14px; background: #fff;
+}
+.daily-row > div { display: grid; gap: 4px }
+.daily-row button { padding: 8px 10px; font-size: 13px }
+.daily-row button:disabled { color: #677465; background: #eef1e7; box-shadow: none }
+.daily-row progress { width: 100%; height: 9px; accent-color: var(--green) }
+.daily-rewards { color: #845212; font-weight: bold }
+.daily-bonus-card { background: #ffefc5; border: 1px solid #ecc676 }
+.backup-box { display: grid; gap: 10px; text-align: left }
+.backup-box textarea {
+  width: 100%; min-width: 0; min-height: 86px; padding: 10px; resize: vertical;
+  color: #344d39; border: 1px solid #bdcfaf; border-radius: 12px; background: #fff; overflow-wrap: anywhere;
+}
+.backup-box button { font-size: 14px }
+.backup-box b:not(:first-child) { margin-top: 10px }
 .counter { border-radius: 30px; padding: 8px 14px; background: #e0edda; color: #375f40; white-space: nowrap }
 .points { color: #865c1e; background: #ffebae }
 .counter b { margin-left: 3px; font-size: 16px }
@@ -128,6 +150,14 @@ summary { width: fit-content }
 #pityBadge { color: #497642; font-size: 12px; font-weight: bold }
 .breakdown, .missing { padding: 10px; border-radius: 14px; background: #edf6dd; font-weight: bold }
 .missing { background: #ffebd9; color: #8b4023 }
+#boosterBar { margin: 0 4% 6px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap }
+.booster-btn {
+  padding: 5px 10px; font-size: 12px; border-radius: 14px; background: #fff4d2;
+  border: 1.5px solid #ecc676; color: #6c4314; box-shadow: 0 2px #ddb460;
+}
+.booster-btn:disabled { opacity: .56; box-shadow: none }
+.booster-btn.armed { outline: 3px solid #f08a24; background: #ffe49c }
+#grid.hammer-targeting .tile:enabled { cursor: crosshair; outline: 1.5px dashed #f08a24aa; outline-offset: -2px }
 .play { position: relative; margin: auto; width: min(94%,max(280px, calc(100dvh - 315px))) }
 #track:not([hidden]) ~ .play { width: min(94%, max(270px, calc(100dvh - 355px))) }
 #grid { display: grid; position: relative; overflow: hidden; grid-template-columns: repeat(7,1fr); grid-template-rows: repeat(7,1fr); gap: 4px; padding: 8px 8px 11px; aspect-ratio: 1;
@@ -486,7 +516,10 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 }
 @media (max-width: 380px) {
   .account { gap: 4px }
-  #album { padding: 7px 5px }
+  #album, #dailyBtn { padding: 6px 5px; font-size: 11px }
+  #soundHome { padding: 5px; min-width: 27px }
+  .account .counter { font-size: 11px; padding-inline: 3px }
+  .account .counter b { font-size: 12px }
   .counter { padding: 5px 4px }
   .shop-row { grid-template-columns: 42px 1fr auto }
   .shop-row .decor-visual { height: 42px }
@@ -590,7 +623,10 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   #companionInfo b, #companionInfo .energy { white-space: nowrap }
   #useSkill { padding: 6px; font-size: 12px }
   #companionToggle { display: block; width: 28px; height: 28px; border-radius: 50%; padding: 0; box-shadow: none }
-  #playView:not(.practice-mode) .play, #playView.practice-mode .play { width: min(96%,max(304px,calc(100dvh - 298px))) }
+  #boosterBar { gap: 5px; margin: 0 2% 6px }
+  .booster-btn { padding: 4px 6px; font-size: 11px }
+  #playView:not(.practice-mode) .play { width: min(96%,max(304px,calc(100dvh - 332px))) }
+  #playView.practice-mode .play { width: min(96%,max(304px,calc(100dvh - 298px))) }
   #grid { padding: 6px 6px 9px; gap: 3px }
   #playView footer { margin-top: 6px; line-height: 1.45; font-size: 11px }
   #devPlay { margin: 6px 3% 0; padding: 5px 8px }

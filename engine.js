@@ -242,7 +242,8 @@
     }
     if (effect) {
       const center = { row: Math.floor(board.length / 2), col: Math.floor(board[0].length / 2) };
-      if (effect.type === 'clear_line') line({ ...center, [effect.axis]: effect.index }, effect.axis);
+      if (effect.type === 'hammer') enqueue({ row: effect.row, col: effect.col });
+      else if (effect.type === 'clear_line') line({ ...center, [effect.axis]: effect.index }, effect.axis);
       else colorClear(center, effect.color);
     } else if (direct) {
       const [b,a] = preferred;
@@ -321,7 +322,9 @@
   }
 
   function resolveSkillEffect(board, effect, tileTypes, scoring, rng = Math.random, options = {}) {
-    const valid = effect?.type === 'clear_line' ? isLine(effect.axis) && Number.isInteger(effect.index) :
+    const valid = effect?.type === 'hammer' ?
+      Number.isInteger(effect.row) && Number.isInteger(effect.col) && board[effect.row]?.[effect.col] && !at(board, effect).blocked :
+      effect?.type === 'clear_line' ? isLine(effect.axis) && Number.isInteger(effect.index) :
       effect?.type === 'clear_color' && typeof effect.color === 'string' && effect.color !== 'rainbow';
     if (!valid) return { valid: false };
     const plan = planClear(board, [], [], false, effect);
