@@ -32,6 +32,37 @@
     }
     return clampPoint(0.5, 0.65, bounds);
   }
+  function resolveSheepMood(actor, context = {}) {
+    if (context.celebrating) return 'excited';
+    if (context.hasWolf) return 'scared';
+    if (context.hasCaptives) return 'missing';
+    if (context.pastureTime === nightTime || context.pastureWeather === 'rain' ||
+        (context.personality === 'sleepy' && actor?.state === 'nap')) return 'sleepy';
+    if (context.recentlyPetted || actor?.petBoostTimer > 0 || context.affection >= 60) return 'affectionate';
+    return 'happy';
+  }
+  function formatMoodLine(moodId, targetName = '', rng = Math.random, moods = game.DATA.SHEEP_MOODS) {
+    const lines = moods?.[moodId]?.lines;
+    if (!lines?.length) return '';
+    return lines[Math.floor(rng() * lines.length)].replaceAll('{name}', () => targetName || '伙伴');
+  }
+  function triggerRescueCelebration(sim, rescuedSheepId, durationSec = 8) {
+    sim.celebration = { sheepId: rescuedSheepId, timer: durationSec };
+    sim.chatterCooldown = 0.6;
+    const { minX, maxX, minY, maxY } = sim.bounds;
+    const rescued = sim.actors.find(a => a.id === rescuedSheepId);
+    const x = rescued?.tx ?? minX + (maxX-minX) * 0.44;
+    const y = rescued?.ty ?? minY + (maxY-minY) * 0.62;
+    const peers = sim.actors.filter(a => a !== rescued && a.state !== 'house_rest');
+    // Leave the right-hand entrance clear for the returning sheep.
+    peers.forEach((a, i) => {
+      const angle = peers.length === 1 ? 0 : Math.PI * (i / (peers.length - 1) - 0.5);
+      const p = avoidWolfPoint(x - 0.21 * Math.cos(angle), y + 0.16 * Math.sin(angle), sim.wolf, sim.bounds);
+      Object.assign(a, { tx: p.x, ty: p.y, state: 'celebrate_gather', timer: durationSec,
+        mood: 'excited', decorId: null, chaseTargetId: null });
+    });
+    return { x, y, symbol: '🎉' };
+  }
   function personality(meta, id) {
     const key = meta?.[id]?.personality;
     return typeof key === 'string' ? game.DATA.PERSONALITIES[key] : key;
@@ -177,12 +208,13 @@
         bounds.minY + (bounds.maxY - bounds.minY) * (i % 2 ? 0.78 : 0.32), wolf, bounds);
       const timer = 1 + i * 0.52 + rng(), phase = rng() * 6.28, baseSpeed = 0.075 + rng() * 0.04;
       return { id, x, y, tx: x, ty: y, facing: x < 0.5 ? -1 : 1, state: 'graze',
-        timer, phase, baseSpeed, speed: baseSpeed * (personality(sheepMeta,id)?.speedMul ?? 1),
+        mood: 'happy', petBoostTimer: 0, timer, phase, baseSpeed, speed: baseSpeed * (personality(sheepMeta,id)?.speedMul ?? 1),
         decorId: null, chaseTargetId: null, woolReady: (woolReadyAt?.[id] ?? Infinity) <= nowMs,
         fxCooldown: 0.6 + rng() * 2, socialAt: nowMs };
     });
     const shepherd = hasShepherd ? createShepherdActor(bounds, rng) : null;
-    return { actors, shepherd, wolf, sheepMeta, placedDecorations, bounds, rng, nowMs, woolReadyAt };
+    return { actors, shepherd, wolf, celebration: null, chatterCooldown: 3.5 + rng() * 2.5,
+      sheepMeta, placedDecorations, bounds, rng, nowMs, woolReadyAt };
   }
   function enterReturningActor(sim, sheepId) {
     const a = sim.actors.find(actor => actor.id === sheepId);
@@ -196,20 +228,23 @@
   function petActor(sim, id) {
     const a = sim.actors.find(actor => actor.id === id);
     if (!a) return null;
-    Object.assign(a, { state: 'excited', timer: 1.25, phase: 0, decorId: null, chaseTargetId: null });
+    Object.assign(a, { state: 'excited', petBoostTimer: 10, timer: 1.25, phase: 0, decorId: null, chaseTargetId: null });
     return { x: a.x, y: a.y, symbol: '💕' };
   }
-  function nearest(sim, x, y, meta) {
-    const distance = a => Math.hypot(a.x - x, a.y - y) / (personality(meta,a.id)?.callPriority || 1);
+  function nearest(sim, x, y, meta, sheepAffection = {}) {
+    const distance = a => {
+      const eager = sheepAffection?.[a.id] >= 60 || a.mood === 'affectionate' || a.petBoostTimer > 0;
+      return Math.hypot(a.x - x, a.y - y) / (personality(meta,a.id)?.callPriority || 1) / (eager ? 1.8 : 1);
+    };
     return sim.actors.filter(a => a.state !== 'returning' && a.state !== 'excited' && a.state !== 'house_rest').sort((a,b) => distance(a) - distance(b));
   }
   function direct(a, x, y, bounds, wolf, decorId = null) {
     const p = avoidWolfPoint(x, y, wolf, bounds);
     Object.assign(a, { tx: p.x, ty: p.y, decorId, chaseTargetId: null, timer: 0, state: decorId ? 'to_decor' : 'walk' });
   }
-  function callActorsTo(sim, x, y, bounds = sim.bounds, sheepMeta = sim.sheepMeta, wolf = sim.wolf) {
+  function callActorsTo(sim, x, y, bounds = sim.bounds, sheepMeta = sim.sheepMeta, wolf = sim.wolf, sheepAffection = {}) {
     const p = avoidWolfPoint(x, y, wolf, bounds);
-    const list = nearest(sim, p.x, p.y, sheepMeta).slice(0, 2);
+    const list = nearest(sim, p.x, p.y, sheepMeta, sheepAffection).slice(0, 2);
     const gap = list.length === 2 ? Math.min(0.15, bounds.maxX - bounds.minX) : 0;
     const left = clamp(p.x - gap/2, bounds.minX, bounds.maxX - gap);
     list.sort((a,b) => a.x-b.x).forEach((a,i) => direct(a, left + i*gap, p.y, bounds, wolf));
@@ -231,26 +266,36 @@
     const { bounds = sim.bounds, sheepMeta = sim.sheepMeta, rng = sim.rng, nowMs = sim.nowMs + elapsed * 1000, reducedMotion = false,
       placedDecorations = sim.placedDecorations, woolReadyAt = sim.woolReadyAt, pastureTime = 'morning',
       pastureId = 'meadow', pastureWeather = 'clear', wolf = sim.wolf,
+      capturedNames = [], rescuedName = '', sheepAffection = {}, moodDefs = game.DATA.SHEEP_MOODS,
       socialDistance = config.socialDistance, socialCooldownMs = config.socialCooldownMs } = options;
     const { actors } = sim, fx = [];
     const timerStep = reducedMotion ? Math.max(0, (nowMs - sim.nowMs)/1000) : elapsed;
+    sim.chatterCooldown -= timerStep;
+    if (sim.celebration) {
+      sim.celebration.timer -= timerStep;
+      if (sim.celebration.timer <= 0) sim.celebration = null;
+    }
     Object.assign(sim, { sheepMeta, nowMs, placedDecorations, woolReadyAt });
     function emit(a, symbol) { fx.push({ x: a.x, y: a.y, symbol }); }
     function rest(a) {
       Object.assign(a, { state: 'graze', decorId: null, chaseTargetId: null, timer: 2 + rng()*3, fxCooldown: 0.8 + rng() });
     }
+    const worried = a => a.mood === 'scared' || a.mood === 'missing';
     function grazeActivity(a) {
       const personalityId = sheepMeta?.[a.id]?.personality;
-      const nap = 0.12 + (personalityId === 'sleepy' ? 0.22 : 0) +
+      const nap = 0.12 + (a.mood === 'sleepy' ? 0.22 : 0) + (personalityId === 'sleepy' ? 0.22 : 0) +
         (pastureTime === nightTime || pastureWeather === 'rain' ? 0.16 : 0);
       const playful = ['lively', 'clingy'].includes(personalityId) && pastureWeather === 'clear';
       const roll = rng();
       if (roll < nap) {
         Object.assign(a, { state: 'nap', timer: 3.4 + rng()*2 });
         emit(a, '💤');
-      } else if (roll < nap + (playful ? 0.32 : 0.13)) {
+      } else if (!worried(a) && roll < nap + (playful ? 0.32 : 0.13)) {
         Object.assign(a, { state: 'roll', timer: 1.4, phase: 0 });
         emit(a, '🌼');
+      } else if (a.mood === 'happy' && pastureWeather === 'clear' && roll >= 0.55 && roll < 0.7) {
+        Object.assign(a, { state: 'butterfly_hop', timer: 1.6, phase: 0 });
+        emit(a, pastureId === 'orchard' ? '🐝' : '🦋');
       } else return false;
       return true;
     }
@@ -280,7 +325,7 @@
         aim(a, x-offset, y);
         aim(b, x+offset, y);
         emit(mid, '🎶');
-      } else if (roll < 0.70) {
+      } else if (roll < 0.70 && !worried(a) && !worried(b)) {
         const timer = 2.6 + rng();
         Object.assign(a, { state: 'chase', timer, chaseTargetId: null });
         Object.assign(b, { state: 'chase', timer, chaseTargetId: a.id });
@@ -296,9 +341,13 @@
       }
     }
     for (const a of actors) {
+      a.petBoostTimer = Math.max(0, (a.petBoostTimer || 0) - timerStep);
+      a.mood = resolveSheepMood(a, { hasWolf: Boolean(wolf), hasCaptives: capturedNames.length > 0,
+        celebrating: Boolean(sim.celebration), pastureTime, pastureWeather, affection: sheepAffection?.[a.id],
+        recentlyPetted: a.petBoostTimer > 0, personality: sheepMeta?.[a.id]?.personality });
       const traits = personality(sheepMeta, a.id);
       const nightActive = pastureTime === nightTime && sheepMeta?.[a.id]?.personality === 'mystic';
-      a.speed = a.baseSpeed * (traits?.speedMul ?? 1) * (nightActive ? 1.18 : 1);
+      a.speed = a.baseSpeed * (traits?.speedMul ?? 1) * (nightActive ? 1.18 : 1) * (a.mood === 'missing' ? 0.78 : 1);
       a.woolReady = (woolReadyAt?.[a.id] ?? Infinity) <= nowMs;
       a.timer = Math.max(0, a.timer - timerStep);
       a.fxCooldown -= timerStep;
@@ -309,6 +358,20 @@
         if (!a.timer) {
           rest(a);
           emit(a, '✨');
+        }
+        continue;
+      }
+      const gathering = a.state === 'celebrate_gather';
+      if ((!sim.celebration && (gathering || a.state === 'celebrate')) ||
+          (worried(a) && ['roll', 'chase', 'butterfly_hop'].includes(a.state))) {
+        rest(a);
+        continue;
+      }
+      if (a.state === 'celebrate') {
+        a.phase += elapsed * 13;
+        if (!reducedMotion && a.fxCooldown <= 0) {
+          emit(a, rng() < 0.5 ? '🎉' : '💕');
+          a.fxCooldown = 1.5 + rng() * 1.5;
         }
         continue;
       }
@@ -326,23 +389,28 @@
         aim(a, runner.x, runner.y);
       }
       const returning = a.state === 'returning';
-      if (returning || a.state === 'walk' || a.state === 'to_decor' || paired || chasing) {
+      if (gathering || returning || a.state === 'walk' || a.state === 'to_decor' || paired || chasing) {
         if (decor) inspect(a, decor, bounds, wolf);
         const dx = a.tx - a.x, dy = a.ty - a.y, distance = Math.hypot(dx,dy);
-        const speed = returning ? 0.24 : paired ? 0.12 : chasing ? (a.chaseTargetId ? 0.19 : 0.16) : a.speed;
+        const speed = gathering ? 0.17 : returning ? 0.24 : paired ? 0.12 : chasing ? (a.chaseTargetId ? 0.19 : 0.16) : a.speed;
         const stride = reducedMotion ? distance : elapsed * speed;
         if (Math.abs(dx) > 0.001) a.facing = dx > 0 ? -1 : 1;
         a.phase += elapsed * (chasing ? 17 : paired ? 13 : 10);
         // A friend may already occupy the destination. Finish the approach
         // beside them instead of continually walking against separation.
-        const crowded = !returning && !chasing && !paired && decor?.id !== 'house' && distance < 0.13 && actors.some(b => b !== a &&
+        const crowded = !gathering && !returning && !chasing && !paired && decor?.id !== 'house' && distance < 0.13 && actors.some(b => b !== a &&
           Math.hypot(b.x-a.tx, b.y-a.ty) < 0.12);
         if (distance <= stride + 0.001 || crowded || (returning && !a.timer)) {
           if (!crowded) {
             a.x = a.tx;
             a.y = a.ty;
           }
-          if (returning) {
+          if (gathering) {
+            a.state = 'celebrate';
+            a.timer = Math.max(1.5, sim.celebration?.timer || 2);
+            a.fxCooldown = 1.5;
+            emit(a, '🎉');
+          } else if (returning) {
             a.state = 'excited';
             a.timer = 1.4;
             emit(a, '💕');
@@ -364,14 +432,20 @@
           a.y += dy * stride / distance;
         }
       } else {
-        a.phase += elapsed * (a.state === 'excited' ? 13 : 2);
+        a.phase += elapsed * (a.state === 'excited' || a.state === 'butterfly_hop' ? 13 : 2);
         if (!reducedMotion && a.state === 'graze' && a.fxCooldown <= 0) {
           const local = pastureId === 'orchard' ? (rng() < 0.5 ? '🍎' : '🐝') : '🍀';
-          emit(a, nightActive ? '⭐' : traits?.idleFx && rng() < 0.35 ? traits.idleFx : local);
+          if (a.mood === 'missing' && rng() < 0.5) a.facing = -1;
+          const moodFx = a.mood !== 'happy' && moodDefs?.[a.mood]?.fx;
+          emit(a, moodFx || (nightActive ? '⭐' : traits?.idleFx && rng() < 0.35 ? traits.idleFx : local));
           a.fxCooldown = nightActive ? 2 + rng() * 1.5 : 3 + rng()*2;
         }
         if (a.timer <= 0) {
-          if (reducedMotion || ['excited','social','nap','roll'].includes(a.state)) rest(a);
+          if (reducedMotion || ['excited','social','nap','roll','butterfly_hop'].includes(a.state)) rest(a);
+          else if (a.mood === 'scared') {
+            direct(a, bounds.minX + rng() * (bounds.maxX - bounds.minX) * 0.44,
+              bounds.minY + (0.45 + rng() * 0.50) * (bounds.maxY - bounds.minY), bounds, wolf);
+          }
           else if (a.state === 'graze' && placedDecorations.length && rng() < 0.4) {
             const favorites = placedDecorations.filter(d => traits?.preferredDecor?.includes(d.id));
             const others = placedDecorations.filter(d => !favorites.includes(d));
@@ -403,9 +477,24 @@
     if (sim.shepherd) fx.push(...stepShepherd(sim.shepherd, elapsed,
       { bounds, rng, actors, placedDecorations, reducedMotion, wolf }));
     if (wolf) fx.push(...stepWolf(wolf, elapsed, { bounds, rng, actors, reducedMotion }));
-    return { actors, fx };
+    let chatter = null;
+    if (!reducedMotion && actors.length && sim.chatterCooldown <= 0) {
+      const awake = actors.filter(a => a.state !== 'house_rest');
+      const peers = sim.celebration ? awake.filter(a => a.id !== sim.celebration.sheepId) : awake;
+      const speakers = peers.length ? peers : awake;
+      if (speakers.length) {
+        const speaker = speakers[Math.floor(rng() * speakers.length)];
+        const targetName = sim.celebration ? rescuedName : capturedNames[0] || '';
+        chatter = { actorId: speaker.id, x: speaker.x, y: speaker.y, mood: speaker.mood,
+          icon: moodDefs?.[speaker.mood]?.icon || '😊',
+          text: formatMoodLine(speaker.mood, targetName, rng, moodDefs) };
+        sim.chatterCooldown = sim.celebration ? 3.2 : 6.5 + rng() * 3.5;
+      }
+    }
+    return { actors, fx, chatter };
   }
-  game.Pasture = { isInWolfZone, avoidWolfPoint, enterReturningActor, createWolfActor, stepWolf, createShepherdActor, greetShepherd, stepShepherd,
+  game.Pasture = { resolveSheepMood, formatMoodLine, triggerRescueCelebration,
+    isInWolfZone, avoidWolfPoint, enterReturningActor, createWolfActor, stepWolf, createShepherdActor, greetShepherd, stepShepherd,
     getAffectionTier, perspectiveScale, checkDecorOverlap, findOpenDecorSpot,
     clampPoint, sortByDepth, createSimulation, stepSimulation, petActor, callActorsTo, attractToDecor };
 })();

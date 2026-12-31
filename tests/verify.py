@@ -133,7 +133,7 @@ for name, methods in {
                   "addCoins addWool addAffection collectAllWool petSheep collectWool markAllWoolReady buyDecoration placeDecoration removeDecoration",
     "shop.js": "isRotationExpired generateRegularRotation isShepherdActive shouldTriggerShepherd generateShepherdVisit formatCountdown",
     "pasture-view.js": "createPastureView",
-    "pasture.js": "isInWolfZone avoidWolfPoint enterReturningActor createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
+    "pasture.js": "resolveSheepMood formatMoodLine triggerRescueCelebration isInWolfZone avoidWolfPoint enterReturningActor createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
     "sheep.js": "pickStarterSheep getOnboardingStep getGrazingSheep getActiveCompanion computePastureBonus createSkillRuntime chargeSkill "
                 "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
                 "getMudBonusAddon pickSkillTarget",
@@ -203,6 +203,11 @@ def valid_png(url, dimensions=None):
 check(levels[2]["difficultyLabel"] == "地形 · 清泥绕栏", "indestructible fence label")
 check(data["TAG_LABELS"] == dict(meadow="青草系", orchard="果园系", starlight="星光系", treasure="珍宝系"),
       "Chinese sheep tags")
+moods = data["SHEEP_MOODS"]
+check(set(moods) == {"excited", "scared", "missing", "sleepy", "affectionate", "happy"} and
+      all(m.get("id") == key and m.get("icon") and m.get("label") and m.get("fx") and
+          isinstance(m.get("lines"), list) and len(m["lines"]) == 3 and all(m["lines"])
+          for key, m in moods.items()), "M20 six sheep moods and dialogue")
 personalities = data["PERSONALITIES"]
 expected_traits = {
     "clingy": ("温柔黏人", ["picnic"], 1, 2, "💕"),
@@ -433,6 +438,11 @@ check(all(t in app for t in ("returningSheepId", "store.advanceWolfTrack(", "wol
       all(t in view for t in ("opts.returningSheepId", "Pasture.enterReturningActor(", "Pasture.avoidWolfPoint(")) and
       all(t in selftest for t in ("M19", "W.describeRescueReturn(", "W.advanceTrackState(", "store.advanceWolfTrack(",
           "P.isInWolfZone(", "P.avoidWolfPoint(", "P.enterReturningActor(")), "M19 rescue return, safe zone and tracking")
+check(all(t in files["style.css"] for t in (".mood-chatter", ".mood-pill", "chatterFloat", "sheepScared")) and
+      all(t in view for t in ("showAmbientChatter(", "clearChatter(", "Pasture.triggerRescueCelebration(",
+          "Pasture.formatMoodLine(", "capturedNames:", "rescuedName:", "el.dataset.mood")) and
+      all(t in selftest for t in ("M20", "P.resolveSheepMood(", "P.formatMoodLine(", "P.triggerRescueCelebration(",
+          "celebrate_gather", "butterfly_hop", "chatterCooldown")), "M20 pasture celebrations and ambient chatter")
 check(all(t in selftest for t in ("P.createWolfActor(", "P.stepWolf(", "hasWolf: true",
       "JSON.stringify(wolf)", "visitor.tx-wolf.x", "D.ART.wolfPasture", "C.defendBonusRescueChances === 5",
       "a.state === 'sit'", "5 → 0 → 5 → 5 → 4 → 0")), "M18 stationary wolf, separation and rescue refresh cases")

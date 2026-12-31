@@ -4,6 +4,14 @@
     DEV_MODE: true,
     ONBOARDING_CONFIG: { starterLevelId: 1, starterSkillType: 'extra_moves', rewardCoins: 60, rewardWool: 3 },
     ECONOMY: { levelWinCoins: [0, 30, 50, 80], repeatThreeStarCoins: 25, fullAlbumCoins: 60, defenseWinCoins: 60, rescueWinCoins: 80, woolCooldownMs: 45000, woolPerHarvest: 1 },
+    SHEEP_MOODS: {
+      excited: { id: 'excited', icon: '🎉', label: '兴奋', fx: '🎉', lines: ['太好了！{name}终于回来啦！', '欢迎回家！刚刚可担心死你了！', '大家一起转圈庆祝吧，咩！'] },
+      scared: { id: 'scared', icon: '😨', label: '害怕', fx: '💦', lines: ['大灰狼就在那边……我们快靠在一起！', '快点把{name}救回来呀！', '大家靠紧一点，别靠近右上角……'] },
+      missing: { id: 'missing', icon: '😢', label: '想念', fx: '💭', lines: ['{name}怎么还没回来呀……', '我把最嫩的草留给{name}了，快去找到它吧。', '没有{name}的牧场有点安静呢……'] },
+      sleepy: { id: 'sleepy', icon: '😴', label: '困倦', fx: '💤', lines: ['好催眠呀……眼皮快睁不开了，咩……', '找块软软的草地打个盹吧～', '微风轻轻的，最适合睡一觉啦。'] },
+      affectionate: { id: 'affectionate', icon: '🥰', label: '亲密', fx: '💕', lines: ['只要你一招手，我马上就跑过来！', '今天也最喜欢待在你身边啦～', '有你在牧场里，心里暖洋洋的！'] },
+      happy: { id: 'happy', icon: '😊', label: '开心', fx: '✨', lines: ['今天天气真好！一起追蝴蝶去吧！', '阳光暖烘烘的，忍不住想蹦两下！', '大家一起在牧场撒欢最开心啦！'] }
+    },
     PASTURE_STAGE: { bounds: { minX: 0.08, maxX: 0.92, minY: 0.50, maxY: 0.90 }, socialDistance: 0.115, socialCooldownMs: 6500 },
     DECORATIONS: [
       { id: 'picnic', name: '野餐垫', icon: '🧺', imageUrl: 'assets/decor/picnic.png', cost: { coins: 80, wool: 0 }, fx: '🍓', desc: '摆在草地上，小羊会跑来野餐吃草莓', ground: true },

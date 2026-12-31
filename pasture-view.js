@@ -13,6 +13,7 @@
     let sim, frame, wakeTimer, lastTime, bubbleTimer, talking, drag, arranging = false;
     let depthItems = [], shepherdVisitId = null, shepherdView = null;
     let wolfView = null;
+    let chatterEl = null, chatterTimer = null, celebrationRescuedName = '';
     const sheepMeta = Object.fromEntries(SHEEP_CATALOG.map(s => [s.id, s]));
     const quoteIndex = new Map();
     const { AFFECTION_CONFIG, TAG_LABELS, PERSONALITIES, PASTURES, PASTURE_TIMES, PASTURE_WEATHERS, SHEEP_EXCHANGE_COST } = DATA;
@@ -68,12 +69,29 @@
       stage.append(el);
       setTimeout(() => el.remove(), 1250);
     }
+    function clearChatter() {
+      clearTimeout(chatterTimer);
+      chatterEl?.remove();
+      chatterEl = chatterTimer = null;
+    }
+    function showAmbientChatter(chatter) {
+      if (talking || !chatter?.text) return;
+      clearChatter();
+      const speakerHeight = actorViews.get(chatter.actorId).el.offsetHeight * Pasture.perspectiveScale(chatter.y);
+      chatterEl = node('div', chatter.icon + ' ' + chatter.text, 'mood-chatter mood-' + chatter.mood);
+      chatterEl.setAttribute('aria-hidden', 'true');
+      chatterEl.style.left = 'clamp(84px,' + chatter.x * 100 + '%,calc(100% - 84px))';
+      chatterEl.style.top = Math.max(46, chatter.y * stage.clientHeight - speakerHeight - 8) + 'px';
+      stage.append(chatterEl);
+      chatterTimer = setTimeout(clearChatter, 3200);
+    }
     function hideBubble() {
       clearTimeout(bubbleTimer);
       talking = null;
       bubble.hidden = true;
     }
     function pet(sheep, a, keyboard) {
+      clearChatter();
       hideBubble();
       const result = store.petSheep(a.id);
       session.save = result.save;
@@ -91,11 +109,20 @@
       });
       const pop = node('span', hearts.symbol, 'pet-hearts');
       pop.setAttribute('aria-hidden', 'true');
+      const moodId = a.mood || 'happy';
+      const moodDef = DATA.SHEEP_MOODS[moodId] || DATA.SHEEP_MOODS.happy;
+      const targetName = moodId === 'excited' ? celebrationRescuedName :
+        game.Wolf.getCapturedSheep(SHEEP_CATALOG, session.save.sheepInventory)[0]?.name || '';
+      const pill = node('small', moodDef.icon + ' ' + moodDef.label, 'mood-pill mood-' + moodId);
       const lines = sheep.quotes?.length ? sheep.quotes : [sheep.quote];
-      const index = quoteIndex.get(a.id) ?? Math.floor(Math.random() * lines.length);
-      quoteIndex.set(a.id, (index+1) % lines.length);
+      const index = quoteIndex.get(a.id) ?? 0;
+      const urgent = ['excited', 'scared', 'missing'].includes(moodId);
+      const quote = urgent || index % 2 === 0
+        ? Pasture.formatMoodLine(moodId, targetName, Math.random, DATA.SHEEP_MOODS)
+        : lines[Math.floor(index / 2)];
+      if (!urgent) quoteIndex.set(a.id, (index + 1) % (2 * lines.length));
       const status = result.gained ? '好感 +' + result.gained : '摸头冷却中 · ' + Math.ceil(result.remainingMs/1000) + 's';
-      bubble.replaceChildren(node('b', sheep.name + '　❤️ ' + status), node('span', lines[index]),
+      bubble.replaceChildren(node('b', sheep.name + '　❤️ ' + status), pill, node('span', quote),
         profile(sheep), details, pop);
       setTimeout(() => pop.remove(), 1250);
       bubble.hidden = false;
@@ -152,6 +179,7 @@
     }
     function talkToShepherd(keyboard) {
       if (syncShepherdTimer()) return;
+      clearChatter();
       hideBubble();
       audio.sheepTap();
       talking = sim.shepherd;
@@ -319,10 +347,11 @@
         el.style.transform = 'translate3d(' + a.x*w + 'px,' + a.y*h + 'px,0) translate(-50%,-100%) scale(' + Pasture.perspectiveScale(a.y) + ')';
         el.style.zIndex = a === sim.wolf ? 20 : i + 1;
         if (!view) return;
-        const excited = a.state === 'excited' || a.state === 'wave';
+        const excited = a.state === 'excited' || a.state === 'wave' ||
+          a.state === 'celebrate' || a.state === 'butterfly_hop';
         const walking = a.state === 'walk' || a.state === 'to_decor' || a.state === 'stroll';
         const bob = motion.matches ? 0 : Math.sin(a.phase);
-        const trot = a.state === 'returning' || a.state === 'pair_walk' || a.state === 'chase';
+        const trot = a.state === 'celebrate_gather' || a.state === 'returning' || a.state === 'pair_walk' || a.state === 'chase';
         const lift = Math.abs(bob) * (excited ? 15 : trot ? 7 : walking ? 5 : 1.4);
         if (a.state === 'sit') {
           view.sprite.style.transform = motion.matches ? 'scaleX(' + a.facing + ')' :
@@ -336,6 +365,7 @@
           view.sprite.style.transform = 'translateY(-' + lift + 'px) scaleX(' + a.facing + ') rotate(' +
             bob * (trot ? 8 : walking || excited ? 5 : 1.5) + 'deg)';
         }
+        if (a.mood && el.dataset.mood !== a.mood) el.dataset.mood = a.mood;
         if (el.dataset.state !== a.state) el.dataset.state = a.state;
         if (view.wool && view.wool.hidden === a.woolReady) view.wool.hidden = !a.woolReady;
       });
@@ -355,12 +385,15 @@
       if (!sim || $('homeView').hidden || modal.open || document.hidden || !stage.clientWidth) return;
       const dt = lastTime == null ? 0 : (time - lastTime)/1000;
       lastTime = time;
-      const { fx } = Pasture.stepSimulation(sim, dt,
+      const { fx, chatter } = Pasture.stepSimulation(sim, dt,
         { ...settings, nowMs: Date.now(), woolReadyAt: session.save.woolReadyAt,
+          capturedNames: game.Wolf.getCapturedSheep(SHEEP_CATALOG, session.save.sheepInventory).map(s => s.name),
+          rescuedName: celebrationRescuedName, sheepAffection: session.save.sheepAffection,
           pastureId: activePasture(), pastureWeather: session.save.pastureWeather,
           pastureTime: session.save.pastureTime, reducedMotion: motion.matches });
       paintStage();
       fx.forEach(pastureFx);
+      if (chatter && !talking) showAmbientChatter(chatter);
       if (!sim.actors.length && !sim.shepherd && !sim.wolf) return;
       if (motion.matches) wakeTimer = setTimeout(() => pastureTick(performance.now()), 250);
       else frame = requestAnimationFrame(pastureTick);
@@ -397,6 +430,7 @@
       }));
     }
     function renderStage(opts = {}) {
+      clearChatter();
       stopStage();
       applyThemeAndBg();
       stage.replaceChildren();
@@ -451,8 +485,11 @@
       if (opts.returningSheepId) {
         const fx = Pasture.enterReturningActor(sim, opts.returningSheepId);
         if (fx) {
+          celebrationRescuedName = sheepMeta[opts.returningSheepId]?.name || '';
+          const partyFx = Pasture.triggerRescueCelebration(sim, opts.returningSheepId, 8);
           pastureFx(fx);
-          toast('🎉 ' + (sheepMeta[opts.returningSheepId]?.name || '小羊') + '开心地跑回牧场啦！');
+          pastureFx(partyFx);
+          toast('🎉 ' + (celebrationRescuedName || '小羊') + '开心地跑回牧场啦！');
         }
       }
       resumeStage();
@@ -462,7 +499,7 @@
       hideBubble();
       const p = stagePoint(e);
       pastureFx(p);
-      Pasture.callActorsTo(sim, p.x, p.y);
+      Pasture.callActorsTo(sim, p.x, p.y, settings.bounds, sheepMeta, sim.wolf, session.save.sheepAffection);
     };
     document.addEventListener('visibilitychange', resumeStage);
     modal.addEventListener('close', resumeStage);
@@ -589,6 +626,7 @@
         [button('📦 仓库装饰库', () => openWarehouse('decor')), backHome()]);
     }
     function pause() {
+      clearChatter();
       stopStage();
       hideBubble();
     }

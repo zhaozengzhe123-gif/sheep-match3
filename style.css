@@ -413,6 +413,38 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   display: grid; justify-items: center; gap: 5px; padding: 9px; border-radius: 18px;
   background: #fffdf2; border: 2px solid #fff; box-shadow: 0 5px 18px #36521a45; font-size: 13px;
 }
+.mood-chatter, #sheepBubble .mood-pill {
+  padding: 4px 8px; border-radius: 14px; font-size: 11px; font-weight: 700; line-height: 1.3;
+  background: var(--mood-bg, #fffdf5ee); color: var(--mood-ink, #3c5439);
+  border: 1.5px solid var(--mood-edge, #dbe6c7); text-align: center;
+}
+.mood-chatter {
+  position: absolute; z-index: 19; transform: translate(-50%, -100%); width: max-content;
+  max-width: 176px; pointer-events: none; box-shadow: 0 3px 10px #2b442029;
+}
+#sheepBubble .mood-pill { padding: 1px 7px }
+.mood-excited { --mood-bg: #fff5cb; --mood-ink: #824714; --mood-edge: #edc368 }
+.mood-scared { --mood-bg: #ffebe4; --mood-ink: #88362d; --mood-edge: #efa695 }
+.mood-missing { --mood-bg: #edf6ff; --mood-ink: #36577c; --mood-edge: #a8c8e6 }
+.mood-affectionate { --mood-bg: #fff0f4; --mood-ink: #90385c; --mood-edge: #f6bbce }
+.mood-sleepy { --mood-bg: #f2efff; --mood-ink: #59467c; --mood-edge: #c7bce4 }
+@media (max-width: 740px) {
+  .mood-chatter { max-width: 148px; font-size: 10px; padding: 3px 7px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mood-chatter { animation: chatterFloat 3.2s ease-out forwards }
+  .pasture-actor[data-mood="scared"][data-state="graze"] .avatar { animation: sheepScared 1.6s ease-in-out infinite }
+  @keyframes chatterFloat {
+    0% { opacity: 0; translate: 0 4px }
+    10%, 85% { opacity: 1 }
+    100% { opacity: 0; translate: 0 -8px }
+  }
+  @keyframes sheepScared {
+    0%, 24%, 100% { translate: 0 }
+    6%, 18% { translate: -1.5px }
+    12% { translate: 1.5px }
+  }
+}
 #sheepBubble::after { content: ""; position: absolute; top: 100%; border: 9px solid transparent; border-top-color: white }
 .pet-hearts { position: absolute; top: -9px; right: 4px; font-size: 24px; pointer-events: none }
 .pasture-fx, .grass-ripple {

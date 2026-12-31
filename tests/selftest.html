@@ -1370,6 +1370,80 @@ addEventListener('DOMContentLoaded', () => {
     check(defense.wolfState.trackProgress === 0 && defense.wolfState.rescueChances === 5);
   });
 
+  test('M20 六种心情、优先级与对白替换', () => {
+    const ids = ['excited','scared','missing','sleepy','affectionate','happy'];
+    check(Object.keys(D.SHEEP_MOODS).length === ids.length);
+    const context = { celebrating:true, hasWolf:true, hasCaptives:true, pastureWeather:'rain', affection:60 };
+    const keys = ['celebrating','hasWolf','hasCaptives','pastureWeather','affection'];
+    ids.forEach((id,i) => {
+      const m = D.SHEEP_MOODS[id];
+      check(m.id === id && m.icon && m.label && m.fx && m.lines.length === 3);
+      check(P.resolveSheepMood({},context) === id);
+      if (i < keys.length) delete context[keys[i]];
+    });
+    check(P.resolveSheepMood({petBoostTimer:1},{pastureTime:'night'}) === 'sleepy');
+    check(P.resolveSheepMood({state:'nap'},{personality:'sleepy'}) === 'sleepy');
+    check(P.resolveSheepMood(null,{recentlyPetted:true}) === 'affectionate');
+    check(P.formatMoodLine('missing','小花',()=>0).includes('小花'));
+    check(P.formatMoodLine('missing','',()=>0).includes('伙伴'));
+    check(P.formatMoodLine('test','小花',()=>0,{test:{lines:['{name}和{name}']}}) === '小花和小花');
+    check(P.formatMoodLine('unknown') === '');
+  });
+  test('M20 回家庆典、同伴集合和点名欢迎', () => {
+    const sim = P.createSimulation({sheepIds:['a','b'],rng:()=>0});
+    const [peer,hero] = sim.actors;
+    P.enterReturningActor(sim,hero.id);
+    const pop = P.triggerRescueCelebration(sim,hero.id);
+    check(pop.symbol === '🎉' && pop.x === hero.tx && pop.y === hero.ty);
+    check(sim.celebration.timer === 8 && sim.celebration.sheepId === hero.id && sim.chatterCooldown === .6);
+    check(hero.state === 'returning' && peer.state === 'celebrate_gather' && peer.mood === 'excited');
+    let welcome = null, arrived = false;
+    for (let i=0; i<60; i++) {
+      const result = P.stepSimulation(sim,.05,{rescuedName:'小花',capturedNames:['小白']});
+      if (result.chatter) welcome = result.chatter;
+      if (peer.state === 'celebrate' && result.fx.some(f=>f.symbol === '🎉')) arrived = true;
+    }
+    check(arrived && welcome.actorId === peer.id && welcome.mood === 'excited' && welcome.text.includes('小花'));
+    sim.celebration.timer = .01;
+    P.stepSimulation(sim,.05);
+    check(!sim.celebration && peer.state === 'graze' && peer.mood === 'happy');
+  });
+  test('M20 狼在场时躲避，失踪时减速，闲聊遵守冷却和减少动态设置', () => {
+    const sim = P.createSimulation({sheepIds:['a'],hasWolf:true,rng:()=>.6});
+    const a = sim.actors[0], b = sim.bounds;
+    a.timer = a.fxCooldown = 0;
+    const alarm = P.stepSimulation(sim,.05);
+    check(a.mood === 'scared' && a.state === 'walk' && alarm.fx.some(f=>f.symbol === '💦'));
+    check(a.tx <= b.minX+(b.maxX-b.minX)*.44 && a.ty >= b.minY+(b.maxY-b.minY)*.45);
+    check(!P.isInWolfZone(a.tx,a.ty,sim.wolf));
+    sim.wolf = null;
+    sim.chatterCooldown = 0;
+    const lost = P.stepSimulation(sim,.05,{capturedNames:['小花']});
+    check(a.mood === 'missing' && Math.abs(a.speed-a.baseSpeed*.78) < 1e-8);
+    check(lost.chatter.text.includes('小花') && !P.stepSimulation(sim,.05).chatter);
+    sim.chatterCooldown = 0;
+    check(P.stepSimulation(sim,.05,{reducedMotion:true}).chatter === null);
+    const normal = P.stepSimulation(sim,.05).chatter;
+    check(normal.actorId === a.id && normal.mood === 'happy' && normal.icon === '😊');
+  });
+  test('M20 亲密呼唤、摸头好感与追蝶跳跃', () => {
+    const sim = P.createSimulation({sheepIds:['a','b','c'],rng:()=>.6});
+    const [a,b,c] = sim.actors;
+    a.x=.5; b.x=.65; c.x=.74; a.y=b.y=c.y=.7;
+    check(P.callActorsTo(sim,.5,.7).join() === 'a,b');
+    check(P.callActorsTo(sim,.5,.7,sim.bounds,sim.sheepMeta,sim.wolf,{c:60}).join() === 'a,c');
+    P.petActor(sim,c.id);
+    check(c.petBoostTimer === 10);
+    P.stepSimulation(sim,.05);
+    check(c.mood === 'affectionate' && c.petBoostTimer < 10);
+    for (const pastureId of ['meadow','orchard']) {
+      const solo = P.createSimulation({sheepIds:['a'],rng:()=>.6});
+      solo.actors[0].timer = 0;
+      const result = P.stepSimulation(solo,.05,{pastureId});
+      check(solo.actors[0].state === 'butterfly_hop' && result.fx[0].symbol === (pastureId === 'orchard' ? '🐝' : '🦋'));
+    }
+  });
+
   function strategyPriority(plan, goals) {
     let useful = 0;
     for (const g of goals) {
