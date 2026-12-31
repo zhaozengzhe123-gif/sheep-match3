@@ -125,9 +125,9 @@
     hitTimer = setTimeout(() => $('wolfFace').replaceChildren(wolfAvatar()), 420);
   }
   const badge = s => node('small', s.rarityLabel, 'rarity ' + s.rarity);
-  function sheepRow(s, detail, action) {
+  function sheepRow(s, detail, action, displayName = s.name) {
     const el = action ? button('', action, 'entry') : node('div', '', 'entry');
-    el.append(avatar(s), node('b', s.name), badge(s), node('small', detail));
+    el.append(avatar(s), node('b', displayName), badge(s), node('small', detail));
     return el;
   }
   function stars(n) {
@@ -552,16 +552,33 @@
   }
 
   function album() {
+    const stats = Sheep.computePastureStats(SHEEP_CATALOG, DATA.DECORATIONS, LEVELS, save);
+    const dossier = node('section', '', 'pasture-dossier');
+    const tiles = node('div', '', 'dossier-grid');
+    for (const [label, value] of [
+      ['击退大灰狼', stats.wolfDefends + ' 次'], ['成功营救', stats.wolfRescues + ' 次'],
+      ['最高连消', stats.maxCombo + ' 连'], ['累计通关', stats.levelsCleared + ' 次']
+    ]) {
+      const tile = node('div', '', 'dossier-tile');
+      tile.append(node('small', label), node('b', value));
+      tiles.append(tile);
+    }
+    dossier.append(node('h3', '🏡 牧场小档案'), tiles, node('div',
+      '🐑 小羊 ' + stats.sheepOwned + '/' + stats.sheepTotal + ' · 🎨 装饰 ' + stats.decorOwned + '/' + stats.decorTotal +
+      ' · ★ 星星 ' + stats.totalStars + '/' + stats.maxStars, 'dossier-collect'));
     const entries = SHEEP_CATALOG.map(s => {
       const item = save.sheepInventory[s.id];
       if (!item) return node('div', '🔒　未获得 · ' + s.rarityLabel, 'entry locked');
       const loc = sheepLocation(s);
+      const tier = game.Pasture.getAffectionTier(save.sheepAffection[s.id]);
+      const crown = tier.level >= DATA.PROFILE_CONFIG.bestFriendBadgeLevel ? ' ' + DATA.PROFILE_CONFIG.bestFriendBadgeIcon : '';
       return sheepRow(s, loc.text + ' · 🏅' + item.rescueBadges,
-        item.status === 'owned' ? (loc.pastureId ? () => visit(s, loc.index, loc.pastureId) : () => visitWarehouse(s)) : null);
+        item.status === 'owned' ? (loc.pastureId ? () => visit(s, loc.index, loc.pastureId) : () => visitWarehouse(s)) : null,
+        Sheep.formatSheepDisplayName(s, save) + crown);
     });
     entries.push(node('p', '每关首次三星可拆🎁惊喜礼盒（金币、羊毛或小羊）。重复三星奖 ' + SCORING.repeatThreeStarBonus +
       ' 积分与 ' + ECONOMY.repeatThreeStarCoins + ' 金币，也可在商店「邀请小羊」直接兑换！'));
-    show('小羊图鉴', entries, [button('查看仓库', openWarehouse), button('邀请小羊', () => pasture.shop('', 'sheep')),
+    show('小羊图鉴', [dossier, ...entries], [button('查看仓库', openWarehouse), button('邀请小羊', () => pasture.shop('', 'sheep')),
       button('💾 存档备份', openBackupModal), backHome()]);
   }
   function placeGrazingSheep(id, index, pastureId) {
@@ -585,16 +602,105 @@
     show('替换「' + pName + '」哪只小羊？', [node('p', '将「' + sheep.name + '」放到' + pName + '：'), ...rows],
       [button('返回仓库', openWarehouse), backHome()]);
   }
+  function renderSheepProfile(sheep, ctx) {
+    const grazingHere = ctx.location === 'pasture';
+    const tier = game.Pasture.getAffectionTier(save.sheepAffection[sheep.id]);
+    const mood = grazingHere ? DATA.SHEEP_MOODS[pasture.getActorMood(sheep.id)] : null;
+    const profile = Sheep.buildSheepProfile(sheep, SHEEP_CATALOG, save, tier, mood);
+    const cfg = DATA.PROFILE_CONFIG;
+    const head = node('div', '', 'sheep-profile-head');
+    head.append(badge(sheep));
+    if (profile.hasBestFriendBadge) {
+      head.append(node('small', cfg.bestFriendBadgeIcon + ' ' + cfg.bestFriendBadgeLabel, 'best-friend-badge'));
+    }
+    const editor = node('form', '', 'nickname-editor');
+    editor.hidden = true;
+    const input = node('input', '');
+    input.id = 'sheepNicknameInput';
+    input.type = 'text';
+    input.maxLength = cfg.maxNicknameLength;
+    input.placeholder = '起个小名（最多' + cfg.maxNicknameLength + '字）';
+    input.setAttribute('aria-label', '小羊的小名');
+    const edit = button('✏️ 改小名', () => toggleEditor(editor.hidden));
+    edit.setAttribute('aria-expanded', 'false');
+    head.append(edit);
+    function toggleEditor(open) {
+      editor.hidden = !open;
+      edit.setAttribute('aria-expanded', String(open));
+      if (open) {
+        input.value = profile.nickname;
+        input.focus();
+        input.select();
+      } else edit.focus();
+    }
+    function rename(value) {
+      const result = store.setSheepNickname(sheep.id, value);
+      save = result.save;
+      if (!result.ok) return home();
+      renderSheepProfile(sheep, ctx);
+    }
+    editor.onsubmit = e => { e.preventDefault(); rename(input.value); };
+    const submit = node('button', '保存', 'primary');
+    const clear = button('清空', () => rename(''));
+    const cancel = button('取消', () => toggleEditor(false));
+    clear.type = cancel.type = 'button';
+    editor.append(input, submit, clear, cancel);
+
+    const portrait = node('div', '', 'profile-portrait' + (tier.aura ? ' aura-' + tier.aura : ''));
+    portrait.append(avatar(sheep));
+    const intro = node('div', '', 'profile-intro');
+    const skill = node('div', '');
+    skill.append(node('b', sheep.skill.name), node('small', sheep.skill.desc));
+    intro.append(portrait, skill);
+    const grid = node('div', '', 'sheep-archive-grid');
+    const friend = profile.bestFriend;
+    for (const [label, value] of [
+      ['性格', profile.personalityName],
+      ['当前心情', grazingHere ? profile.moodIcon + ' ' + profile.moodLabel : '😴 仓库休息'],
+      ['好感度', tier.current + ' / ' + (tier.nextMin ?? '已满级')],
+      ['陪伴天数', profile.companionDays + ' 天'],
+      ['最好的朋友', friend ? friend.name + (friend.owned ? ' ✓' : '（未相遇）') : '待相遇'],
+      ['喜欢的食物', profile.favoriteFood],
+      ['出战次数', profile.battles + ' 次'],
+      ['摸头 / 营救', '💕 ' + profile.pets + ' 次 · 🏅×' + profile.rescueBadges]
+    ]) {
+      const cell = node('div', '', 'archive-cell');
+      cell.append(node('small', label), node('b', value));
+      grid.append(cell);
+    }
+    const diary = node('section', '', 'sheep-diary');
+    diary.append(node('h3', '📖 好感成长日记'));
+    for (const entry of profile.stories) {
+      const item = node('div', '', 'diary-item');
+      if (entry.unlocked) {
+        item.append(node('b', 'Lv.' + entry.level + ' · ' + entry.title), node('div', entry.text));
+      } else {
+        const tierName = DATA.AFFECTION_LEVELS.find(t => t.level === entry.level)?.name;
+        item.classList.add('locked');
+        item.textContent = '🔒 好感 Lv.' + entry.level + ' 解锁 · ' + tierName;
+      }
+      diary.append(item);
+    }
+    const info = [head, editor, intro, pasture.profile(sheep), grid, diary,
+      node('div', '「' + profile.signatureLine + '」', 'profile-signature')];
+    const actions = [];
+    if (grazingHere) {
+      if (save.activeSheepId === sheep.id) head.append(node('small', '★ 当前出战中', 'deployed'));
+      else actions.push(button('设为出战伙伴', () => { store.setActiveSheep(sheep.id); home(); }, 'primary'));
+      actions.push(button('移回仓库', () => { store.recallToWarehouse(sheep.id); home(); }),
+        button('换一只羊', () => picker(ctx.index, ctx.pastureId)));
+    } else {
+      const freeSlot = currentPastureSlots().indexOf(null);
+      const pName = pastureLabel(ctx.pastureId);
+      actions.push(freeSlot !== -1
+        ? button('放到' + pName, () => { placeGrazingSheep(sheep.id, freeSlot, ctx.pastureId); home(); }, 'primary')
+        : button('替换' + pName + '中的羊', () => swapIntoPasture(sheep, ctx.pastureId), 'primary'),
+        button('返回仓库', () => openWarehouse()));
+    }
+    show(profile.displayName, info, [...actions, backHome()], true);
+  }
   function visitWarehouse(sheep) {
-    const pId = currentPasture();
-    const freeSlot = currentPastureSlots().indexOf(null);
-    const pName = DATA.PASTURES.find(p => p.id === pId)?.name || '牧场';
-    const info = [node('p', sheep.quote, 'speech'), avatar(sheep), badge(sheep),
-      node('p', sheep.skill.name + ' · ' + sheep.skill.desc), pasture.profile(sheep)];
-    const action = freeSlot !== -1
-      ? button('放到' + pName, () => { placeGrazingSheep(sheep.id, freeSlot, pId); home(); }, 'primary')
-      : button('替换' + pName + '中的羊', () => swapIntoPasture(sheep, pId), 'primary');
-    show(sheep.name + '（仓库休息中）', info, [action, button('返回仓库', openWarehouse), backHome()], true);
+    renderSheepProfile(sheep, { location: 'warehouse', pastureId: currentPasture() });
   }
   const { Shop } = game;
   const portrait = () => illustrated(DATA.ART.shepherd, '🧑‍🌾', 'shepherd-portrait');
@@ -749,15 +855,7 @@
     show('选择一只小羊', rows, [backHome()]);
   }
   function visit(sheep, index, pastureId = currentPasture()) {
-    const info = [node('p', sheep.quote, 'speech'), avatar(sheep), badge(sheep),
-      node('p', sheep.skill.name + ' · ' + sheep.skill.desc), pasture.profile(sheep)];
-    const actions = [];
-    if (save.activeSheepId === sheep.id) info.push(node('p', '★ 当前出战中', 'deployed'));
-    else actions.push(button('设为出战伙伴', () => { store.setActiveSheep(sheep.id); home(); }, 'primary'));
-    show(sheep.name, info, [...actions,
-      button('移回仓库', () => { store.recallToWarehouse(sheep.id); home(); }),
-      button('换一只羊', () => picker(index, pastureId)), backHome()
-    ], true);
+    renderSheepProfile(sheep, { location: 'pasture', index, pastureId });
   }
 
   function pastureLabel(source) {
@@ -1361,6 +1459,7 @@
     const normal = level.kind === 'level';
     const demo = level.kind === 'practice';
     companion = demo ? null : Sheep.getActiveCompanion(SHEEP_CATALOG, save);
+    if (!snapshot && !demo && companion) save = store.recordSheepBattle(companion.id);
     skillRuntime = Sheep.createSkillRuntime(companion);
     if (snapshot && skillRuntime) {
       skillRuntime.uses = snapshot.skillUses;
@@ -1606,6 +1705,9 @@
       }
       setBusy(false);
       return;
+    }
+    if (level.kind !== 'practice' && outcome.steps.length > (save.stats?.maxCombo || 0)) {
+      save = store.recordMaxCombo(outcome.steps.length);
     }
     if (effect) {
       audio.skill();

@@ -237,6 +237,65 @@ dialog h2 { margin-bottom: 14px }
 .entry .avatar { width: 54px; font-size: 21px }
 .entry small:last-child { margin-left: auto; color: #576c59 }
 .locked { background: #ede9dc; color: #746f61 }
+#title, .entry b, #sheepBubble b { min-width: 0; overflow-wrap: anywhere }
+.pasture-dossier, .sheep-diary {
+  min-width: 0; padding: 12px; border-radius: 18px; border: 1px solid #e7ead6; color: #365338;
+  background: radial-gradient(ellipse at 85% 0, #ffedc9aa, transparent 65%), linear-gradient(#fffdf6, #edf4de);
+}
+.pasture-dossier h3, .sheep-diary h3 { margin: 0 0 9px; font-size: 16px; letter-spacing: .04em }
+.dossier-grid, .sheep-archive-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; gap: 6px;
+}
+.dossier-tile, .archive-cell {
+  display: grid; gap: 2px; min-width: 0; padding: 7px 8px; border: 1px solid #e7ead6;
+  border-radius: 12px; background: #fffdf6; color: #365338; font-size: 13px; overflow-wrap: anywhere;
+}
+.dossier-tile small, .archive-cell small { font-size: 11px; color: #62785a }
+.dossier-tile b { color: #96592b; font-size: 16px }
+.dossier-collect { margin-top: 9px; font-size: 12px; font-weight: bold; line-height: 1.6 }
+.pasture-dossier ~ .entry { text-align: left }
+.pasture-dossier ~ .entry small { flex: none }
+.sheep-profile-head, .nickname-editor {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; min-width: 0;
+}
+.sheep-profile-head button, .nickname-editor button { font-size: 12px; padding: 5px 9px; box-shadow: 0 2px #dfe6cd }
+.best-friend-badge {
+  font-weight: bold; font-size: 11px; padding: 4px 7px; border-radius: 12px;
+  background: linear-gradient(120deg, #fff4bb, #ffebd6); border: 1px solid #e6bf73; color: #80460e;
+}
+.nickname-editor { margin: 10px auto; padding: 9px; border-radius: 14px; background: #edf2dd }
+.nickname-editor input {
+  min-width: 0; width: 100%; padding: 7px 10px; border-radius: 10px;
+  border: 1px solid #b7c6a2; background: #fffdf6; color: #365338; font-size: 16px;
+}
+.profile-intro {
+  display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px;
+  align-items: center; text-align: left; margin: 12px 4px; font-size: 15px;
+}
+.profile-intro small { display: block; margin-top: 3px; line-height: 1.5 }
+.profile-portrait {
+  position: relative; display: grid; place-items: center; aspect-ratio: 1;
+  border-radius: 50%; background: radial-gradient(#fffdf6, #f2edce); border: 2px solid #fffdf6;
+}
+.profile-portrait .avatar { font-size: 40px }
+.profile-portrait .avatar img { width: 68px; height: 68px; object-fit: contain }
+.profile-portrait.aura-petals { box-shadow: 0 0 0 2px #edb7c6, 0 0 14px #fadedb }
+.profile-portrait.aura-glow { box-shadow: 0 0 0 2px #ebc35b, 0 0 14px #f9e796 }
+.profile-portrait.aura-starlight { box-shadow: 0 0 0 2px #b1a1df, 0 0 14px #d9cdf4; background: #dfdafa }
+.profile-intro + .affection span { display: none }
+.sheep-archive-grid { margin: 10px 0; text-align: left }
+.sheep-diary { text-align: left; background: linear-gradient(135deg, #fffdf6, #fff3d8) }
+.diary-item { padding: 7px 0; border-top: 1px dashed #e7dcbf; font-size: 13px; line-height: 1.6 }
+.diary-item:last-child { padding-bottom: 0 }
+.diary-item b { color: #935329 }
+.diary-item.locked { color: #766f5f; background: transparent; font-size: 12px }
+.profile-signature { margin: 12px 0 0; color: #785235; font-size: 13px; line-height: 1.6 }
+@media (max-width: 380px) {
+  dialog:has(.sheep-profile-head, .pasture-dossier) { padding: 16px 12px }
+  .archive-cell { font-size: 12px; padding: 6px }
+  .dossier-collect { font-size: 11px }
+  .pasture-dossier ~ .entry .avatar { flex: 0 0 32px }
+}
 .reward { font-size: 20px; color: #99620e; font-weight: bold }
 .speech { position: relative; padding: 10px; border-radius: 18px; background: white }
 .speech::after { content: ''; position: absolute; top: 100%; left: 46%; border: 10px solid transparent; border-top-color: white }
@@ -416,6 +475,8 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   background: #fffee5eb; color: #395131; border-radius: 16px; font-size: 11px; padding: 2px 6px;
   box-shadow: 0 2px 4px #143c3020; pointer-events: none;
 }
+.name-pill { max-width: 110px; overflow: hidden; text-overflow: ellipsis }
+.name-pill.active span { display: block; line-height: 1.2 }
 .name-pill.active { background: #24563a; color: #ffed9a }
 .wool-icon {
   display: inline-grid; place-items: center; width: 1.25em; height: 1.25em;
@@ -635,7 +696,7 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   #pastureActions button { font-size: 11px; padding-inline: 3px }
   .shop-row { gap: 5px }
   #mobileNav button { font-size: 13px }
-  .name-pill { max-width: 52px }
+  .name-pill { max-width: 78px }
 }
 
 /* M9: Watercolor 2-Chapter Adventure Map & Mystery Gift Box */

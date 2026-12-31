@@ -1639,6 +1639,88 @@ addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  test('M24 陪伴天数按本地自然日计算', () => {
+    const start = new Date(2026, 4, 1, 23, 59).getTime();
+    check(H.computeCompanionDays(start, start + 1000) === 1);
+    check(H.computeCompanionDays(start, start + 60000) === 2);
+    check(H.computeCompanionDays(start, new Date(2026, 4, 12).getTime()) === 12);
+    for (const invalid of [null, -1, NaN, Infinity, '123', start + 1]) check(H.computeCompanionDays(invalid, start) === 1);
+    check(H.computeCompanionDays(start, NaN) === 1);
+  });
+  test('M24 中文小名清洗与 SHEEP1 档案往返', () => {
+    const store = memoryStore(()=>1234), sheep = catalog[0], id = sheep.id;
+    check(!store.setSheepNickname(id,'棉花糖').ok);
+    check(H.sanitizeNickname(42) === '' && H.sanitizeNickname('  \t ') === '');
+    store.unlockSheep(id);
+    const raw = '  棉\u0000花\u007f糖   小羊🐑呀呀  ';
+    const result = store.setSheepNickname(id,raw);
+    check(result.ok && result.nickname === '棉花糖 小羊🐑呀' && H.sanitizeNickname(raw) === result.nickname);
+    check(H.formatSheepDisplayName(sheep,result.save) === sheep.name + ' · ' + result.nickname);
+    check(H.formatSheepShortName(sheep,result.save) === result.nickname);
+    store.petSheep(id);
+    store.recordSheepBattle(id);
+    store.recordMaxCombo(7);
+    const code = store.exportSaveCode(), original = store.load();
+    store.reset();
+    const restored = store.importSaveCode(code);
+    check(restored.ok && restored.save.sheepRecords[id].nickname === result.nickname);
+    check(JSON.stringify(restored.save.sheepRecords) === JSON.stringify(original.sheepRecords));
+    check(JSON.stringify(restored.save.stats) === JSON.stringify(original.stats));
+    store.applyDefenseOutcome(id,false);
+    check(store.setSheepNickname(id,'  ').nickname === '');
+    check(H.formatSheepDisplayName(sheep,store.load()) === sheep.name);
+  });
+  test('M24 记录出战、摸头、最高连消、通关与有效狼战胜利', () => {
+    const store = memoryStore(()=>5000), id = catalog[0].id;
+    check(!store.recordSheepBattle(id).sheepRecords[id]);
+    store.unlockSheep(id);
+    store.petSheep(id);
+    check(!store.petSheep(id).gained);
+    const record = store.recordSheepBattle(id).sheepRecords[id];
+    check(record.battles === 1 && record.pets === 2);
+    for (const combo of [3, 6, 2, 7.5, -1]) store.recordMaxCombo(combo);
+    for (const stars of [1,0,3]) store.recordLevelResult(1,stars);
+    store.applyDefenseOutcome(null,true);
+    store.applyDefenseOutcome(id,false);
+    store.applyRescueOutcome(id,false);
+    store.applyRescueOutcome(id,true);
+    const data = store.applyRescueOutcome(id,true);
+    check(data.stats.maxCombo === 6 && data.stats.levelsCleared === 2);
+    check(data.stats.wolfDefends === 1 && data.stats.wolfRescues === 1);
+    const stats = H.computePastureStats(catalog,D.DECORATIONS,D.LEVELS,data);
+    check(stats.wolfDefends === 1 && stats.wolfRescues === 1 && stats.levelsCleared === 2 && stats.maxCombo === 6);
+    check(stats.totalStars === 3 && stats.maxStars === D.LEVELS.length*3);
+  });
+  test('M24 好友、日记解锁和挚友纪念徽章', () => {
+    const store = memoryStore(()=>1234), sheep = catalog[0];
+    store.unlockSheep(sheep.id);
+    const build = points => H.buildSheepProfile(sheep,catalog,store.load(),P.getAffectionTier(points),D.SHEEP_MOODS.missing,1234);
+    check(!build(0).bestFriend.owned);
+    store.unlockSheep(sheep.bestFriendId);
+    store.setSheepNickname(sheep.bestFriendId,'小星星');
+    for (const [points,count] of [[0,1],[60,2],[300,3]]) {
+      const p = build(points);
+      check(p.stories.filter(entry=>entry.unlocked).length === count && p.hasBestFriendBadge === (count === 3));
+      check(p.bestFriend.owned && p.bestFriend.displayName.endsWith(' · 小星星'));
+      check(p.favoriteFood === sheep.favoriteFood && p.companionDays === 1 && !p.signatureLine.includes('{name}'));
+      check(p.moodIcon === D.SHEEP_MOODS.missing.icon && p.personalityName === D.PERSONALITIES[sheep.personality].name);
+    }
+  });
+  test('M24 旧存档保留收藏与星级，过滤非法档案', () => {
+    const store = memoryStore(), [a,b] = catalog;
+    const legacy = store.save({version:1, sheepInventory:{[a.id]:{status:'owned',unlockedAt:100}},
+      decorOwned:[D.DECORATIONS[0].id],levelStars:{1:3,2:1}});
+    const stats = H.computePastureStats(catalog,D.DECORATIONS,D.LEVELS,legacy);
+    check(stats.sheepOwned === 1 && stats.sheepTotal === 8 && stats.decorOwned === 1 && stats.decorTotal === 8);
+    check(stats.totalStars === 4 && stats.maxStars === 36 && !Object.keys(legacy.sheepRecords).length);
+    check(Object.values(legacy.stats).length === 4 && Object.values(legacy.stats).every(n=>n===0));
+    const clean = store.save({...legacy, stats:{maxCombo:-1,levelsCleared:'2',wolfDefends:3},
+      sheepRecords:{[a.id]:{nickname:'  小羊  ',battles:1.5,pets:-1},[b.id]:{},unknown:{}}});
+    check(Object.keys(clean.sheepRecords).length === 1 && clean.sheepRecords[a.id].nickname === '小羊');
+    check(!clean.sheepRecords[a.id].battles && !clean.sheepRecords[a.id].pets);
+    check(clean.stats.wolfDefends === 3 && !clean.stats.maxCombo && !clean.stats.levelsCleared);
+  });
+
   function strategyPriority(plan, goals) {
     let useful = 0;
     for (const g of goals) {

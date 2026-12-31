@@ -94,6 +94,14 @@ check(len(levels) == 12 and all(valid_layout(l, layouts[i-1]) and
       for i,l in enumerate(levels,1)), "twelve goal layouts, opening moves and stars")
 check(data["PITY_CONFIG"] == dict(failStreakThreshold=2, goalTileBoost=1.35), "refill pity settings")
 catalog = data["SHEEP_CATALOG"]
+check(data["PROFILE_CONFIG"] == dict(maxNicknameLength=8, bestFriendBadgeLevel=5,
+      bestFriendBadgeIcon="👑", bestFriendBadgeLabel="挚友纪念徽章"), "M24 profile settings")
+by_id = {s["id"]: s for s in catalog}
+check(len(by_id) == 8 and all(s.get("favoriteFood", "").strip() and
+      s.get("bestFriendId") != s["id"] and by_id.get(s.get("bestFriendId"), {}).get("bestFriendId") == s["id"] and
+      [entry["level"] for entry in s.get("stories", [])] == [1,3,5] and
+      all(entry["title"].strip() and entry["text"].strip() for entry in s["stories"])
+      for s in catalog), "M24 mutual friends, favorite foods and 24 diary entries")
 check({(s["id"], s["rarity"], s["wolfWeight"]) for s in catalog} >= {
     ("cloud", "normal", 1), ("wool", "normal", 1), ("bell", "rare", 2.5),
     ("golden", "hidden", 5), ("night", "hidden", 5)} and
@@ -130,12 +138,12 @@ quests = data["DAILY_QUESTS"]
 check(len(quests) == 3 and [(q["id"], q["target"], q["coins"], q["wool"], q["boosters"]) for q in quests] ==
       [("pet",3,40,1,{}), ("harvest",2,50,0,{"hammer":1}), ("clear",1,60,2,{"extraMoves":1})] and
       data["DAILY_BONUS"] == {"coins":80, "wool":3, "boosters":{}}, "M23 daily quests and bonus")
-fields = """boosters dailyQuests starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
+fields = """sheepRecords stats wolfDefends wolfRescues maxCombo levelsCleared boosters dailyQuests starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
             trackProgress capturedFrom rescueBadges pastureSlots activeSheepId levelFirstThreeStarClaimed activeBattle wolfState rescueChances cooldownGames"""
 check(all(re.search(r"\b" + field + r"\s*:", files["storage.js"]) for field in fields.split()),
       "legacy save fields and per-level streaks")
 for name, methods in {
-    "storage.js": "consumeBooster getDailyStatus claimDailyQuest claimDailyBonus encodeSaveCode decodeSaveCode exportSaveCode importSaveCode "
+    "storage.js": "cleanNickname setSheepNickname recordSheepBattle recordMaxCombo consumeBooster getDailyStatus claimDailyQuest claimDailyBonus encodeSaveCode decodeSaveCode exportSaveCode importSaveCode "
                   "claimStarterSheep updateOnboarding claimOnboardingReward ensureShopRotation refreshShopManual forceRefreshShop spawnShepherdVisit clearShepherdVisit tickShepherdCooldown buyShepherdOffer load save recordLevelResult unlockSheep addBonusPoints placeOnPasture recallToWarehouse "
                   "applyDefenseOutcome applyRescueOutcome tickWolfCooldown advanceWolfTrack unlockAllLevels setRescueChances "
                   "setActiveSheep claimLevelFirstThreeStar saveActiveBattle clearActiveBattle setActivePasture setPastureTime setPastureWeather exchangeSheep claimMilestone "
@@ -143,7 +151,8 @@ for name, methods in {
     "shop.js": "isRotationExpired generateRegularRotation isShepherdActive shouldTriggerShepherd generateShepherdVisit formatCountdown",
     "pasture-view.js": "createPastureView",
     "pasture.js": "computeCoverRect pickNonRepeatingLine buildDialoguePool pickConversation resolveSheepMood formatMoodLine triggerRescueCelebration isInWolfZone avoidWolfPoint enterReturningActor createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
-    "sheep.js": "pickStarterSheep getOnboardingStep getGrazingSheep getActiveCompanion computePastureBonus createSkillRuntime chargeSkill "
+    "sheep.js": "sanitizeNickname formatSheepDisplayName formatSheepShortName computeCompanionDays buildSheepProfile computePastureStats "
+                "pickStarterSheep getOnboardingStep getGrazingSheep getActiveCompanion computePastureBonus createSkillRuntime chargeSkill "
                 "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
                 "getMudBonusAddon pickSkillTarget",
     "engine.js": "pickHintMove createBoard resolveSwap resolveSkillEffect findMatches findValidMoves reshuffle drawThreeStarReward drawGiftBoxReward calculateStars "
@@ -464,6 +473,15 @@ check(all(t in files["style.css"] for t in (".mood-chatter", ".mood-pill", "chat
           "Pasture.buildDialoguePool(", "capturedNames:", "rescuedName:", "el.dataset.mood")) and
       all(t in selftest for t in ("M20", "P.resolveSheepMood(", "P.formatMoodLine(", "P.triggerRescueCelebration(",
           "celebrate_gather", "butterfly_hop", "chatterCooldown")), "M20 pasture celebrations and ambient chatter")
+check(all("renderSheepProfile(" in app_function(fn) for fn in ("visit", "visitWarehouse")) and
+      all(t in app for t in ("Sheep.computePastureStats(", "Sheep.buildSheepProfile(", "sheepNicknameInput",
+          "store.setSheepNickname(", "store.recordSheepBattle(", "store.recordMaxCombo(")) and
+      all(t in view for t in ("getActorMood", "formatSheepShortName(", "formatSheepDisplayName(")) and
+      all(t in files["style.css"] for t in (".pasture-dossier", ".sheep-profile-head", ".nickname-editor",
+          ".sheep-archive-grid", ".sheep-diary", ".best-friend-badge")) and
+      all(t in selftest for t in ("M24", "H.computeCompanionDays(", "H.computePastureStats(", "H.buildSheepProfile(",
+          "store.setSheepNickname(", "store.recordMaxCombo(", "store.recordSheepBattle(")),
+      "M24 shared sheep profile, nickname, diary and pasture statistics")
 booster_ids = {"dailyBtn", "boosterBar", "useHammer", "useExtraMoves"}
 check(booster_ids <= set(ids) and booster_ids <= refs and "'SHEEP1:'" in files["storage.js"] and
       "'hammer'" in files["engine.js"] and "onDailyChange?.()" in view and

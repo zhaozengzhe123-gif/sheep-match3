@@ -11,6 +11,7 @@
   const fresh = nowMs => ({
     boosters: { hammer: game.DATA.BOOSTERS.hammer.starter, extraMoves: game.DATA.BOOSTERS.extraMoves.starter },
     dailyQuests: freshDaily(nowMs),
+    sheepRecords: {}, stats: { wolfDefends: 0, wolfRescues: 0, maxCombo: 0, levelsCleared: 0 },
     soundMuted: false, shopRotation: null, shepherdVisit: null, shepherdCooldown: 0,
     coins: 0, wool: 0, sheepAffection: {}, petCooldownAt: {}, woolReadyAt: {}, decorOwned: [], decorPlaced: [],
     decorPlacedByPasture: { meadow: [], orchard: [] }, activePasture: 'meadow', pastureTime: 'morning', pastureWeather: 'clear',
@@ -23,6 +24,12 @@
   });
   const object = x => x && typeof x === 'object' && !Array.isArray(x);
   const natural = x => Number.isSafeInteger(x) && x >= 0;
+
+  function cleanNickname(raw) {
+    if (typeof raw !== 'string') return '';
+    const name = raw.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+    return [...name].slice(0, game.DATA.PROFILE_CONFIG.maxNicknameLength).join('');
+  }
 
   // The checksum and base64 payload cover the same UTF-8 byte string.
   function checksum(bytes) {
@@ -96,6 +103,9 @@
       if (raw.boosters !== undefined) {
         out.boosters[id] = object(raw.boosters) && natural(raw.boosters[id]) ? raw.boosters[id] : 0;
       }
+    }
+    for (const key of Object.keys(out.stats)) {
+      if (natural(raw.stats?.[key])) out.stats[key] = raw.stats[key];
     }
     const daily = raw.dailyQuests;
     if (object(daily) && daily.date === out.dailyQuests.date) {
@@ -184,6 +194,11 @@
       }
       const item = raw.sheepInventory?.[id];
       if (!object(item) || !['owned', 'captured'].includes(item.status) || !natural(item.unlockedAt)) continue;
+      const rec = raw.sheepRecords?.[id];
+      if (object(rec)) {
+        out.sheepRecords[id] = { nickname: cleanNickname(rec.nickname),
+          battles: natural(rec.battles) ? rec.battles : 0, pets: natural(rec.pets) ? rec.pets : 0 };
+      }
       const origin = item.status === 'captured' && object(item.capturedFrom) ? item.capturedFrom : null;
       out.sheepInventory[id] = {
         ...(['meadow', 'orchard', 'warehouse'].includes(origin?.pastureId) ? {
@@ -308,6 +323,7 @@
         Math.min(Number.MAX_SAFE_INTEGER, (data.levelFailStreak[levelId] || 0) + 1);
       if (stars) {
         data.dailyQuests.progress.clear++;
+        data.stats.levelsCleared++;
         data.unlockedLevel = Math.max(data.unlockedLevel, Math.min(totalLevels, levelId + 1));
       }
       return save(data);
@@ -369,10 +385,35 @@
       const data = load();
       return increaseAffection(data, id, amount) ? save(data) : data;
     }
+    function sheepRecord(data, id) {
+      return data.sheepRecords[id] ??= { nickname: '', battles: 0, pets: 0 };
+    }
+    function setSheepNickname(sheepId, nickname) {
+      const data = load();
+      if (!Object.hasOwn(data.sheepInventory, sheepId)) return { ok: false, reason: '还未获得这只小羊', save: data };
+      const cleaned = cleanNickname(nickname);
+      sheepRecord(data, sheepId).nickname = cleaned;
+      return { ok: true, nickname: cleaned, save: save(data) };
+    }
+    function recordSheepBattle(sheepId) {
+      const data = load();
+      if (!Object.hasOwn(data.sheepInventory, sheepId)) return data;
+      sheepRecord(data, sheepId).battles++;
+      return save(data);
+    }
+    function recordMaxCombo(chain) {
+      const data = load();
+      if (!natural(chain) || chain <= data.stats.maxCombo) return data;
+      data.stats.maxCombo = chain;
+      return save(data);
+    }
     function petSheep(id, points = game.DATA.AFFECTION_CONFIG.petPoints, cooldownMs = game.DATA.AFFECTION_CONFIG.petCooldownMs) {
       const data = load(), time = now();
       const owned = data.sheepInventory[id]?.status === 'owned';
-      if (owned) data.dailyQuests.progress.pet++;
+      if (owned) {
+        data.dailyQuests.progress.pet++;
+        sheepRecord(data, id).pets++;
+      }
       let nextReadyAt = data.petCooldownAt[id] || 0, gained = 0;
       if (time >= nextReadyAt && natural(cooldownMs) && natural(time + cooldownMs)) {
         gained = increaseAffection(data, id, points);
@@ -531,13 +572,17 @@
     }
     function applyDefenseOutcome(capturedSheepId, won, wolfConfig = game.DATA.WOLF_CONFIG) {
       const data = load();
-      return settleBattle(game.Wolf.resolveDefenseState(data, capturedSheepId, won, wolfConfig, now()));
+      const after = game.Wolf.resolveDefenseState(data, capturedSheepId, won, wolfConfig, now());
+      if (won === true) after.stats.wolfDefends++;
+      return settleBattle(after);
     }
     function applyRescueOutcome(sheepId, won, wolfConfig = game.DATA.WOLF_CONFIG) {
       const data = load();
       data.activeBattle = null;
       if (!data.wolfState.rescueChances || data.sheepInventory[sheepId]?.status !== 'captured') return data;
-      return settleBattle(game.Wolf.resolveRescueState(data, sheepId, won, wolfConfig));
+      const after = game.Wolf.resolveRescueState(data, sheepId, won, wolfConfig);
+      if (won === true) after.stats.wolfRescues++;
+      return settleBattle(after);
     }
     function unlockAllLevels(totalLevels = game.DATA.LEVELS.length) {
       const data = load();
@@ -617,6 +662,7 @@
       return save(data);
     }
     return { claimStarterSheep, updateOnboarding, claimOnboardingReward,
+      setSheepNickname, recordSheepBattle, recordMaxCombo,
       consumeBooster, getDailyStatus, claimDailyQuest, claimDailyBonus, exportSaveCode, importSaveCode,
       load, save, setSoundMuted, reset: () => save(fresh(now())), recordLevelResult, unlockSheep, addBonusPoints,
       addCoins, addWool, petSheep, addAffection, collectAllWool, collectWool, markAllWoolReady, buyDecoration, placeDecoration, removeDecoration,

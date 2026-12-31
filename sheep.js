@@ -1,6 +1,55 @@
 (() => {
   const game = globalThis.SheepMatch3 = globalThis.SheepMatch3 || {};
 
+  function sanitizeNickname(raw, maxLen = game.DATA.PROFILE_CONFIG.maxNicknameLength) {
+    if (typeof raw !== 'string') return '';
+    const name = raw.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+    return [...name].slice(0, maxLen).join('');
+  }
+  function formatSheepDisplayName(sheep, save) {
+    const nick = save?.sheepRecords?.[sheep.id]?.nickname;
+    return nick ? sheep.name + ' · ' + nick : sheep.name;
+  }
+  function formatSheepShortName(sheep, save) {
+    return save?.sheepRecords?.[sheep.id]?.nickname || sheep.name;
+  }
+  function computeCompanionDays(unlockedAt, nowMs = Date.now()) {
+    if (!Number.isFinite(unlockedAt) || !Number.isFinite(nowMs) || unlockedAt < 0 || unlockedAt > nowMs) return 1;
+    function midnight(ms) {
+      const d = new Date(ms);
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    }
+    const days = Math.round((midnight(nowMs) - midnight(unlockedAt)) / 86400000);
+    return Number.isFinite(days) ? Math.max(1, days + 1) : 1;
+  }
+  function buildSheepProfile(sheep, catalog, save, affectionTier, moodDef, nowMs = Date.now()) {
+    const { PERSONALITIES, PROFILE_CONFIG } = game.DATA;
+    const item = save.sheepInventory?.[sheep.id];
+    const record = save.sheepRecords?.[sheep.id];
+    const friend = catalog.find(s => s.id === sheep.bestFriendId);
+    const bestFriend = friend ? { id: friend.id, name: friend.name,
+      displayName: formatSheepDisplayName(friend, save), owned: Boolean(save.sheepInventory?.[friend.id]) } : null;
+    const stories = (sheep.stories || []).map(({ level, title, text }) =>
+      ({ level, title, text, unlocked: affectionTier.level >= level }));
+    const signatureLine = moodDef?.lines?.[0]?.replaceAll('{name}', '伙伴') || sheep.quote;
+    return {
+      displayName: formatSheepDisplayName(sheep, save), shortName: formatSheepShortName(sheep, save),
+      nickname: record?.nickname || '', personalityName: PERSONALITIES[sheep.personality]?.name || '',
+      moodIcon: moodDef?.icon || '😴', moodLabel: moodDef?.label || '仓库休息', affectionTier,
+      companionDays: computeCompanionDays(item?.unlockedAt, nowMs), bestFriend, favoriteFood: sheep.favoriteFood,
+      battles: record?.battles || 0, pets: record?.pets || 0, rescueBadges: item?.rescueBadges || 0,
+      hasBestFriendBadge: affectionTier.level >= (PROFILE_CONFIG.bestFriendBadgeLevel || 5), stories, signatureLine
+    };
+  }
+  function computePastureStats(catalog, decorations, levels, save) {
+    const { wolfDefends = 0, wolfRescues = 0, maxCombo = 0, levelsCleared = 0 } = save.stats || {};
+    // Captured sheep remain part of the collection.
+    return { wolfDefends, wolfRescues, maxCombo, levelsCleared,
+      sheepOwned: catalog.filter(s => save.sheepInventory?.[s.id]).length, sheepTotal: catalog.length,
+      decorOwned: decorations.filter(d => save.decorOwned?.includes(d.id)).length, decorTotal: decorations.length,
+      totalStars: levels.reduce((sum, level) => sum + (save.levelStars?.[level.id] || 0), 0), maxStars: levels.length * 3 };
+  }
+
   function getGrazingSheep(catalog, save) {
     const slots = new Set([...(save.pastureSlots || []), ...(save.orchardSlots || [])]);
     return catalog.filter(s => slots.has(s.id) && save.sheepInventory[s.id]?.status === 'owned');
@@ -110,7 +159,8 @@
     return guide.battledWithCompanion ? 'complete' : 'play_l2';
   }
 
-  game.Sheep = { pickStarterSheep, getOnboardingStep, getGrazingSheep, getActiveCompanion, computePastureBonus, createSkillRuntime,
+  game.Sheep = { sanitizeNickname, formatSheepDisplayName, formatSheepShortName, computeCompanionDays,
+    buildSheepProfile, computePastureStats, pickStarterSheep, getOnboardingStep, getGrazingSheep, getActiveCompanion, computePastureBonus, createSkillRuntime,
     chargeSkill, consumeSkillUse, getOpeningExtraMoves, mergeSpawnBias, getScoreMultiplier,
     getWolfDamageMultiplier, getMudBonusAddon, pickSkillTarget };
 })();

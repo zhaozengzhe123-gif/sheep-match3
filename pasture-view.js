@@ -30,6 +30,19 @@
       el.hidden = false;
       toastTimer = setTimeout(() => { el.hidden = true; }, 2000);
     }
+    function getActorMood(sheepId) {
+      const actor = sim?.actors.find(a => a.id === sheepId);
+      if (actor?.mood) return actor.mood;
+      const sheep = sheepMeta[sheepId], save = session.save;
+      if (!sheep || !save.sheepInventory[sheepId]) return null;
+      const hasCaptives = game.Wolf.getCapturedSheep(SHEEP_CATALOG, save.sheepInventory).length > 0;
+      return Pasture.resolveSheepMood(actor, {
+        celebrating: Boolean(actor && sim.celebration), hasCaptives,
+        hasWolf: hasCaptives && save.wolfState.rescueChances > 0,
+        pastureTime: save.pastureTime, pastureWeather: save.pastureWeather,
+        personality: sheep.personality, affection: save.sheepAffection[sheepId]
+      });
+    }
     function profile(sheep) {
       const tier = Pasture.getAffectionTier(session.save.sheepAffection[sheep.id]);
       const info = node('div', '', 'affection');
@@ -78,7 +91,9 @@
       if (talking || !chatter?.text) return;
       clearChatter();
       const speakerHeight = actorViews.get(chatter.actorId).el.offsetHeight * Pasture.perspectiveScale(chatter.y);
-      const prefix = chatter.isConversation && chatter.speakerName ? chatter.speakerName + '：' : '';
+      const speaker = sheepMeta[chatter.actorId];
+      const name = speaker ? game.Sheep.formatSheepShortName(speaker, session.save) : chatter.speakerName;
+      const prefix = chatter.isConversation && name ? name + '：' : '';
       chatterEl = node('div', chatter.icon + ' ' + prefix + chatter.text, 'mood-chatter mood-' + chatter.mood);
       if (chatter.isConversation) chatterEl.classList.add('mood-convo');
       chatterEl.setAttribute('aria-hidden', 'true');
@@ -107,7 +122,7 @@
       audio.sheepTap();
       const hearts = Pasture.petActor(sim, a.id);
       talking = a;
-      const details = button('详情 / 出战 ›', () => {
+      const details = button('个人档案 / 出战 ›', () => {
         const idx = activeSlots().indexOf(a.id);
         visit(sheep, idx, activePasture());
       });
@@ -123,7 +138,7 @@
         pastureWeather: session.save.pastureWeather, affection: session.save.sheepAffection?.[a.id] || 0
       }), sim.recentLines);
       const status = result.gained ? '好感 +' + result.gained : '摸头冷却中 · ' + Math.ceil(result.remainingMs/1000) + 's';
-      bubble.replaceChildren(node('b', sheep.name + '　❤️ ' + status), pill, node('span', quote),
+      bubble.replaceChildren(node('b', game.Sheep.formatSheepDisplayName(sheep, session.save) + '　❤️ ' + status), pill, node('span', quote),
         profile(sheep), details, pop);
       setTimeout(() => pop.remove(), 1250);
       bubble.hidden = false;
@@ -256,7 +271,7 @@
       const sprite = avatar(sheep);
       const tap = button('', e => pet(sheep, a, e.detail === 0), 'roaming-sheep');
       const active = session.save.activeSheepId === a.id;
-      const label = node('span', sheep.name, 'name-pill' + (active ? ' active' : ''));
+      const label = node('span', game.Sheep.formatSheepShortName(sheep, session.save), 'name-pill' + (active ? ' active' : ''));
       if (active) label.append(node('span', ' ★ 出战中'));
       tap.append(sprite, label);
       const wool = button('', e => { e.stopPropagation(); harvest(a); }, 'wool-bubble');
@@ -542,7 +557,7 @@
         }
         ctx.drawImage(img, -dw / 2, -dh, dw, dh);
         ctx.restore();
-        if (!cleanView && actorViews.has(a.id)) pill(sheepMeta[a.id].name, ax, ay, 11 * scale);
+        if (!cleanView && actorViews.has(a.id)) pill(game.Sheep.formatSheepShortName(sheepMeta[a.id], session.save), ax, ay, 11 * scale);
       }
       const pastureName = PASTURES.find(p => p.id === activePasture())?.name || '晴晴牧场';
       pill('🐑 小羊三消 · ' + pastureName, w - 12 * scale, h - 34 * scale, 12 * scale, true);
@@ -824,7 +839,7 @@
       hideBubble();
     }
     return { render: renderStage, syncShepherdTimer, resume: resumeStage, pause, exitFullscreen: () => setFullscreen(false),
-      wallet, shop, profile, placed, toast, woolVisual };
+      wallet, shop, profile, getActorMood, placed, toast, woolVisual };
   }
   game.PastureView = { createPastureView };
 })();
