@@ -872,7 +872,7 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 
 /* The outpost is one rescue button, including the captives beyond its right edge. */
 .pasture-wolf { width: clamp(62px, 12vw, 84px) }
-.pasture-wolf:not(.locked)::before {
+.pasture-wolf::before {
   inset: auto -16% -8%; height: 32%; background: radial-gradient(ellipse, #ab2636ba, #e759325c 46%, transparent 72%);
 }
 .wolf-sprite {
@@ -905,8 +905,7 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   bottom: 102%; padding: 3px 8px; font-size: 11px; font-weight: 800; background: linear-gradient(135deg,#c93b2b,#e35d34);
   color: #fff8df; border: 1.5px solid #ffe49c; box-shadow: 0 3px 8px #5d121666;
 }
-.pasture-wolf.locked .wolf-badge { background: #4d4164; border-color: #d7cce8; color: #f2ecff }
-.wolf-pill { top: 96%; padding: 2px 7px; font-size: 10.5px; background: #472830e6; color: #ffeed2; border: 1px solid #f7c292 }
+.wolf-pill { top: 100%; padding: 2px 7px; font-size: 10.5px; background: #472830e6; color: #ffeed2; border: 1px solid #f7c292 }
 @media (max-width: 740px) {
   .pasture-wolf { width: clamp(58px, 17cqw, 76px) }
   .wolf-hostages { left: 48% }
@@ -923,8 +922,8 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   .wolf-hostage .avatar { animation: hostageShiver 1.35s infinite }
   .wolf-hostage:nth-child(even) .avatar { animation-delay: -.6s }
   .hostage-tear { animation: hostageTear 1.8s infinite }
-  .pasture-wolf:not(.locked) .wolf-badge { animation: wolfBadgePulse 1.8s ease-in-out infinite }
-  @keyframes wolfArrive { from { opacity: 0; translate: 12px -6px } }
+  .pasture-wolf .wolf-badge { animation: wolfBadgePulse 1.8s ease-in-out infinite }
+  @keyframes wolfArrive { from { opacity: 0 } }
   @keyframes hostageShiver { 8%,24% { transform: translateX(-1px) rotate(-3deg) } 16%,32% { transform: translateX(1px) rotate(3deg) } }
   @keyframes hostageTear { 0% { opacity: 0 } 20% { opacity: 1 } 85%,100% { translate: 0 12px; opacity: 0 } }
   @keyframes wolfBadgePulse { 50% { translate: 0 -3px } }

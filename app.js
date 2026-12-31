@@ -211,7 +211,7 @@
     const lost = captured(), left = save.wolfState.rescueChances;
     $('hint').hidden = false;
     $('hint').textContent = lost.length
-      ? (left ? '大灰狼押着小羊闯进牧场啦！点击牧场里的大灰狼发起营救' : '营救机会已用完 · 闯关击退下次来袭的大灰狼可解锁 3 次')
+      ? (left ? '大灰狼押着小羊蹲在牧场里啦！点击大灰狼发起营救' : '大灰狼已带着小羊躲远了… 闯关击退下次来袭的大灰狼可解锁 5 次营救')
       : !owned().length ? '摘满三颗星开礼盒，或攒资源邀请第一只小羊！' :
         owned().some(s => !grazing(s)) ? '点击「📦 仓库」，让休息的小羊来晒太阳' : '点点小羊，听听它想说什么';
     updateTimers();
@@ -732,9 +732,9 @@
     intruder.append(illustrated(DATA.ART.wolfLoom, '🐺', 'wolf-loom'), node('span', '❗', 'raid-bang'));
     stage.append(intruder, herd);
     const lost = captured().length;
-    const goal = battle.hasOwnedSheep ? '守护 ' + flock.length + ' 只羊' : lost ? '赢取 3 次营救' : '空场练习';
+    const goal = battle.hasOwnedSheep ? '守护 ' + flock.length + ' 只羊' : lost ? '赢取 5 次营救' : '空场练习';
     const warning = battle.hasOwnedSheep ? '驱赶失败将随机抓走 1 只小羊（放牧与稀有小羊概率更高）' :
-      lost ? '守住空牧场即可重新解锁 3 次营救机会！' : '空场防守练习，击退大灰狼赢取奖励！';
+      lost ? '守住空牧场即可重新解锁 5 次营救机会！' : '空场防守练习，击退大灰狼赢取奖励！';
     const panel = briefPanel('⚠️ 牧场警报 · 大灰狼闯入！', '',
       [['❤️ 狼血量', battle.hp], ['🐾 步数限制', battle.moves + ' 步'], ['🐑 防守目标', goal]], warning);
     openTheater('大灰狼来袭！', [vignette, scratch, paws, stage, panel],
@@ -744,7 +744,7 @@
     const lost = captured();
     if (!lost.length) return home();
     if (!save.wolfState.rescueChances) {
-      show('营救机会已用完', [node('p', '继续挑战普通关卡，击退下次来袭的大灰狼可解锁 3 次营救机会。')], [backHome()]);
+      show('营救机会已用完', [node('p', '继续挑战普通关卡，击退下次来袭的大灰狼可解锁 5 次营救机会。')], [backHome()]);
       return;
     }
     if (lost.length === 1) return showRescueRally(lost[0]);
@@ -939,10 +939,10 @@
     }
     if (defense && won) {
       audio.wolfFlee();
-      const status = lost ? '解锁 +3 次营救' : battle.hasOwnedSheep ? '全员安全' : '空场大捷';
+      const status = lost ? '解锁 +5 次营救' : battle.hasOwnedSheep ? '全员安全' : '空场大捷';
       const panel = briefPanel('🎉 成功击退大灰狼！', 'gold',
         [['⭐ 防守积分', '+' + rewards.defenseRewardPoints], ['🪙 金币奖励', '+' + coins], ['🐑 牧场状态', status]],
-        lost ? '大灰狼溜走了！+3 次营救机会已解锁，当前剩余 ' + left + ' 次。' : '大灰狼顶着大包、夹着尾巴落荒而逃啦！');
+        lost ? '大灰狼溜走了！+5 次营救机会已解锁，当前剩余 ' + left + ' 次。' : '大灰狼顶着大包、夹着尾巴落荒而逃啦！');
       const actions = lost ? [button('⚔️ 立刻去营救', rescue, 'primary'), backHome()] : [button('回到晴晴牧场', home, 'primary')];
       return openTheater('成功击退大灰狼！', [...makeConfetti(), fleeLane(battle.hasOwnedSheep), panel], actions, 'victory-fullscreen');
     }
@@ -962,7 +962,7 @@
     if (!left) {
       audio.rescueFarewell();
       const panel = briefPanel('🌙 营救机会已用完', 'dusk', [], '我们只能看着大灰狼把' + sheep.name +
-        '一步步带远……继续闯关并击退下次来袭的大灰狼，即可重新解锁 3 次营救机会！');
+        '一步步带远……继续闯关并击退下次来袭的大灰狼，即可重新解锁 5 次营救机会！');
       return openTheater('营救失败', [farewellStage(sheep), panel], [backHome()], 'farewell-fullscreen');
     }
     audio.lose();
@@ -1610,7 +1610,7 @@
     devButton('clearChances', () => {
       store.setRescueChances(0);
       home();
-      devToast('营救机会已归零。牧场里的大灰狼已锁定营救，击退下次来袭可解锁 3 次。');
+      devToast('营救机会已归零。大灰狼已带着被抓小羊离开牧场，击退下次来袭可解锁 5 次。');
     });
     devButton('rescueWin', () => quickRescue(true));
     devButton('rescueLoss', () => quickRescue(false));

@@ -24,7 +24,8 @@
       shepherd: 'assets/npc/shepherd.png', brandSheep: 'assets/sheep/cloud.png', pastureBg: 'assets/bg/pasture-bg.png', orchardBg: 'assets/bg/orchard-bg.png', wolfNormal: 'assets/wolf/wolf-normal.png', wolfHurt: 'assets/wolf/wolf-hurt.png',
       wolfPaw: 'assets/wolf/wolf-paw.png', wolfLoom: 'assets/wolf/wolf-loom.png',
       wolfSmug: 'assets/wolf/wolf-smug.png', wolfPalms: 'assets/wolf/wolf-palms.png',
-      wolfFlee: 'assets/wolf/wolf-flee.png', wolfWalkaway: 'assets/wolf/wolf-walkaway.png' },
+      wolfFlee: 'assets/wolf/wolf-flee.png', wolfWalkaway: 'assets/wolf/wolf-walkaway.png',
+      wolfPasture: 'assets/wolf/wolf-pasture.png' },
     PASTURES: [
       { id: 'meadow', name: '晴晴草地', icon: '🌿', bgUrl: 'assets/bg/pasture-bg.png', unlockLevel: 1 },
       { id: 'orchard', name: '蜜果果园', icon: '🍎', bgUrl: 'assets/bg/orchard-bg.png', unlockLevel: 7 }
@@ -170,7 +171,7 @@
       raidChance: { pasture: 0.1, warehouse: 0.04, emptyPasture: 0.4 },
       raidCooldownGames: 1,
       captureRescueChances: 5,
-      defendBonusRescueChances: 3,
+      defendBonusRescueChances: 5,
       defenseRewardPoints: 150,
       rescueRewardPoints: 200,
       combat: { perTileDamage: 22, fourCritBonus: 65, lineCritBonus: 110, mudDamageBonus: 20, comboStep: 0.4 },

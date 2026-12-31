@@ -117,7 +117,7 @@ check(scoring == dict(perTile=15, fourBonus=45, lineBonus=70, mudBonus=35, combo
       "scoring")
 wolf = data["WOLF_CONFIG"]
 check(wolf["raidChance"] == {"pasture": 0.1, "warehouse": 0.04, "emptyPasture": 0.4}, "M15 raid probabilities")
-check(wolf["captureRescueChances"] == 5 and wolf["defendBonusRescueChances"] == 3 and
+check(wolf["captureRescueChances"] == 5 and wolf["defendBonusRescueChances"] == 5 and
       set(wolf["defenseByRarity"]) == {"normal", "rare", "hidden", "empty"} and
       set(wolf["rescueByRarity"]) == {"normal", "rare", "hidden"}, "wolf battles and chances")
 check(data.get("ONBOARDING_CONFIG") == dict(starterLevelId=1, starterSkillType="extra_moves",
@@ -180,6 +180,7 @@ check(art == {
           "wolfPalms": "assets/wolf/wolf-palms.png",
           "wolfFlee": "assets/wolf/wolf-flee.png",
           "wolfWalkaway": "assets/wolf/wolf-walkaway.png",
+          "wolfPasture": "assets/wolf/wolf-pasture.png",
       } and
       portraits == {s["id"]: f"assets/sheep/{s['id']}.png" for s in catalog} and
       icons == {t["id"]: f"assets/tiles/{t['id']}.png" for t in tiles},
@@ -235,11 +236,12 @@ check([(d["id"], d["cost"]["coins"], d["cost"]["wool"]) for d in decor] ==
       "eight decorative props and prices")
 check({d["id"] for d in decor if d.get("ground")} == {"picnic","flower"}, "ground decoration layer")
 urls = dict.fromkeys([*art.values(), *portraits.values(), *icons.values(), *(d["imageUrl"] for d in decor)])
-check(len(urls) == 35 and all(urls), "35 distinct illustration paths")
+check(len(urls) == 36 and all(urls), "36 distinct illustration paths")
 dimensions = {art["mapMeadow"]: (960, 720), art["mapOrchard"]: (960, 720),
               art["wolfPaw"]: (384, 384), art["wolfLoom"]: (512, 512),
               art["wolfSmug"]: (512, 512), art["wolfPalms"]: (448, 448),
-              art["wolfFlee"]: (512, 512), art["wolfWalkaway"]: (512, 512)}
+              art["wolfFlee"]: (512, 512), art["wolfWalkaway"]: (512, 512),
+              art["wolfPasture"]: (256, 256)}
 for url in urls:
     if url is not None:
         size = dimensions.get(url)
@@ -284,7 +286,10 @@ check("wolfMarker" not in ids and "wolfMarker" not in ui + files["style.css"] an
       all(t in files["style.css"] for t in (".pasture-wolf", ".wolf-hostages", ".wolf-badge", ".wolf-pill")) and
       all(t in view for t in ("'pasture-wolf'", "'roaming-wolf'", "Pasture.createWolfActor(", "openRescue?.()",
           "game.Wolf.getCapturedSheep(", "if (!sim.actors.length && !sim.shepherd && !sim.wolf)")) and
-      "openRescue: rescue" in app, "M17 patrolling wolf, captives and rescue entry")
+      "openRescue: rescue" in app and "state: 'sit'" in files["pasture.js"] and
+      all(t in view for t in ("DATA.ART.wolfPasture", "const wolfPresent = lost.length > 0 && chances > 0",
+          "sim.wolf = wolfPresent ?", "if (sim.wolf) mountWolf(", "a.state === 'sit'")) and
+      ".pasture-wolf.locked" not in files["style.css"], "M18 seated wolf and captives only with active rescue chances")
 check("onboardingCard" in ids and all(token in app for token in (
       "$('onboardingCard')", "onOnboardingChange: renderOnboarding", "Sheep.getOnboardingStep(",
       "Sheep.pickStarterSheep(", "store.claimOnboardingReward(", "battledWithCompanion: true",
@@ -424,7 +429,8 @@ check(all("D.ART." + key in selftest for key in ("wolfSmug", "wolfPalms", "wolfF
       and all("audio." + cue + "()" in selftest for cue in ("wolfCapture","wolfFlee","rescueRally","rescueFarewell")),
       "M16 browser art and audio cases")
 check(all(t in selftest for t in ("P.createWolfActor(", "P.stepWolf(", "hasWolf: true",
-      "JSON.stringify(wolf)", "visitor.tx-wolf.x")), "M17 wolf patrol and separation cases")
+      "JSON.stringify(wolf)", "visitor.tx-wolf.x", "D.ART.wolfPasture", "C.defendBonusRescueChances === 5",
+      "a.state === 'sit'", "5 → 0 → 5 → 5 → 4 → 0")), "M18 stationary wolf, separation and rescue refresh cases")
 parser.feed(selftest)
 external = [t for t in parser.tags if "src" in t]
 check([t["src"] for t in external] == ["../" + s for s in scripts] and

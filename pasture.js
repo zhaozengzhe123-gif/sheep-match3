@@ -39,46 +39,33 @@
   function sortByDepth(items) {
     return items.slice().sort((a,b) => a.y - b.y || a.id.localeCompare(b.id));
   }
-  function wolfPoint(bounds, rng) {
+  function wolfPoint(bounds) {
     return {
-      x: bounds.minX + (bounds.maxX - bounds.minX) * (0.72 + rng() * 0.08),
-      y: bounds.minY + (bounds.maxY - bounds.minY) * (0.16 + rng() * 0.16)
+      x: bounds.minX + (bounds.maxX - bounds.minX) * 0.74,
+      y: bounds.minY + (bounds.maxY - bounds.minY) * 0.22
     };
   }
   function createWolfActor(bounds = config.bounds, rng = Math.random) {
-    const { x, y } = wolfPoint(bounds, rng);
-    return { id: 'wolf', x, y, tx: x, ty: y, facing: 1, state: 'gloat',
-      timer: 1.8 + rng() * 2, phase: rng() * 6.28, speed: 0.032 + rng() * 0.012, fxCooldown: 2.2 + rng() * 2.2 };
+    const { x, y } = wolfPoint(bounds);
+    return { id: 'wolf', x, y, tx: x, ty: y, facing: 1, state: 'sit',
+      phase: rng() * 6.28, fxCooldown: 2.2 + rng() * 2.2 };
   }
   function stepWolf(wolfActor, dt, options = {}) {
     const { bounds = config.bounds, rng = Math.random, actors = [], reducedMotion } = options;
     const a = wolfActor, fx = [];
     if (!a) return fx;
     const elapsed = clamp(dt, 0, 0.05);
+    a.state = 'sit';
     a.facing = 1;
-    if (!reducedMotion) a.phase += elapsed * (a.state === 'prowl' ? 8 : 2);
-    a.fxCooldown -= elapsed;
-    if (a.state === 'prowl') {
-      const dx = a.tx - a.x, dy = a.ty - a.y;
-      const distance = Math.hypot(dx, dy), stride = elapsed * a.speed;
-      if (distance <= stride) {
-        Object.assign(a, { x: a.tx, y: a.ty, state: 'gloat', timer: 2.4 + rng() * 2.6 });
-      } else {
-        a.x += dx * stride / distance;
-        a.y += dy * stride / distance;
-      }
-    } else {
-      if (!reducedMotion && a.fxCooldown <= 0) {
+    Object.assign(a, clampPoint(a.x, a.y, bounds));
+    if (!reducedMotion) {
+      a.phase += elapsed * 2;
+      a.fxCooldown -= elapsed;
+      if (a.fxCooldown <= 0) {
         fx.push({ x: a.x, y: a.y, symbol: rng() < 0.5 ? '😈' : '💧' });
         a.fxCooldown = 3 + rng() * 3;
       }
-      a.timer -= elapsed;
-      if (a.timer <= 0) {
-        const { x, y } = wolfPoint(bounds, rng);
-        Object.assign(a, { tx: x, ty: y, state: 'prowl' });
-      }
     }
-    Object.assign(a, clampPoint(a.x, a.y, bounds));
     repelSheep(a, actors, bounds, 0.19, elapsed * 3);
     return fx;
   }

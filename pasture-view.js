@@ -168,7 +168,6 @@
     }
     function mountWolf(item, capturedList, chances) {
       const el = node('div', '', 'pasture-wolf');
-      el.classList.toggle('locked', !chances);
       el.dataset.capturedCount = String(capturedList.length);
       el.dataset.rescueChances = String(chances);
       const tap = button('', () => {
@@ -176,7 +175,7 @@
         openRescue?.();
       }, 'roaming-wolf');
       tap.setAttribute('aria-label', '大灰狼抓走了' + capturedList.map(s => s.name).join('、') +
-        (chances ? '，剩余 ' + chances + ' 次营救机会，点击发起营救' : '，营救机会已用完，点击查看解锁方式'));
+        '，剩余 ' + chances + ' 次营救机会，点击发起营救');
       const hostages = node('span', '', 'wolf-hostages');
       function detail(text, cls) {
         const tag = node('span', text, cls);
@@ -190,8 +189,8 @@
         hostages.append(captive);
       });
       if (capturedList.length > 3) hostages.append(detail('+' + (capturedList.length - 3), 'hostage-more'));
-      const sprite = illustrated(DATA.ART.wolfSmug, '🐺', 'wolf-sprite');
-      const badge = node('span', chances ? '⚔️ 营救 · 剩 ' + chances + ' 次' : '🔒 击退下次来袭解锁', 'wolf-badge');
+      const sprite = illustrated(DATA.ART.wolfPasture, '🐺', 'wolf-sprite');
+      const badge = node('span', '⚔️ 营救 · 剩 ' + chances + ' 次', 'wolf-badge');
       const pill = node('span', capturedList.length === 1 ? '大灰狼 · 抓走' + capturedList[0].name :
         '大灰狼 · 抓走 ' + capturedList.length + ' 只羊', 'wolf-pill');
       tap.append(hostages, sprite, badge, pill);
@@ -321,11 +320,14 @@
         el.style.zIndex = i + 1;
         if (!view) return;
         const excited = a.state === 'excited' || a.state === 'wave';
-        const walking = a.state === 'walk' || a.state === 'to_decor' || a.state === 'stroll' || a.state === 'prowl';
+        const walking = a.state === 'walk' || a.state === 'to_decor' || a.state === 'stroll';
         const bob = motion.matches ? 0 : Math.sin(a.phase);
         const trot = a.state === 'pair_walk' || a.state === 'chase';
         const lift = Math.abs(bob) * (excited ? 15 : trot ? 7 : walking ? 5 : 1.4);
-        if (a.state === 'nap') {
+        if (a.state === 'sit') {
+          view.sprite.style.transform = motion.matches ? 'scaleX(' + a.facing + ')' :
+            'scaleX(' + a.facing + ') scaleY(' + (1 + bob * 0.025) + ')';
+        } else if (a.state === 'nap') {
           view.sprite.style.transform = 'translateY(3px) scaleX(' + a.facing * 1.06 + ') scaleY(0.84)';
         } else if (a.state === 'roll' && !motion.matches) {
           const tilt = Math.sin(a.timer * Math.PI / 1.4) * 115;
@@ -411,7 +413,8 @@
       wolfView = null;
       const lost = game.Wolf.getCapturedSheep(SHEEP_CATALOG, session.save.sheepInventory);
       const chances = session.save.wolfState.rescueChances;
-      const existingWolf = lost.length ? sim?.wolf : null;
+      const wolfPresent = lost.length > 0 && chances > 0;
+      const existingWolf = wolfPresent ? sim?.wolf : null;
       const sheepIds = activeSlots().filter(Boolean);
       const placedDecorations = activeDecor().map(d => ({ ...d }));
       if (!sim || currentPastureId !== pId || sim.actors.length !== sheepIds.length || sim.actors.some((a,i) => a.id !== sheepIds[i])) {
@@ -432,7 +435,7 @@
       }))];
       sim.shepherd = hasShepherd ? visitor || Pasture.createShepherdActor(settings.bounds) : null;
       if (sim.shepherd) mountShepherd(sim.shepherd);
-      sim.wolf = lost.length ? (existingWolf || Pasture.createWolfActor(settings.bounds)) : null;
+      sim.wolf = wolfPresent ? (existingWolf || Pasture.createWolfActor(settings.bounds)) : null;
       if (sim.wolf) mountWolf(sim.wolf, lost, chances);
       resumeStage();
     }

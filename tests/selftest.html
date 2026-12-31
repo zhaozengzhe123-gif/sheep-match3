@@ -554,36 +554,40 @@ addEventListener('DOMContentLoaded', () => {
     P.petActor(sim,a.id);
     check(a.state === 'excited' && !a.decorId);
   });
-  test('M17 右上哨位巡逻、停留与空场特效', () => {
+  test('M18 坐姿大灰狼固定在右上哨位，呼吸与表情不改变位置', () => {
+    check(D.ART.wolfPasture === 'assets/wolf/wolf-pasture.png');
+    check(C.defendBonusRescueChances === 5);
     const bounds = D.PASTURE_STAGE.bounds;
     const a = P.createWolfActor(bounds, () => 0);
-    const inOutpost = (x, y) => {
-      const rx = (x - bounds.minX) / (bounds.maxX - bounds.minX);
-      const ry = (y - bounds.minY) / (bounds.maxY - bounds.minY);
-      return rx >= .72-1e-9 && rx <= .80+1e-9 && ry >= .16-1e-9 && ry <= .32+1e-9;
-    };
-    check(a.id === 'wolf' && a.state === 'gloat' && a.facing === 1 && inOutpost(a.x,a.y));
-    const start = a.x;
-    const rng = seeded(1701);
-    let trips = 0, moved = false;
+    const x = bounds.minX + (bounds.maxX - bounds.minX) * 0.74;
+    const y = bounds.minY + (bounds.maxY - bounds.minY) * 0.22;
+    check(a.id === 'wolf' && a.state === 'sit' && a.facing === 1);
+    check(a.x === x && a.y === y && a.tx === x && a.ty === y);
+    const phase = a.phase;
+    const rng = seeded(1801);
     for (let i = 0; i < 600; i++) {
-      const previous = a.state;
       P.stepWolf(a,.05,{bounds,rng});
-      check(inOutpost(a.x,a.y) && inOutpost(a.tx,a.ty));
-      if (a.state === 'prowl' && a.x !== start) moved = true;
-      if (previous === 'prowl' && a.state === 'gloat') {
-        check(a.facing === 1 && a.timer >= 2.4 && a.timer <= 5);
-        trips++;
-      }
+      check(a.x === x && a.y === y && a.state === 'sit' && a.facing === 1);
     }
-    check(moved && trips >= 2);
+    check(a.phase > phase);
+    for (const [roll, symbol] of [[.2,'😈'],[.7,'💧']]) {
+      a.fxCooldown = 0;
+      const fx = P.stepWolf(a,.05,{bounds,rng:()=>roll});
+      check(fx.length === 1 && fx[0].symbol === symbol && fx[0].x === x && fx[0].y === y);
+      check(a.fxCooldown >= 3 && a.fxCooldown <= 6);
+    }
+  });
+  test('M18 空场坐姿与减少动态效果', () => {
     check(P.createSimulation({sheepIds:[]}).wolf === null);
     const sim = P.createSimulation({sheepIds:[],hasWolf: true,rng:()=>.7});
-    sim.wolf.fxCooldown = 0;
-    const phase = sim.wolf.phase;
-    check(!P.stepSimulation(sim,.05,{reducedMotion:true}).fx.length && sim.wolf.phase === phase);
-    check(P.stepSimulation(sim,.05).fx[0].symbol === '💧' && sim.wolf.phase > phase);
-    check(sim.wolf.fxCooldown >= 3 && sim.wolf.fxCooldown <= 6);
+    const a = sim.wolf;
+    a.fxCooldown = 0;
+    const before = JSON.stringify(a);
+    for (let i = 0; i < 100; i++) {
+      check(!P.stepSimulation(sim,.05,{reducedMotion:true}).fx.length);
+    }
+    check(JSON.stringify(a) === before);
+    check(P.stepSimulation(sim,.05).fx[0].symbol === '💧');
   });
   test('M17 大灰狼避让范围、羊舍保护和草地呼唤隔离', () => {
     const sim = P.createSimulation({sheepIds:['a','b'], hasWolf: true, rng:seeded(1702)});
@@ -1161,7 +1165,7 @@ addEventListener('DOMContentLoaded', () => {
     check(!raid(0));
     for (let i=0; i<5; i++) store.applyRescueOutcome('cloud',false,C);
     check(raid(.999) && store.load().wolfState.cooldownGames === 1);
-    check(store.applyDefenseOutcome(null,true,C).wolfState.rescueChances === 3);
+    check(store.applyDefenseOutcome(null,true,C).wolfState.rescueChances === 5);
     check(store.applyDefenseOutcome(null,false,C).wolfState.rescueChances === 5);
   });
   test('按羊群最高稀有度确定防守档位，开战时不指定小羊', () => {
@@ -1206,7 +1210,7 @@ addEventListener('DOMContentLoaded', () => {
     }
     check(safe.sheepInventory.golden.status === 'captured' && safe.pastureSlots.join() === before.pastureSlots.join());
     check(safe.bonusPoints === before.bonusPoints + C.defenseRewardPoints);
-    check(safe.wolfState.cooldownGames === C.raidCooldownGames && safe.wolfState.rescueChances === 3);
+    check(safe.wolfState.cooldownGames === C.raidCooldownGames && safe.wolfState.rescueChances === 5);
   });
   test('防守失败后才按权重抽取小羊，只移除被抓的羊并获得 5 次营救机会', () => {
     const store = memoryStore();
@@ -1249,7 +1253,7 @@ addEventListener('DOMContentLoaded', () => {
     const crit = W.computeStepDamage({ cleared:[1,2,3], spawned:[1], lines:[1], mudCleared:[1] },1,C.combat);
     check(crit.damage === Math.round((66+65+110+20)*1.4) && crit.isCrit);
   });
-  test('完整营救流程 · 5 → 0 → 3 → 5 → 4 → 0，徽章、积分和纯函数', () => {
+  test('完整营救流程 · 5 → 0 → 5 → 5 → 4 → 0，徽章、积分和纯函数', () => {
     let time = 1000;
     const store = memoryStore(() => time);
     store.unlockSheep('wool');
@@ -1268,7 +1272,7 @@ addEventListener('DOMContentLoaded', () => {
     for (let i=4; i>=0; i--) check(store.applyRescueOutcome('wool',false,C).wolfState.rescueChances === i);
     check(store.applyRescueOutcome('wool',true,C).sheepInventory.wool.status === 'captured');
     const defense = store.applyDefenseOutcome(null,true,C);
-    check(defense.wolfState.rescueChances === 3 && defense.bonusPoints === 150);
+    check(defense.wolfState.rescueChances === 5 && defense.bonusPoints === 150);
     check(defense.sheepInventory.cloud.rescueBadges === 0 && defense.pastureSlots[2] === 'cloud');
     time = 1010;
     const second = store.applyDefenseOutcome('cloud',false,C);

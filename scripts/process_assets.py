@@ -51,6 +51,7 @@ MANIFEST = [
     ("wolf-palms", "assets/wolf/wolf-palms.png", "sticker", (448, 448)),
     ("wolf-flee", "assets/wolf/wolf-flee.png", "sticker", (512, 512)),
     ("wolf-walkaway", "assets/wolf/wolf-walkaway.png", "sticker", (512, 512)),
+    ("wolf-pasture", "assets/wolf/wolf-pasture.png", "sticker", (256, 256)),
     ("bg-pasture", "assets/bg/pasture-bg.png", "background", (1120, 960)),
     ("bg-orchard", "assets/bg/orchard-bg.png", "background", (1120, 960)),
 ]
