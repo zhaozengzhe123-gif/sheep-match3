@@ -45,6 +45,12 @@ MANIFEST = [
     ("decor-fountain", "assets/decor/fountain.png", "sticker", (192, 192)),
     ("map-meadow", "assets/bg/map-meadow.png", "background", (960, 720)),
     ("map-orchard", "assets/bg/map-orchard.png", "background", (960, 720)),
+    ("wolf-paw", "assets/wolf/wolf-paw.png", "sticker", (384, 384)),
+    ("wolf-loom", "assets/wolf/wolf-loom.png", "sticker", (512, 512)),
+    ("wolf-smug", "assets/wolf/wolf-smug.png", "sticker", (512, 512)),
+    ("wolf-palms", "assets/wolf/wolf-palms.png", "sticker", (448, 448)),
+    ("wolf-flee", "assets/wolf/wolf-flee.png", "sticker", (512, 512)),
+    ("wolf-walkaway", "assets/wolf/wolf-walkaway.png", "sticker", (512, 512)),
     ("bg-pasture", "assets/bg/pasture-bg.png", "background", (1120, 960)),
     ("bg-orchard", "assets/bg/orchard-bg.png", "background", (1120, 960)),
 ]

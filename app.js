@@ -160,7 +160,9 @@
 
   function show(title, content, actions, celebrate = false) {
     pasture.pause();
-    modal.classList.remove('raid-alert');
+    modal.classList.remove('raid-alert', 'raid-fullscreen', 'raid-skip', 'capture-fullscreen',
+      'victory-fullscreen', 'rally-fullscreen', 'reunion-fullscreen', 'farewell-fullscreen');
+    modal.onclick = null;
     modal.classList.toggle('celebrate', celebrate);
     clearHint();
     deselect();
@@ -671,10 +673,56 @@
   }
 
   const pickTarget = () => wolf.pickWolfTarget(SHEEP_CATALOG, save.sheepInventory, allPastureSlots(), config);
+  function openTheater(title, content, actions, themeClass = '') {
+    for (const layer of content) {
+      if (!layer.classList.contains('raid-panel')) layer.setAttribute('aria-hidden', 'true');
+    }
+    show(title, content, actions);
+    modal.classList.add('raid-alert', 'raid-fullscreen');
+    if (themeClass) modal.classList.add(themeClass);
+    modal.onclick = e => {
+      if (!e.target.closest('button')) modal.classList.add('raid-skip');
+    };
+  }
+  function makeConfetti(count = 12) {
+    const colors = ['#ff8197', '#89dece', '#ffdc57', '#c3a6ff', '#fff9ca'];
+    return Array.from({ length: count }, (_, i) => {
+      const piece = node('span', '', 'confetti');
+      piece.style.left = (i + 0.5) * 100 / count + '%';
+      piece.style.animationDelay = -(i * 1.37) + 's';
+      piece.style.backgroundColor = colors[i % colors.length];
+      return piece;
+    });
+  }
+  function briefPanel(ribbonText, ribbonCls, statPairs, riskText) {
+    const panel = node('div', '', 'raid-panel');
+    panel.append(node('div', ribbonText, ('raid-ribbon ' + ribbonCls).trim()));
+    if (statPairs.length) {
+      const stats = node('div', '', 'raid-stats');
+      for (const [label, value] of statPairs) {
+        const chip = node('div', '');
+        chip.append(node('small', label), node('b', value));
+        stats.append(chip);
+      }
+      panel.append(stats);
+    }
+    panel.append(node('p', riskText, 'raid-risk'), node('small', '轻触屏幕可跳过动画', 'raid-skip-hint'));
+    return panel;
+  }
+  function scenePart(cls, ...children) {
+    const el = node('div', '', cls);
+    el.append(...children);
+    return el;
+  }
   function raid() {
     const battle = wolf.buildDefenseBattle(owned(), config);
     audio.wolfRaid();
-    const ribbon = node('div', '⚠️ 牧场警报 · 大灰狼闯入！', 'raid-ribbon');
+    const vignette = node('div', '', 'raid-vignette');
+    const scratch = node('div', '', 'raid-scratch');
+    scratch.append(node('i', ''), node('i', ''), node('i', ''));
+    const paws = node('div', '', 'raid-paws');
+    paws.append(illustrated(DATA.ART.wolfPaw, '🐾', 'raid-paw left'),
+      illustrated(DATA.ART.wolfPaw, '🐾', 'raid-paw right'));
     const stage = node('div', '', 'raid-stage');
     const herd = node('div', '', 'raid-herd');
     const flock = owned();
@@ -687,21 +735,16 @@
       }
     } else herd.append(node('span', '🪵 空牧场', 'raid-fence'));
     const intruder = node('div', '', 'raid-wolf');
-    intruder.append(wolfAvatar(false), node('span', '❗', 'raid-bang'));
-    stage.append(herd, intruder);
-    const stats = node('div', '', 'raid-stats');
+    intruder.append(illustrated(DATA.ART.wolfLoom, '🐺', 'wolf-loom'), node('span', '❗', 'raid-bang'));
+    stage.append(intruder, herd);
     const lost = captured().length;
     const goal = battle.hasOwnedSheep ? '守护 ' + flock.length + ' 只羊' : lost ? '赢取 3 次营救' : '空场练习';
-    for (const [label, value] of [['❤️ 狼血量', battle.hp], ['🐾 步数限制', battle.moves + ' 步'], ['🐑 防守目标', goal]]) {
-      const chip = node('div', '');
-      chip.append(node('small', label), node('b', value));
-      stats.append(chip);
-    }
     const warning = battle.hasOwnedSheep ? '驱赶失败将随机抓走 1 只小羊（放牧与稀有小羊概率更高）' :
       lost ? '守住空牧场即可重新解锁 3 次营救机会！' : '空场防守练习，击退大灰狼赢取奖励！';
-    show('大灰狼来袭！', [ribbon, stage, stats, node('p', warning, 'raid-risk')],
+    const panel = briefPanel('⚠️ 牧场警报 · 大灰狼闯入！', '',
+      [['❤️ 狼血量', battle.hp], ['🐾 步数限制', battle.moves + ' 步'], ['🐑 防守目标', goal]], warning);
+    openTheater('大灰狼来袭！', [vignette, scratch, paws, stage, panel],
       [button('⚔️ 立即迎战', () => start(battle), 'primary')]);
-    modal.classList.add('raid-alert');
   }
   function rescue() {
     const lost = captured();
@@ -710,9 +753,26 @@
       show('营救机会已用完', [node('p', '继续挑战普通关卡，击退下次来袭的大灰狼可解锁 3 次营救机会。')], [backHome()]);
       return;
     }
-    const begin = s => start(wolf.buildRescueBattle(s, config));
-    if (lost.length === 1) return begin(lost[0]);
-    show('先营救哪一只？', lost.map(s => sheepRow(s, '营救 ›', () => begin(s))), [backHome()]);
+    if (lost.length === 1) return showRescueRally(lost[0]);
+    show('先营救哪一只？', lost.map(s => sheepRow(s, '营救 ›', () => showRescueRally(s))), [backHome()]);
+  }
+  function showRescueRally(sheep) {
+    const battle = wolf.buildRescueBattle(sheep, config);
+    audio.rescueRally();
+    const active = Sheep.getActiveCompanion(SHEEP_CATALOG, save);
+    const team = owned().filter(s => s.id !== active?.id).slice(0, 2);
+    if (active) team.unshift(active);
+    const left = scenePart('rally-left', ...team.map(avatar));
+    if (team.length) left.append(node('span', '🔥', 'scene-emote'));
+    else left.append(node('span', '🪵 牧场小队', 'raid-fence'));
+    const right = scenePart('rally-right', illustrated(DATA.ART.wolfLoom, '🐺', 'rally-wolf'),
+      scenePart('rally-hostage', avatar(sheep), node('span', '💦', 'raid-sweat')));
+    const arena = scenePart('rally-arena', scenePart('rally-slash'), node('b', '⚔️ 营救宣言！', 'rally-badge'), left, right);
+    const panel = briefPanel('🐾 带上伙伴 · 营救' + sheep.name, 'gold',
+      [['❤️ 狼血量', battle.hp], ['🐾 步数限制', battle.moves + ' 步'], ['🔑 剩余机会', save.wolfState.rescueChances + ' 次']],
+      '击败拦路的大灰狼，把' + sheep.name + '平安带回牧场！');
+    openTheater('发起营救！', [arena, panel],
+      [button('⚔️ 发起营救！', () => start(battle), 'primary'), backHome()], 'rally-fullscreen');
   }
   function finishLevel(slotSheep, opts = {}) {
     const sheep = Array.isArray(slotSheep) ? slotSheep : [slotSheep];
@@ -810,52 +870,110 @@
     }
     show(!n ? '还差一点，再试试吧' : level.id === LEVELS.length ? '全部通关！' : '第 ' + level.id + ' 关通过！', content, actions, n > 0);
   }
+  function captureStage(sheep) {
+    const smug = scenePart('smug-wrap', illustrated(DATA.ART.wolfSmug, '🐺', 'smug-img'),
+      node('span', '😈', 'scene-emote'), node('span', '♪', 'scene-emote'));
+    const captive = scenePart('captive-sheep', node('span', '呜呜…快救救我…', 'cry-bubble'), avatar(sheep));
+    for (let i = 0; i < 3; i++) captive.append(node('span', '💧', 'tear'));
+    const cradle = scenePart('cradle-wrap', scenePart('palms-glow'),
+      illustrated(DATA.ART.wolfPalms, '🐾', 'palms-img'), captive);
+    return scenePart('capture-stage', smug, cradle);
+  }
+  function fleeLane(hasOwnedSheep) {
+    const runner = scenePart('flee-runner', illustrated(DATA.ART.wolfFlee, '🐺', 'flee-img'),
+      node('span', '💨', 'dust-puff'), node('span', '💨', 'dust-puff'));
+    const herd = scenePart('victory-herd');
+    if (hasOwnedSheep) {
+      owned().slice(0, 3).forEach((s, i) => herd.append(scenePart('cheering-sheep', avatar(s),
+        node('span', ['🎉','💕','✨'][i], 'scene-emote'))));
+    } else herd.append(node('b', '✨ 守住空牧场！', 'raid-fence'));
+    return scenePart('flee-lane', runner, herd);
+  }
+  function reunionStage(sheep) {
+    const friends = owned().filter(s => s.id !== sheep.id).slice(0, 2);
+    const runner = scenePart('reunion-wolf', illustrated(DATA.ART.wolfFlee, '🐺', 'flee-img'),
+      node('span', '💨', 'dust-puff'));
+    const hero = scenePart('reunion-hero', avatar(sheep), node('span', '💕', 'scene-emote'), node('span', '✨', 'scene-emote'));
+    return scenePart('reunion-stage', node('b', '🏅 ' + sheep.name + ' · 营救徽章 +1', 'medal-pop'),
+      runner, scenePart('reunion-herd', ...friends.map(avatar)), hero);
+  }
+  function farewellStage(sheep) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const road = document.createElementNS(ns, 'svg');
+    road.setAttribute('class', 'winding-road');
+    road.setAttribute('viewBox', '0 0 100 100');
+    road.setAttribute('preserveAspectRatio', 'none');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M57 0 C25 22 96 34 14 100 H93 C98 43 38 24 58 0 Z');
+    road.append(path);
+    const captive = scenePart('departing-sheep', node('span', '我会等你来救我的…', 'farewell-bubble'),
+      avatar(sheep), node('span', '💧', 'tear'));
+    const duo = scenePart('departing-duo', captive,
+      scenePart('departing-wolf', illustrated(DATA.ART.wolfWalkaway, '🐺', 'walkaway-img')));
+    const herd = scenePart('watching-herd', ...owned().slice(0, 2).map(avatar), node('span', '💔', 'scene-emote'));
+    return scenePart('farewell-stage', scenePart('dusk-sun'), road, duo, herd);
+  }
   function battleResult(won, battle = level) {
     interruptedResult = null;
-    const content = [], actions = [];
-    if (won) audio.win(); else audio.lose();
-    content.push(wolfAvatar(won));
     const points = amount => amount + Math.round(amount * pastureBonus.battlePointsRatio);
     const rewards = { ...config, defenseRewardPoints: points(config.defenseRewardPoints),
       rescueRewardPoints: points(config.rescueRewardPoints) };
-    let title;
-    if (battle.kind === 'defense') {
-      const snatched = !won && battle.hasOwnedSheep ? pickTarget() : null;
-      save = store.applyDefenseOutcome(snatched?.sheep.id ?? null, won, rewards);
-      title = won ? '成功击退大灰狼！' : '大灰狼突破了防线';
-      if (won) {
-        content.push(node('p', battle.hasOwnedSheep ? '牧场羊群全部安全！' : '空场防守成功！'));
-        const coins = points(ECONOMY.defenseWinCoins);
-        save = store.addCoins(coins);
-        content.push(node('p', '防守成功 · 积分 +' + rewards.defenseRewardPoints + ' · 🪙 +' + coins));
-        if (captured().length) content.push(node('p', '+3 次营救机会已解锁！当前剩余 ' + save.wolfState.rescueChances + ' 次。'));
-      } else if (snatched) {
-        content.push(sheepRow(snatched.sheep, snatched.location === 'pasture' ? '从牧场被抓走了！' : '从仓库被抓走了！'));
-        content.push(node('p', '已获得 5 次营救机会，点击首页小狼开始营救！'));
-      } else if (captured().length) {
-        content.push(node('p', '空场防守失败 · 已刷新 5 次营救机会，点击首页小狼开始营救！'));
-      } else content.push(node('p', '空场练习结束，牧场没有损失。'));
-    } else {
-      const sheep = battle.targetSheep;
-      save = store.applyRescueOutcome(sheep.id, won, rewards);
-      title = won ? '营救成功！' : '营救失败';
-      content.push(sheepRow(sheep, won ? '已回仓库' : '等待营救'));
-      if (won) {
-        const coins = points(ECONOMY.rescueWinCoins);
-        store.addCoins(coins);
-        save = store.addAffection(sheep.id, AFFECTION_CONFIG.rescueWinPoints);
-        content.push(node('p', '积分 +' + rewards.rescueRewardPoints + ' · 🪙 +' + coins +
-          ' · 好感 +' + AFFECTION_CONFIG.rescueWinPoints));
-      }
-      const left = save.wolfState.rescueChances;
-      content.push(node('p', '剩余 ' + left + ' 次营救机会'));
-      if (left) actions.push(button(won ? '继续营救下一只' : '再试一次',
-        () => won ? rescue() : start(battle), 'primary'));
-      else if (captured().length) content.push(node('p', '击退下次来袭解锁 3 次营救机会。'));
+    const defense = battle.kind === 'defense';
+    const sheep = battle.targetSheep;
+    // Only herd defense battles carry hasOwnedSheep. Draw after defeat, before changing the save.
+    const snatched = !won && battle.hasOwnedSheep ? pickTarget() : null;
+    if (defense) save = store.applyDefenseOutcome(snatched?.sheep.id ?? null, won, rewards);
+    else save = store.applyRescueOutcome(sheep.id, won, rewards);
+    const coins = defense ? points(ECONOMY.defenseWinCoins) : points(ECONOMY.rescueWinCoins);
+    if (won) {
+      save = store.addCoins(coins);
+      if (!defense) save = store.addAffection(sheep.id, AFFECTION_CONFIG.rescueWinPoints);
     }
     harvestGreeting = true;
     if (!level) home();
-    show(title, content, [...actions, backHome()], won);
+    const left = save.wolfState.rescueChances;
+    const lost = captured().length;
+    if (defense && snatched) {
+      audio.wolfCapture();
+      const panel = briefPanel('😭 ' + snatched.sheep.name + '被抓走了！', '',
+        [['📍 被抓位置', snatched.location === 'pasture' ? '晴晴草地' : '小羊仓库'],
+          ['🔑 营救机会', left + ' 次'], ['🏅 营救奖励', '好感 +' + AFFECTION_CONFIG.rescueWinPoints]],
+        snatched.sheep.name + (snatched.location === 'pasture' ? '从牧场被抓走了！' : '从仓库被抓走了！') + ' 快去把它救回来吧！');
+      return openTheater('大灰狼突破了防线', [captureStage(snatched.sheep), panel],
+        [button('⚔️ 立刻去营救', () => start(wolf.buildRescueBattle(snatched.sheep, config)), 'primary'),
+          button('先回牧场', home)], 'capture-fullscreen');
+    }
+    if (defense && won) {
+      audio.wolfFlee();
+      const status = lost ? '解锁 +3 次营救' : battle.hasOwnedSheep ? '全员安全' : '空场大捷';
+      const panel = briefPanel('🎉 成功击退大灰狼！', 'gold',
+        [['⭐ 防守积分', '+' + rewards.defenseRewardPoints], ['🪙 金币奖励', '+' + coins], ['🐑 牧场状态', status]],
+        lost ? '大灰狼溜走了！+3 次营救机会已解锁，当前剩余 ' + left + ' 次。' : '大灰狼顶着大包、夹着尾巴落荒而逃啦！');
+      const actions = lost ? [button('⚔️ 立刻去营救', rescue, 'primary'), backHome()] : [button('回到晴晴牧场', home, 'primary')];
+      return openTheater('成功击退大灰狼！', [...makeConfetti(), fleeLane(battle.hasOwnedSheep), panel], actions, 'victory-fullscreen');
+    }
+    if (defense) {
+      audio.lose();
+      const message = lost ? '空场防守失败 · 已刷新 5 次营救机会，点击首页小狼开始营救！' : '空场练习结束，牧场没有损失。';
+      return show('大灰狼突破了防线', [wolfAvatar(), node('p', message)], [backHome()]);
+    }
+    if (won) {
+      audio.wolfFlee();
+      const panel = briefPanel('💕 营救成功！欢迎回家', 'gold',
+        [['⭐ 营救积分', '+' + rewards.rescueRewardPoints], ['🪙 金币奖励', '+' + coins], ['❤️ 伙伴好感', '+' + AFFECTION_CONFIG.rescueWinPoints]],
+        sheep.name + '开心地飞奔回羊群，大灰狼灰溜溜跑远啦！' + (left ? ' 剩余 ' + left + ' 次营救机会。' : ''));
+      const actions = left && lost ? [button('⚔️ 继续营救下一只', rescue, 'primary'), backHome()] : [button('带它回牧场', home, 'primary')];
+      return openTheater('营救成功！', [...makeConfetti(), reunionStage(sheep), panel], actions, 'reunion-fullscreen');
+    }
+    if (!left) {
+      audio.rescueFarewell();
+      const panel = briefPanel('🌙 营救机会已用完', 'dusk', [], '我们只能看着大灰狼把' + sheep.name +
+        '一步步带远……继续闯关并击退下次来袭的大灰狼，即可重新解锁 3 次营救机会！');
+      return openTheater('营救失败', [farewellStage(sheep), panel], [backHome()], 'farewell-fullscreen');
+    }
+    audio.lose();
+    show('营救失败', [wolfAvatar(), sheepRow(sheep, '等待营救'), node('p', '剩余 ' + left + ' 次营救机会')],
+      [button('再试一次', () => start(battle), 'primary'), backHome()]);
   }
 
   function syncCompanionDesc() {

@@ -874,65 +874,289 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 #sheepBubble:has(.bubble-shepherd-time) small {
   padding: 2px 8px; border-radius: 9px; color: #723815; background: #ffedb9; font-size: 12px;
 }
-dialog.raid-alert {
-  color: #70311f; border: 3px solid #c5573e; background: linear-gradient(#fff9e8, #ffebcf);
-  box-shadow: 0 12px 55px #53191466, 0 0 0 4px #f7b26566;
-}
-.raid-alert::backdrop { background: #33161a91 }
-.raid-alert h2 { margin-bottom: 8px }
-.raid-ribbon {
-  padding: 6px; background: linear-gradient(90deg,#a63c2c,#c45031,#a63c2c); color: #fff9df;
-  font-size: 14px; font-weight: bold; border-radius: 12px 12px 0 0;
-}
-.raid-stage {
-  display: grid; grid-template-columns: 55% 45%; align-items: center; justify-items: center;
-  min-height: 144px; padding: 12px 5px; overflow: hidden; border-radius: 0 0 16px 16px;
-  background: radial-gradient(ellipse 80% 32% at 28% 96%, #afc071 98%, transparent),
-    radial-gradient(ellipse 70% 38% at 84% 94%, #849953 98%, transparent),
-    radial-gradient(circle at 48% 48%, #fffee2 10%, #ffedaa88 11%, transparent 36%),
-    linear-gradient(#ed9375, #ffe4ae 70%, #768846 71%);
-}
-.raid-herd { display: grid; grid-template-columns: repeat(2, auto); align-items: center; justify-content: center }
-.raid-sheep { position: relative; display: grid; filter: drop-shadow(0 3px 2px #77431c40) }
-.raid-sheep:only-child, .raid-fence { grid-column: span 2 }
-.raid-sheep .avatar, .raid-sheep img { width: clamp(44px, 14vw, 58px); height: clamp(44px, 14vw, 58px); font-size: 32px }
-.raid-sweat { position: absolute; top: -3px; right: 0; font-size: 14px }
-.raid-fence { font-size: 13px; font-weight: bold; padding: 6px; background: #fff7d9; border-radius: 9px }
-.raid-wolf { position: relative; isolation: isolate }
-.raid-wolf .wolf-portrait { font-size: clamp(54px, 18vw, 74px) }
-.raid-wolf::before {
-  content: ""; position: absolute; z-index: -1; inset: -25%;
-  background: radial-gradient(circle, #af2527cc, #ed56376b 43%, transparent 70%);
-}
-.raid-bang { position: absolute; right: 0; top: -14px; font-size: 24px; filter: drop-shadow(0 2px white) }
-.raid-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 12px }
-.raid-stats div { display: grid; gap: 4px; border-radius: 13px; background: #fffaf0; padding: 8px 1px; font-size: 14px }
-.raid-stats small { font-size: 12px; color: #83533c }
-.raid-risk { font-size: 13px; text-wrap: balance }
-.raid-alert #actions { margin-top: 10px }
-.raid-alert #actions button { background: #b63c29; border-color: #a93929; box-shadow: 0 3px #852815; width: 100% }
 @media (max-width: 740px) {
-  dialog.raid-alert { padding: 13px }
-  .raid-stats div { font-size: 12px }
-  .raid-stats small, .shepherd-pill { font-size: 10px }
-  .raid-stage { min-height: 125px }
+  .shepherd-pill { font-size: 10px }
 }
 @media (prefers-reduced-motion: no-preference) {
   .pasture-shepherd { animation: shepherdArrive .45s ease-out }
   @keyframes shepherdArrive { from { opacity: 0 } to { opacity: 1 } }
   .pack-bubble, .raid-bang { animation: alertBob 1.5s ease-in-out infinite }
   @keyframes alertBob { 50% { transform: translateY(-5px) } }
-  dialog.raid-alert { animation: raidShake .32s ease-out, raidGlow 2s ease-in-out infinite }
-  @keyframes raidShake { 20%,60% { transform: translateX(-4px) } 40%,80% { transform: translateX(4px) } }
-  @keyframes raidGlow { 50% { box-shadow: 0 12px 55px #53191466, 0 0 26px 5px #ff774c99 } }
-  .raid-wolf { animation: raidLunge .55s ease-out }
-  @keyframes raidLunge { from { transform: translateX(150%) } 72% { transform: translateX(-10%) } }
-  .raid-wolf::before { animation: threatPulse 1.4s ease-in-out infinite }
-  @keyframes threatPulse { 50% { transform: scale(.87); opacity: .65 } }
+}
+
+/* Wolf raid: keep the controls outside the flexible stage. */
+dialog.raid-alert.raid-fullscreen {
+  position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none;
+  margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; overflow: hidden;
+  box-shadow: none; color: #70311f; --paper: #fff0d7;
+}
+dialog.raid-fullscreen[open] { display: flex; flex-direction: column; align-items: center; justify-content: flex-end }
+dialog.raid-fullscreen::backdrop { background: #1a090ef2 }
+dialog.raid-fullscreen > h2 {
+  position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+dialog.raid-fullscreen #content {
+  position: relative; width: 100%; min-height: 0; flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: flex-end; gap: 8px; padding: clamp(14px, 3vh, 28px) 12px 0; overflow: hidden;
+}
+.raid-vignette, .raid-scratch, .raid-paws { position: absolute; inset: 0; pointer-events: none }
+.raid-vignette { background: radial-gradient(ellipse at 50% 55%, #c2472c38, #600d22a6 65%, #21050c 100%) }
+.raid-scratch { display: flex; justify-content: center; gap: clamp(12px, 4vw, 36px); z-index: 3 }
+.raid-scratch i {
+  margin-top: 7dvh; width: 5px; height: 32dvh; opacity: 0; transform-origin: top;
+  background: linear-gradient(#ffe6a8, #f97744 60%, transparent); box-shadow: 0 0 12px #ff4519;
+  border-radius: 100% 0;
+}
+.raid-paws { z-index: 4; bottom: auto }
+.raid-paw {
+  position: absolute; top: -18px; width: clamp(96px, 24vw, 152px); font-size: 76px;
+  filter: drop-shadow(0 9px 7px #17020ab3);
+}
+.raid-paw.left { left: clamp(6px, 8vw, 18%); transform: scaleX(-1) }
+.raid-paw.right { right: clamp(6px, 8vw, 18%) }
+.raid-paw img, .wolf-loom img { display: block; width: 100%; height: auto }
+.raid-stage {
+  position: relative; flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding-top: min(10dvh, 80px); pointer-events: none;
+}
+.raid-wolf { position: relative; min-height: 0; isolation: isolate; height: min(36dvh, var(--loom-size)); --loom-size: clamp(175px, 48vw, 290px) }
+.raid-wolf::before {
+  content: ""; position: absolute; z-index: -1; inset: -36% -48%;
+  background: radial-gradient(ellipse, #ff884d99, #bb152caa 39%, transparent 70%);
+}
+.wolf-loom { display: block; width: var(--loom-size); height: 100%; max-height: 36dvh; font-size: 120px }
+.wolf-loom img { height: 100%; max-height: 36dvh; object-fit: contain }
+.raid-bang { position: absolute; right: 3%; top: 8%; font-size: clamp(26px, 7vw, 46px); filter: drop-shadow(0 2px #ffefba) }
+.raid-herd { position: relative; display: flex; flex-wrap: nowrap; justify-content: center; gap: 6px }
+.raid-sheep { position: relative; display: grid; filter: drop-shadow(0 4px 4px #190309ab) }
+.raid-sheep .avatar, .raid-sheep img { width: clamp(44px, 14vw, 64px); height: clamp(44px, 14vw, 64px); font-size: 30px }
+.raid-sweat { position: absolute; top: -3px; right: 0; font-size: 14px }
+.raid-fence { font-size: 14px; font-weight: bold; padding: 7px 12px; background: #fff7d9; border-radius: 12px }
+.raid-panel, dialog.raid-fullscreen #actions {
+  position: relative; flex: none; width: min(92vw, 400px); margin: 0 auto; padding-inline: 14px;
+}
+.raid-panel { padding-top: 12px; isolation: isolate }
+.raid-panel::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 24px 24px 0 0;
+  background: linear-gradient(#fff9e9, var(--paper));
+}
+.raid-ribbon {
+  padding: 8px; background: linear-gradient(90deg,#a63c2c,#c45031,#a63c2c); color: #fff9df;
+  font-size: 14px; font-weight: bold; border-radius: 14px 14px 6px 6px;
+}
+.raid-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 10px }
+.raid-stats div { display: grid; gap: 4px; border-radius: 13px; background: #fffaf0; padding: 8px 1px; font-size: 14px }
+.raid-stats small { font-size: 12px; color: #83533c }
+#content .raid-risk { margin: 8px 0 0; font-size: 13px; text-wrap: balance }
+.raid-skip-hint { display: none }
+dialog.raid-fullscreen #actions {
+  padding-top: 10px; padding-bottom: max(14px, env(safe-area-inset-bottom));
+  margin-bottom: clamp(8px, 3dvh, 26px); background: var(--paper); border-radius: 0 0 24px 24px;
+}
+.raid-alert #actions button { background: #b63c29; border-color: #a93929; box-shadow: 0 3px #852815; width: 100%; min-height: 44px }
+@media (max-width: 740px) {
+  .raid-wolf { --loom-size: clamp(155px, 44vw, 225px) }
+  .raid-stats div { font-size: 12px }
+  .raid-stats small { font-size: 11px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.raid-fullscreen:has(.raid-paws) { animation: screenThud .16s .08s, screenThud .16s .26s }
+  .raid-vignette { animation: raidGlow 2.6s ease-in-out infinite alternate }
+  .raid-paw.right { animation: pawSlamRight .31s .08s backwards }
+  .raid-paw.left { animation: pawSlamLeft .31s .26s backwards }
+  .raid-scratch i { animation: scratchFlash .42s .26s }
+  .raid-wolf { animation: wolfLoomIn .57s .48s backwards }
+  .wolf-loom { animation: wolfBreathe 2.8s 1.05s ease-in-out infinite }
+  .raid-panel { animation: panelRise .32s 1.05s backwards }
+  .raid-panel::before, .raid-panel > :not(.raid-skip-hint) {
+    animation: panelFade .32s 1.05s backwards;
+  }
+  .raid-herd, .raid-fullscreen #actions { animation: panelRise .32s 1.05s backwards, panelFade .32s 1.05s backwards }
+  .raid-skip-hint { display: block; position: absolute; inset: 50% 0 auto; color: #ffe6bc; animation: skipHint 1.05s forwards }
   .raid-sheep, .raid-sweat { animation: herdShiver 1.3s linear infinite }
   .raid-sheep:nth-child(even) { animation-delay: -.5s }
+  @keyframes screenThud { 25% { transform: translateY(5px) } 65% { transform: translateY(-3px) } }
+  @keyframes raidGlow { to { opacity: .74 } }
+  @keyframes pawSlamRight {
+    from { transform: translateY(-110%) scale(1.12) }
+    65% { transform: translateY(8%) scale(.96) }
+    to { transform: translateY(0) scale(1) }
+  }
+  @keyframes pawSlamLeft {
+    from { transform: translateY(-110%) scaleX(-1) scale(1.12) }
+    65% { transform: translateY(8%) scaleX(-1) scale(.96) }
+    to { transform: translateY(0) scaleX(-1) scale(1) }
+  }
+  @keyframes scratchFlash {
+    from { transform: rotate(33deg) scaleY(0) }
+    35% { opacity: .85; transform: rotate(33deg) scaleY(1) }
+    to { opacity: 0; transform: rotate(33deg) scaleY(1.2) }
+  }
+  @keyframes wolfLoomIn {
+    from { opacity: 0; transform: translateY(-40%) scale(.8) }
+    75% { opacity: 1; transform: scale(1.06) }
+    to { opacity: 1; transform: scale(1) }
+  }
+  @keyframes wolfBreathe { 50% { transform: scale(1.025) } }
+  @keyframes panelRise { from { transform: translateY(26px) } }
+  @keyframes panelFade { from { opacity: 0; pointer-events: none } }
+  @keyframes skipHint { 80% { opacity: 1 } to { opacity: 0; visibility: hidden } }
   @keyframes herdShiver { 6%,18% { transform: translateX(-1px) rotate(-2deg) } 12%,24% { transform: translateX(1px) rotate(2deg) } }
 }
+/* Wolf theater: one flexible scene above a fixed-height briefing and action row. */
+.wolf-loom img, .smug-img img { mask-image: linear-gradient(to bottom, #000 84%, transparent 100%) }
+dialog.raid-fullscreen #actions { flex-wrap: nowrap; gap: 8px }
+.raid-fullscreen #actions button { flex: 1 1 auto; width: auto; white-space: nowrap }
+.raid-fullscreen #actions button + button { flex: 0 0 auto; background: #fff9e9; color: #70452e; border-color: #dbbd89; box-shadow: 0 3px #ceaa74 }
+.raid-ribbon.gold { background: linear-gradient(110deg, #995219, #c37817, #95461f) }
+.raid-ribbon.dusk { background: linear-gradient(110deg, #52426c, #94566a) }
+:is(.victory-fullscreen, .reunion-fullscreen) #actions button.primary { background: #28744c; border-color: #256240; box-shadow: 0 3px #174d35 }
+.farewell-fullscreen #actions button { background: #ffc65a; color: #593410; border-color: #e79a38; box-shadow: 0 3px #a76b27 }
+.raid-fullscreen .raid-skip-hint { text-shadow: 0 1px 4px #371922; color: white }
+.capture-stage, .flee-lane, .rally-arena, .reunion-stage, .farewell-stage {
+  position: relative; flex: 1; min-height: 0; width: min(100%, 680px); container-type: size;
+  pointer-events: none;
+}
+.raid-fullscreen :is(.capture-stage,.flee-lane,.rally-arena,.reunion-stage,.farewell-stage) img {
+  display: block; width: 100%; height: 100%; object-fit: contain;
+}
+.raid-fullscreen .avatar { grid-template: minmax(0,1fr) / minmax(0,1fr) }
+.scene-emote, .tear, .dust-puff { position: absolute; font-size: clamp(18px, 5vw, 30px); line-height: 1 }
+.scene-emote { top: -8%; right: 0 }
+.scene-emote + .scene-emote { left: 0; right: auto }
+.tear { left: 28%; top: 44%; font-size: 14px }
+.tear + .tear { left: 58% }
+.tear + .tear + .tear { left: 32% }
+.cry-bubble, .farewell-bubble, .medal-pop, .rally-badge {
+  position: absolute; white-space: nowrap; padding: 6px 13px; border-radius: 16px;
+  font-size: clamp(13px, 3.8vw, 17px); line-height: 1.25; font-weight: bold;
+  background: #fff7da; color: #72331f; box-shadow: 0 4px 12px #40171a38;
+}
+
+/* Capture */
+dialog.raid-fullscreen.capture-fullscreen { background: radial-gradient(ellipse at 50% 38%, #bc4c53, #571731 55%, #210e22) }
+.capture-stage { display: flex; flex-direction: column; align-items: center; justify-content: center }
+.smug-wrap { position: relative; margin-bottom: 38px }
+.smug-img { display: block; width: clamp(142px, 38vw, 200px); height: min(44cqh, 200px); max-height: 27dvh; font-size: 90px }
+.smug-wrap .scene-emote { top: 18%; right: -12%; color: #ffe697 }
+.smug-wrap .scene-emote + .scene-emote { left: -8%; top: 36% }
+.cradle-wrap { position: relative; width: min(76cqw, 300px); height: min(40cqh, 210px); display: grid; place-items: center }
+.palms-glow { position: absolute; inset: -25%; background: radial-gradient(ellipse, #ffb07d99, transparent 65%) }
+.palms-img { position: absolute; width: min(82cqw, 67cqh, 320px); aspect-ratio: 1; transform: perspective(500px) rotateX(40deg); font-size: 88px }
+.captive-sheep { position: relative; display: grid; justify-items: center; padding-top: 14px }
+.captive-sheep .avatar { width: min(29cqw, 26cqh, 122px); aspect-ratio: 1; font-size: 44px }
+.cry-bubble { top: -20px; z-index: 1 }
+
+/* Defense victory and reunion */
+dialog.raid-fullscreen.victory-fullscreen {
+  background: repeating-conic-gradient(from 8deg at 50% 36%, #fffce22b 0deg 10deg, transparent 10deg 23deg),
+    radial-gradient(ellipse at 50% 36%, #fff9c4 6%, #ffc751 52%, #ed8250);
+}
+dialog.raid-fullscreen.reunion-fullscreen {
+  background: radial-gradient(ellipse 95% 48% at 30% 94%, #8ac473 68%, transparent 69%),
+    radial-gradient(ellipse 90% 54% at 88% 90%, #b4d56e 65%, transparent 66%),
+    radial-gradient(ellipse at 42% 42%, #fff7bb, #a6dddf 72%);
+}
+.confetti { position: absolute; top: 10%; width: 8px; height: 14px; border-radius: 3px; transform: rotate(34deg); pointer-events: none }
+.confetti:nth-child(even) { top: 37%; transform: rotate(-24deg) }
+.confetti:nth-child(3n) { top: 60% }
+.flee-runner, .reunion-wolf { position: absolute; aspect-ratio: 1 }
+.flee-runner { right: 12%; top: 7%; width: min(65cqw, 55cqh, 280px) }
+.flee-img, .walkaway-img, .rally-wolf { display: block; width: 100%; height: 100%; font-size: 64px }
+.dust-puff { left: -5%; bottom: 15% }
+.dust-puff + .dust-puff { left: -20%; bottom: 10%; font-size: 18px }
+.victory-herd, .reunion-herd, .watching-herd { position: absolute; display: flex; align-items: flex-end; justify-content: center }
+.victory-herd { bottom: 7%; width: 100%; gap: 3% }
+.cheering-sheep, .rally-hostage, .departing-sheep { position: relative }
+.cheering-sheep .avatar, .reunion-herd .avatar, .watching-herd .avatar {
+  width: min(25cqw, 24cqh, 110px); aspect-ratio: 1; font-size: 36px; filter: drop-shadow(0 5px 4px #53371e42);
+}
+.medal-pop, .rally-badge { top: 5%; left: 50%; translate: -50% 0; z-index: 2; border: 2px solid #ffc24b }
+.reunion-wolf { width: min(40cqw, 32cqh, 155px); right: 4%; top: 19% }
+.reunion-herd { bottom: 10%; right: 52% }
+.reunion-herd .avatar { width: min(22cqw, 21cqh, 100px) }
+.reunion-hero { position: absolute; left: 49%; bottom: 10% }
+.reunion-hero { filter: drop-shadow(0 0 14px #fff6a6) }
+.reunion-hero .avatar { width: min(37cqw, 34cqh, 156px); aspect-ratio: 1; font-size: 56px }
+.reunion-herd:empty + .reunion-hero { left: 50%; translate: -50% 0 }
+
+/* Rescue rally */
+dialog.raid-fullscreen.rally-fullscreen { background: linear-gradient(108deg, #fcbb52, #ffdd83 49%, #a73236 50%, #431329) }
+.rally-slash { position: absolute; inset: 0; background: linear-gradient(108deg, transparent 48%, #fffde1 49% 50%, transparent 51%) }
+.rally-badge { background: #873521; color: #fff6cb; font-size: clamp(16px, 4vw, 22px) }
+.rally-left, .rally-right { position: absolute; width: 46%; top: 24%; bottom: 12%; display: grid; place-items: center }
+.rally-left { left: 0 }
+.rally-left .avatar { position: absolute; width: min(24cqw, 22cqh, 96px); aspect-ratio: 1; transform: scaleX(-1); font-size: 38px }
+.rally-left .avatar:first-child { width: min(35cqw, 31cqh, 154px); z-index: 1 }
+.rally-left .avatar:nth-child(2) { left: 0; bottom: 0 }
+.rally-left .avatar:nth-child(3) { right: 0; bottom: 0 }
+.rally-left .scene-emote { top: 5%; right: 12% }
+.rally-right { right: 0 }
+.rally-wolf { position: absolute; top: 0; height: 69%; mask-image: linear-gradient(#000 82%, transparent) }
+.rally-hostage { align-self: end }
+.rally-hostage .avatar { width: min(25cqw, 21cqh, 96px); aspect-ratio: 1; font-size: 40px }
+
+/* Farewell */
+dialog.raid-fullscreen.farewell-fullscreen { background: linear-gradient(#433859, #b36369 25%, #ffb966 38%, #915865 46%, #432d50 85%) }
+.dusk-sun { position: absolute; width: min(30cqw, 27cqh); aspect-ratio: 1; left: 57%; top: 42%; transform: translate(-50%,-50%); border-radius: 50%; background: #ffe2a4; box-shadow: 0 0 48px #ffba59 }
+.winding-road { position: absolute; top: 42%; left: 0; width: 100%; height: 75%; fill: #ffd09288 }
+.departing-duo { position: absolute; bottom: 40%; left: 55%; display: flex; align-items: flex-end; transform: translateX(-50%) scale(.78); transform-origin: bottom }
+.departing-wolf { width: min(38cqw, 32cqh, 176px); aspect-ratio: 1 }
+.departing-sheep .avatar { width: min(25cqw, 20cqh, 102px); aspect-ratio: 1; font-size: 44px }
+.farewell-bubble { bottom: 115%; left: 50%; transform: translateX(-50%) }
+.watching-herd { left: 1%; bottom: 4%; min-height: 44px }
+.watching-herd .scene-emote { right: -20px }
+
+@media (max-width: 380px) {
+  .raid-fullscreen #actions button { padding-inline: 8px; font-size: 13px }
+  .raid-stats div { font-size: 11px }
+  .smug-wrap { margin-bottom: 32px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .smug-wrap { animation: smugEntrance .65s ease-out }
+  .cradle-wrap { animation: liftPalms .7s .28s backwards }
+  .scene-emote { animation: emoteFloat 1.8s ease-in-out infinite }
+  .scene-emote + .scene-emote { animation-delay: -.8s }
+  .tear { animation: tearFall 1.5s linear infinite }
+  .tear + .tear { animation-delay: -.5s }
+  .tear + .tear + .tear { animation-delay: -1s }
+  .confetti { animation: confettiFall 4.6s linear infinite }
+  .flee-runner { animation: sprintAcross 1.55s ease-out }
+  .dust-puff { animation: dustTrail .85s ease-out infinite }
+  .dust-puff + .dust-puff { animation-delay: -.42s }
+  .cheering-sheep, .reunion-herd .avatar { animation: cheerHop 1.2s ease-in-out infinite }
+  .cheering-sheep:nth-child(2), .reunion-herd .avatar:nth-child(2) { animation-delay: -.4s }
+  .rally-badge, .medal-pop { animation: medalPop .55s .42s backwards }
+  .rally-left { animation: teamEnter .62s ease-out }
+  .rally-right { animation: teamEnter .62s ease-out; --entry: 100% }
+  .reunion-wolf { animation: fleeAway 1.35s ease-out }
+  .reunion-hero { animation: homeLeap 1s ease-out }
+  .departing-duo { animation: walkAway 3.8s ease-in-out }
+  .departing-wolf, .departing-sheep { animation: farewellStep .55s 7 }
+  .departing-sheep { animation-delay: .18s }
+  @keyframes smugEntrance { from { opacity: 0; transform: translateY(-32px) scale(.8) } }
+  @keyframes liftPalms { from { opacity: 0; transform: translateY(45%) } }
+  @keyframes emoteFloat { 50% { transform: translateY(-9px) rotate(12deg) } }
+  @keyframes tearFall { from { opacity: 0 } 18% { opacity: 1 } to { transform: translateY(34px); opacity: 0 } }
+  @keyframes confettiFall { from { top: -4%; transform: rotate(0) } to { top: 110%; transform: translateX(20px) rotate(550deg) } }
+  @keyframes sprintAcross { from { transform: translateX(-180%) } 50% { transform: translateX(-70%) rotate(5deg) } }
+  @keyframes dustTrail { to { transform: translateX(-24px) scale(1.4); opacity: 0 } }
+  @keyframes cheerHop { 45% { transform: translateY(-14px) rotate(-4deg) } }
+  @keyframes medalPop { from { transform: scale(.3); opacity: 0 } 70% { transform: scale(1.08) } }
+  @keyframes teamEnter { from { opacity: 0; transform: translateX(var(--entry, -100%)) } }
+  @keyframes fleeAway { from { transform: translate(-90%, 60%) scale(1.3) } }
+  @keyframes homeLeap { from { transform: translateX(150%) } 55% { transform: translate(30%, -50%) rotate(-12deg) } }
+  @keyframes walkAway {
+    from { transform: translate(-42%, 100%) scale(1.2) }
+    55% { transform: translate(-30%, 42%) scale(.95) }
+    to { transform: translateX(-50%) scale(.78) }
+  }
+  @keyframes farewellStep { 50% { transform: translateY(-4px) } }
+}
+
+dialog.raid-fullscreen.raid-skip, .raid-skip *, .raid-skip *::before { animation: none !important }
+.raid-skip .raid-skip-hint { display: none }
 
 /* Pasture wildlife and weather */
 #pastureStage .pasture-actor[data-state="house_rest"] .roaming-sheep { opacity: 0.14; transform: scale(0.55) }

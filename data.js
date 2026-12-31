@@ -21,7 +21,10 @@
       greetings: ['刚从星光山谷赶路过来，背囊里藏了几件稀罕物，天黑前就得动身啦！', '好暖和的牧场呀～来看看我这次捎来的隐藏小宝贝吧。', '每次路过带的东西都不太一样，有缘的话别错过哟！', '听说这里的小羊都被照顾得很好，特意留了点好货给你。']
     },
     ART: { mapMeadow: 'assets/bg/map-meadow.png', mapOrchard: 'assets/bg/map-orchard.png',
-      shepherd: 'assets/npc/shepherd.png', brandSheep: 'assets/sheep/cloud.png', pastureBg: 'assets/bg/pasture-bg.png', orchardBg: 'assets/bg/orchard-bg.png', wolfNormal: 'assets/wolf/wolf-normal.png', wolfHurt: 'assets/wolf/wolf-hurt.png' },
+      shepherd: 'assets/npc/shepherd.png', brandSheep: 'assets/sheep/cloud.png', pastureBg: 'assets/bg/pasture-bg.png', orchardBg: 'assets/bg/orchard-bg.png', wolfNormal: 'assets/wolf/wolf-normal.png', wolfHurt: 'assets/wolf/wolf-hurt.png',
+      wolfPaw: 'assets/wolf/wolf-paw.png', wolfLoom: 'assets/wolf/wolf-loom.png',
+      wolfSmug: 'assets/wolf/wolf-smug.png', wolfPalms: 'assets/wolf/wolf-palms.png',
+      wolfFlee: 'assets/wolf/wolf-flee.png', wolfWalkaway: 'assets/wolf/wolf-walkaway.png' },
     PASTURES: [
       { id: 'meadow', name: '晴晴草地', icon: '🌿', bgUrl: 'assets/bg/pasture-bg.png', unlockLevel: 1 },
       { id: 'orchard', name: '蜜果果园', icon: '🍎', bgUrl: 'assets/bg/orchard-bg.png', unlockLevel: 7 }
@@ -164,7 +167,7 @@
     PITY_CONFIG: { failStreakThreshold: 2, goalTileBoost: 1.35 },
     WOLF_CONFIG: {
       locationMultiplier: { pasture: 2.0, warehouse: 0.5 },
-      raidChance: { pasture: 0.35, warehouse: 0.15, emptyPasture: 0.4 },
+      raidChance: { pasture: 0.1, warehouse: 0.04, emptyPasture: 0.4 },
       raidCooldownGames: 1,
       captureRescueChances: 5,
       defendBonusRescueChances: 3,

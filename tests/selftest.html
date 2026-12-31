@@ -1068,14 +1068,37 @@ addEventListener('DOMContentLoaded', () => {
     check(a.cloud > 2*a.wool && !a.night);
     check(b.golden > b.bell && b.bell > Math.max(b.cloud,b.wool) && !b.night);
   });
+  test('M16 狼剧场插画与四种提示音', () => {
+    check(D.ART.wolfSmug === 'assets/wolf/wolf-smug.png');
+    check(D.ART.wolfPalms === 'assets/wolf/wolf-palms.png');
+    check(D.ART.wolfFlee === 'assets/wolf/wolf-flee.png');
+    check(D.ART.wolfWalkaway === 'assets/wolf/wolf-walkaway.png');
+    const audio = globalThis.SheepMatch3.Audio, previous = audio.isMuted();
+    try {
+      for (const muted of [true, false]) {
+        audio.setMuted(muted);
+        audio.wolfCapture();
+        audio.wolfFlee();
+        audio.rescueRally();
+        audio.rescueFarewell();
+        check(audio.isMuted() === muted);
+      }
+    } finally { audio.setMuted(previous); }
+  });
+  test('M15 来袭插画、概率与安全音效', () => {
+    check(D.ART.wolfPaw === 'assets/wolf/wolf-paw.png' && D.ART.wolfLoom === 'assets/wolf/wolf-loom.png');
+    check(C.raidChance.pasture === 0.1 && C.raidChance.warehouse === 0.04 && C.raidChance.emptyPasture === 0.4);
+    const audio = globalThis.SheepMatch3.Audio;
+    audio.wolfRaid();
+  });
   test('仓库与放牧来袭概率、冷却和全员被抓时强制空场防守', () => {
     const store = memoryStore();
     const raid = n => W.shouldTriggerRaid(store.load(),catalog,C,() => n);
     check(!raid(0));
     store.unlockSheep('cloud');
-    check(raid(.149) && !raid(.15));
+    check(raid(.039) && !raid(.04));
     store.placeOnPasture('cloud',0);
-    check(raid(.349) && !raid(.35));
+    check(raid(.099) && !raid(.10));
     const safe = store.applyDefenseOutcome(null,true,C);
     check(!safe.wolfState.rescueChances && !raid(0) && safe.sheepInventory.cloud.rescueBadges === 0);
     store.tickWolfCooldown();

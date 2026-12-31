@@ -116,6 +116,7 @@ scoring = data["SCORING"]
 check(scoring == dict(perTile=15, fourBonus=45, lineBonus=70, mudBonus=35, comboStep=0.35, bonusPoints=300, moveBonus=150, repeatThreeStarBonus=150),
       "scoring")
 wolf = data["WOLF_CONFIG"]
+check(wolf["raidChance"] == {"pasture": 0.1, "warehouse": 0.04, "emptyPasture": 0.4}, "M15 raid probabilities")
 check(wolf["captureRescueChances"] == 5 and wolf["defendBonusRescueChances"] == 3 and
       set(wolf["defenseByRarity"]) == {"normal", "rare", "hidden", "empty"} and
       set(wolf["rescueByRarity"]) == {"normal", "rare", "hidden"}, "wolf battles and chances")
@@ -151,7 +152,7 @@ audio = files["audio.js"]
 app = files["app.js"]
 view = files["pasture-view.js"]
 ui = app + "\n" + view
-methods = "select swap invalid clear special blast rainbow skill wolfRaid wolfHit win lose sheepTap woolCollect decorPlace giftOpen".split()
+methods = "select swap invalid clear special blast rainbow skill wolfRaid wolfCapture wolfFlee rescueRally rescueFarewell wolfHit win lose sheepTap woolCollect decorPlace giftOpen".split()
 check(not re.search(r"\}\s*\n    (?:%s)\(" % "|".join(methods), audio.split("game.Audio =")[-1]),
       "audio method separators")
 check(all(token in audio for token in ("game.Audio =", "window.AudioContext", "window.webkitAudioContext",
@@ -173,6 +174,12 @@ check(art == {
           "orchardBg": "assets/bg/orchard-bg.png",
           "wolfNormal": "assets/wolf/wolf-normal.png",
           "wolfHurt": "assets/wolf/wolf-hurt.png",
+          "wolfPaw": "assets/wolf/wolf-paw.png",
+          "wolfLoom": "assets/wolf/wolf-loom.png",
+          "wolfSmug": "assets/wolf/wolf-smug.png",
+          "wolfPalms": "assets/wolf/wolf-palms.png",
+          "wolfFlee": "assets/wolf/wolf-flee.png",
+          "wolfWalkaway": "assets/wolf/wolf-walkaway.png",
       } and
       portraits == {s["id"]: f"assets/sheep/{s['id']}.png" for s in catalog} and
       icons == {t["id"]: f"assets/tiles/{t['id']}.png" for t in tiles},
@@ -228,10 +235,14 @@ check([(d["id"], d["cost"]["coins"], d["cost"]["wool"]) for d in decor] ==
       "eight decorative props and prices")
 check({d["id"] for d in decor if d.get("ground")} == {"picnic","flower"}, "ground decoration layer")
 urls = dict.fromkeys([*art.values(), *portraits.values(), *icons.values(), *(d["imageUrl"] for d in decor)])
-check(len(urls) == 29 and all(urls), "29 distinct illustration paths")
+check(len(urls) == 35 and all(urls), "35 distinct illustration paths")
+dimensions = {art["mapMeadow"]: (960, 720), art["mapOrchard"]: (960, 720),
+              art["wolfPaw"]: (384, 384), art["wolfLoom"]: (512, 512),
+              art["wolfSmug"]: (512, 512), art["wolfPalms"]: (448, 448),
+              art["wolfFlee"]: (512, 512), art["wolfWalkaway"]: (512, 512)}
 for url in urls:
     if url is not None:
-        size = (960, 720) if url in (art["mapMeadow"], art["mapOrchard"]) else None
+        size = dimensions.get(url)
         check(valid_png(url, size), f"PNG header and dimensions {url}")
 check(all('id="' + name + '"' in files["index.html"] for name in ("homeView", "playView", "grid", "modal")),
       "home and play views")
@@ -342,12 +353,29 @@ check(shuffle and re.search(r"board = outcome\.board;.*?if \(" + battle_guard +
                             r" && \(!moves \|\| hp === 0\)\) return battleResult\(hp === 0\);",
                             before_shuffle, re.S), "battle ends before reshuffle on last move")
 raid = app_function("raid")
-check(all(t in raid for t in ("audio.wolfRaid(", "'raid-stage'", "'raid-herd'", "'raid-stats'", "classList.add('raid-alert')"))
-      and "classList.remove('raid-alert')" in app_function("show")
-      and all(t in files["style.css"] for t in ("dialog.raid-alert", ".raid-stage", ".raid-wolf", ".raid-sheep")),
-      "M13 herd raid alert and modal cleanup")
+theater = app_function("openTheater")
+brief = app_function("briefPanel")
+check(all(t in raid for t in ("audio.wolfRaid(", "'raid-stage'", "'raid-herd'", "briefPanel(", "openTheater(",
+      "'raid-vignette'", "'raid-scratch'", "'raid-paw left'", "'raid-paw right'", "DATA.ART.wolfPaw", "DATA.ART.wolfLoom"))
+      and all(t in brief for t in ("'raid-panel'", "'raid-stats'", "'raid-risk'", "'raid-skip-hint'"))
+      and all(t in theater for t in ("classList.add('raid-alert', 'raid-fullscreen')", "classList.add('raid-skip')",
+          "e.target.closest('button')", "modal.classList.add(themeClass)"))
+      and all(t in files["style.css"] for t in ("dialog.raid-alert.raid-fullscreen", ".raid-stage", ".raid-wolf",
+          ".raid-sheep", ".raid-paw", ".wolf-loom", ".raid-skip", "pawSlamLeft", "pawSlamRight", "wolfLoomIn")),
+      "M15 fullscreen herd raid and shared skip controls")
+themes = ("capture-fullscreen", "victory-fullscreen", "rally-fullscreen", "reunion-fullscreen", "farewell-fullscreen")
+cleanup = re.search(r"modal\.classList\.remove\(([^)]*)\)", app_function("show"))
+check(cleanup and all(f"'{name}'" in cleanup.group(1) for name in ("raid-alert", "raid-fullscreen", "raid-skip", *themes))
+      and "modal.onclick = null" in app_function("show"), "M16 theater cleanup before every modal")
+check(all("." + t in files["style.css"] and f"'{t}'" in app_function("showRescueRally") + app_function("battleResult")
+          for t in themes) and all("DATA.ART." + key in app for key in ("wolfSmug","wolfPalms","wolfFlee","wolfWalkaway"))
+      and "openTheater(" in app_function("showRescueRally") and app_function("rescue").count("showRescueRally(") == 2,
+      "M16 five additional wolf scenes and both rescue selection paths")
 quick = app_function("quickDefense")
 result = app_function("battleResult")
+check(result.count("openTheater(") == 4 and "button('再试一次', () => start(battle)" in result
+      and 0 <= result.find("harvestGreeting = true") < result.find("if (!level) home()") < result.find("openTheater("),
+      "M16 settlement before theater and direct rescue retries")
 check(all("wolf.buildDefenseBattle(owned(), config)" in body and
           not re.search(r"\b(pickTarget|pickWolfTarget|sheepRow)\b", body) for body in (raid, quick)),
       "raid and quick defense start with the entire herd")
@@ -387,6 +415,9 @@ check(all(t in selftest for t in ("P.createShepherdActor(", "P.stepShepherd(", "
       "hasShepherd: true", "JSON.stringify(sim.shepherd)", "audio.wolfRaid()")), "M13 browser regression cases")
 check(all(t in selftest for t in ("store.setPastureWeather(", "D.CHAPTERS[0].bgUrl", "'house_rest'",
       "'pair_walk'", "'chase'", "'roll'", "'nap'", "pastureWeather:'rain'")), "M14 browser regression cases")
+check(all("D.ART." + key in selftest for key in ("wolfSmug", "wolfPalms", "wolfFlee", "wolfWalkaway"))
+      and all("audio." + cue + "()" in selftest for cue in ("wolfCapture","wolfFlee","rescueRally","rescueFarewell")),
+      "M16 browser art and audio cases")
 parser.feed(selftest)
 external = [t for t in parser.tags if "src" in t]
 check([t["src"] for t in external] == ["../" + s for s in scripts] and
