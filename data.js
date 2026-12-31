@@ -1,0 +1,187 @@
+(() => {
+  const game = globalThis.SheepMatch3 = globalThis.SheepMatch3 || {};
+  game.DATA = {
+    DEV_MODE: true,
+    ONBOARDING_CONFIG: { starterLevelId: 1, starterSkillType: 'extra_moves', rewardCoins: 60, rewardWool: 3 },
+    ECONOMY: { levelWinCoins: [0, 30, 50, 80], repeatThreeStarCoins: 25, fullAlbumCoins: 60, defenseWinCoins: 60, rescueWinCoins: 80, woolCooldownMs: 45000, woolPerHarvest: 1 },
+    PASTURE_STAGE: { bounds: { minX: 0.08, maxX: 0.92, minY: 0.50, maxY: 0.90 }, socialDistance: 0.115, socialCooldownMs: 6500 },
+    DECORATIONS: [
+      { id: 'picnic', name: '野餐垫', icon: '🧺', imageUrl: 'assets/decor/picnic.png', cost: { coins: 80, wool: 0 }, fx: '🍓', desc: '摆在草地上，小羊会跑来野餐吃草莓', ground: true },
+      { id: 'flower', name: '雏菊花圃', icon: '🌼', imageUrl: 'assets/decor/flower.png', cost: { coins: 100, wool: 3 }, fx: '🌼', desc: '甜甜的雏菊花丛，吸引小羊停下闻花', ground: true },
+      { id: 'hay', name: '暖暖干草垛', icon: '🌾', imageUrl: 'assets/decor/hay.png', cost: { coins: 120, wool: 5 }, fx: '💤', desc: '软乎乎的干草垛，小羊最爱靠着打盹' },
+      { id: 'chime', name: '晴空风铃架', icon: '🎐', imageUrl: 'assets/decor/chime.png', cost: { coins: 160, wool: 8 }, fx: '🎵', desc: '微风吹过叮咚作响，小羊会凑近听歌' },
+      { id: 'house', name: '温馨小羊舍', icon: '🏠', imageUrl: 'assets/decor/house.png', cost: { coins: 220, wool: 12 }, fx: '✨', desc: '温暖的绘本小木屋，牧场的治愈地标' },
+      { id: 'lantern', name: '星光露营灯', icon: '🏮', imageUrl: 'assets/decor/lantern.png', cost: { coins: 420, wool: 24 }, fx: '✨', desc: '神秘牧羊人带来的星光灯，夜里格外温暖', hidden: true, glowNight: true },
+      { id: 'swing', name: '彩虹木秋千', icon: '🌈', imageUrl: 'assets/decor/swing.png', cost: { coins: 480, wool: 28 }, fx: '🎵', desc: '缠满野花的限定秋千，小羊最爱凑过来听风', hidden: true },
+      { id: 'fountain', name: '月光小喷泉', icon: '⛲', imageUrl: 'assets/decor/fountain.png', cost: { coins: 560, wool: 34 }, fx: '💧', desc: '映着月光的石雕小泉，牧场里的稀世珍宝', hidden: true }
+    ],
+    SHOP_CONFIG: { refreshIntervalMs: 1800000, manualRefreshCoins: 30, decorSlots: 3, sheepSlots: 2 },
+    SHEPHERD_CONFIG: {
+      visitChance: 0.25, cooldownGames: 2, stayDurationMs: 900000, discounts: [0.85, 0.9, 1],
+      greetings: ['刚从星光山谷赶路过来，背囊里藏了几件稀罕物，天黑前就得动身啦！', '好暖和的牧场呀～来看看我这次捎来的隐藏小宝贝吧。', '每次路过带的东西都不太一样，有缘的话别错过哟！', '听说这里的小羊都被照顾得很好，特意留了点好货给你。']
+    },
+    ART: { mapMeadow: 'assets/bg/map-meadow.png', mapOrchard: 'assets/bg/map-orchard.png',
+      shepherd: 'assets/npc/shepherd.png', brandSheep: 'assets/sheep/cloud.png', pastureBg: 'assets/bg/pasture-bg.png', orchardBg: 'assets/bg/orchard-bg.png', wolfNormal: 'assets/wolf/wolf-normal.png', wolfHurt: 'assets/wolf/wolf-hurt.png' },
+    PASTURES: [
+      { id: 'meadow', name: '晴晴草地', icon: '🌿', bgUrl: 'assets/bg/pasture-bg.png', unlockLevel: 1 },
+      { id: 'orchard', name: '蜜果果园', icon: '🍎', bgUrl: 'assets/bg/orchard-bg.png', unlockLevel: 7 }
+    ],
+    PASTURE_WEATHERS: [
+      { id: 'clear', name: '晴朗', icon: '☀️' },
+      { id: 'rain', name: '细雨', icon: '🌦️' },
+      { id: 'leaves', name: '落叶', icon: '🍂' },
+      { id: 'snow', name: '飘雪', icon: '❄️' }
+    ],
+    PASTURE_TIMES: [
+      { id: 'morning', name: '晨光', icon: '☀️' },
+      { id: 'dusk', name: '黄昏', icon: '🌇' },
+      { id: 'night', name: '星夜', icon: '🌙' }
+    ],
+    GIFT_BOX_CONFIG: {
+      weights: { coins: 48, wool: 32, sheepNormalRare: 16, sheepHidden: 4 },
+      coinsReward: 120, woolReward: 8, bundleCoins: 100, bundleWool: 6
+    },
+    SHEEP_EXCHANGE_COST: {
+      normal: { coins: 240, wool: 12 },
+      rare: { coins: 380, wool: 22 },
+      hidden: { coins: 600, wool: 36 }
+    },
+    STAR_MILESTONES: [
+      { stars: 6, coins: 80, wool: 4, label: '6★ 牧场补给' },
+      { stars: 15, coins: 140, wool: 8, label: '15★ 果园行囊' },
+      { stars: 24, coins: 200, wool: 12, label: '24★ 丰收礼袋' },
+      { stars: 36, coins: 180, wool: 12, guaranteedSheep: true, label: '36★ 满星小羊礼盒' }
+    ],
+    TILES: [
+      { id: 'leaf', icon: '🌿', tint: '#e1f5d9', iconUrl: 'assets/tiles/leaf.png' },
+      { id: 'apple', icon: '🍎', tint: '#ffe3dc', iconUrl: 'assets/tiles/apple.png' },
+      { id: 'bell', icon: '🔔', tint: '#fff1bd', iconUrl: 'assets/tiles/bell.png' },
+      { id: 'yarn', icon: '🧶', tint: '#ede1ff', iconUrl: 'assets/tiles/yarn.png' },
+      { id: 'star', icon: '⭐', tint: '#d8f2ff', iconUrl: 'assets/tiles/star.png' },
+      { id: 'berry', icon: '🍓', tint: '#ffdced', iconUrl: 'assets/tiles/berry.png' }
+    ],
+    TAG_LABELS: { meadow: '青草系', orchard: '果园系', starlight: '星光系', treasure: '珍宝系' },
+    PERSONALITIES: {
+      clingy: { name: '温柔黏人', preferredDecor: ['picnic'], speedMul: 1.0, callPriority: 2.0, idleFx: '💕' },
+      sleepy: { name: '慵懒贪吃', preferredDecor: ['hay'], speedMul: 0.78, callPriority: 0.85, idleFx: '💤' },
+      lively: { name: '活泼好奇', preferredDecor: ['chime', 'picnic'], speedMul: 1.28, callPriority: 1.4, idleFx: '♪' },
+      elegant: { name: '爱美优雅', preferredDecor: ['flower', 'chime'], speedMul: 0.92, callPriority: 1.0, idleFx: '✨' },
+      mystic: { name: '安静神秘', preferredDecor: ['house', 'chime'], speedMul: 0.86, callPriority: 0.95, idleFx: '⭐' }
+    },
+    AFFECTION_LEVELS: [
+      { level: 1, min: 0, name: '初次见面', icon: '🌱', aura: null },
+      { level: 2, min: 20, name: '渐渐熟悉', icon: '🍀', aura: null },
+      { level: 3, min: 60, name: '亲密伙伴', icon: '🌸', aura: 'petals' },
+      { level: 4, min: 150, name: '心有灵犀', icon: '✨', aura: 'glow' },
+      { level: 5, min: 300, name: '最好的朋友', icon: '👑', aura: 'starlight' }
+    ],
+    AFFECTION_CONFIG: { petPoints: 2, petCooldownMs: 30000, levelWinPoints: 6, rescueWinPoints: 15, woolHarvestPoints: 1 },
+    SHEEP_CATALOG: [
+      { id: 'cloud', name: '云朵羊', icon: '🐑', rarity: 'normal', rarityLabel: '普通', wolfWeight: 1, quote: '咩～今天草地真暖和！', avatarUrl: 'assets/sheep/cloud.png',
+        personality: 'clingy', quotes: ['给你留了野餐垫上最暖的角落。', '走慢一点嘛，我想挨着你。', '你回来啦！我认得你的脚步声。', '摸摸左边，右边也要！', '刚才那朵云，长得像我们俩。', '摘颗草莓，一人一半好不好？'],
+        tags: ['meadow'], skill: { type: 'extra_moves', name: '云朵祝福', desc: '开局额外 +1 步', params: { moves: 1 } } },
+      { id: 'wool', name: '卷毛羊', icon: '🐏', rarity: 'normal', rarityLabel: '普通', wolfWeight: 1, quote: '蓬松卷毛准备迎战！', avatarUrl: 'assets/sheep/wool.png',
+        personality: 'sleepy', quotes: ['干草垛晒得正好，借我躺一会儿。', '刚才梦见一整座苹果山！', '再睡五分钟，咩……', '这口青草有太阳的味道。', '你摸得我耳朵都软啦。', '打个哈欠，也分你一半困意。'],
+        tags: ['meadow'], skill: { type: 'clear_line', name: '毛线冲击', desc: '每消 18 格充能，点击清 1 行（限 2 次）', params: { charge: 18, axis: 'row', maxUses: 2 } } },
+      { id: 'bell', name: '铃铛羊', icon: '🔔🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '叮当叮当，连消加倍！', avatarUrl: 'assets/sheep/bell.png',
+        personality: 'lively', quotes: ['听！风铃在跟我的铃铛打招呼！', '刚才那只蝴蝶飞去哪儿啦？', '数到三，一起跑！', '我发现了野餐垫下的小秘密。', '再碰一下耳朵，叮！', '今天能不能再闯一关呀？'],
+        tags: ['meadow', 'orchard'], skill: { type: 'boost_goal_tile', name: '幸运铃声', desc: '目标图块掉率 ×1.25；非收集关加泥潭分/狼伤', params: { factor: 1.25, maxFactor: 1.6, fallbackMudBonus: 15, fallbackWolfRatio: 0.08 } } },
+      { id: 'golden', name: '金羊毛', icon: '✨🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '闪闪发光，小心大灰狼！', avatarUrl: 'assets/sheep/golden.png',
+        personality: 'elegant', quotes: ['雏菊上还挂着一颗小露珠。', '帮我看看，花环戴正了吗？', '风铃的影子也会跳舞呢。', '这缕阳光正好配我的卷毛。', '谢谢你把我的刘海理顺。', '想送你一朵刚开的花。'],
+        tags: ['starlight', 'treasure'], skill: { type: 'score_boost', name: '黄金时刻', desc: '闯关得分 +15%，狼战伤害 +10%', params: { ratio: 0.15, wolfDamageRatio: 0.10 } } },
+      { id: 'night', name: '星空羊', icon: '🌙🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '星光护体，三消高手！', avatarUrl: 'assets/sheep/night.png',
+        personality: 'mystic', quotes: ['小羊舍的屋顶，最适合数星星。', '白天的月亮藏在我耳朵后面。', '听，风铃把梦摇醒了。', '你掌心好暖，像一颗小星星。', '等天黑了，一起找北斗七星吧。', '我替你收好了一颗流星。'],
+        tags: ['starlight'], skill: { type: 'clear_color', name: '星光降临', desc: '每消 24 格充能，点击清 1 种颜色（限 1 次）', params: { charge: 24, maxUses: 1 } } },
+      { id: 'berry', name: '草莓羊', icon: '🍓🐑', rarity: 'normal', rarityLabel: '普通', wolfWeight: 1, quote: '酸甜草莓最配晴天啦！', avatarUrl: 'assets/sheep/berry.png',
+        personality: 'lively', quotes: ['鼻尖上有草莓汁吗？','第一颗红果子留给你！','树下的野餐垫铺好啦。','跟我去找最大的草莓！','今天的风是果酱味的。','偷偷尝一口，嘘！'],
+        tags: ['orchard','meadow'], skill: { type: 'boost_goal_tile', name: '果香呼唤', desc: '目标图块掉率 ×1.20；非收集关加泥潭分/狼伤', params: { factor: 1.2, maxFactor: 1.55, fallbackMudBonus: 12, fallbackWolfRatio: 0.06 } } },
+      { id: 'clover', name: '四叶草羊', icon: '🍀🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '把好运分你一半！', avatarUrl: 'assets/sheep/clover.png',
+        personality: 'clingy', quotes: ['第四片叶子在你手心！','一起许愿吧，咩。','你一来，好运就跟来啦。','这片嫩叶给你当书签。','风把我的刘海吹歪啦！','再陪我走一小段嘛。'],
+        tags: ['meadow','orchard'], skill: { type: 'clear_line', name: '风拂草浪', desc: '每消 19 格充能，点击清 1 列（限 2 次）', params: { charge: 19, axis: 'col', maxUses: 2 } } },
+      { id: 'sun', name: '暖阳羊', icon: '☀️🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '晒暖毛毛，心情放晴！', avatarUrl: 'assets/sheep/sun.png',
+        personality: 'elegant', quotes: ['耳朵尖藏了一束光。','给你晒了条小毯子。','朝霞把苹果染红啦。','来暖暖手吧！','花瓣上的露珠亮晶晶。','把今天的阳光装进口袋。'],
+        tags: ['orchard','treasure'], skill: { type: 'score_boost', name: '晨曦耀斑', desc: '闯关得分 +12%，狼战伤害 +12%', params: { ratio: 0.12, wolfDamageRatio: 0.12 } } }
+    ],
+    PASTURE_CONFIG: {
+      scoreBonusPerSheep: 0.04, battlePointsPerSheep: 0.03, maxBonusSheep: 5,
+      synergies: [
+        { id: 'meadow_chorus', name: '青草合唱', tag: 'meadow', minCount: 2, desc: '闯关得分额外 +5%', effect: { scoreBonus: 0.05 } },
+        { id: 'starlight_guard', name: '星夜共鸣', tag: 'starlight', minCount: 2, desc: '狼战额外 +1 步', effect: { wolfExtraMoves: 1 } },
+        { id: 'orchard_feast', name: '果园丰收', tag: 'orchard', minCount: 2, desc: '闯关得分额外 +5%', effect: { scoreBonus: 0.05 } }
+      ]
+    },
+    CHAPTERS: [
+      { id: 1, name: '第一章 · 晴晴牧场', theme: 'meadow', bgUrl: 'assets/bg/map-meadow.png', range: [1, 6], desc: '晨光草地与泥潭小径' },
+      { id: 2, name: '第二章 · 蜜果果园', theme: 'orchard', bgUrl: 'assets/bg/map-orchard.png', range: [7, 12], desc: '木栏果林与厚泥挑战' }
+    ],
+    LEVELS: [
+      { id: 1, chapter: 1, mapPos: [16,78], name: '新手草地', rows: 7, cols: 7, tileCount: 4, moves: 12, minInitialMoves: 3,
+        blocked: [], mud: [], goals: [{ type: 'collect', tile: 'leaf', count: 14 }],
+        difficultyLabel: '入门 · 4色收集', targetScore: 1000, stars: [1000, 1850, 2200] },
+      { id: 2, chapter: 1, mapPos: [49,77], name: '阳光果园', rows: 7, cols: 7, tileCount: 5, moves: 15, minInitialMoves: 3,
+        blocked: [], mud: [], goals: [{ type: 'collect', tile: 'apple', count: 16 }, { type: 'collect', tile: 'star', count: 16 }],
+        difficultyLabel: '进阶 · 双色收集', targetScore: 1000, stars: [1000, 2000, 2500] },
+      { id: 3, chapter: 1, mapPos: [78,63], name: '木栏小径', rows: 7, cols: 7, tileCount: 5, moves: 18, minInitialMoves: 2,
+        blocked: [[2,2],[2,4],[4,2],[4,4]], mud: [[1,2,1],[1,3,1],[1,4,1],[3,2,1],[3,3,1],[3,4,1]],
+        goals: [{ type: 'mud' }], difficultyLabel: '地形 · 清泥绕栏', targetScore: 900, stars: [900, 1800, 2450] },
+      { id: 4, chapter: 1, mapPos: [72,42], name: '露珠泥潭', rows: 7, cols: 7, tileCount: 5, moves: 12, minInitialMoves: 1,
+        blocked: [[3,1],[3,5]], mud: [[2,2,1],[2,3,2],[2,4,1],[3,2,2],[3,4,2],[4,2,1],[4,3,2],[4,4,1]],
+        goals: [{ type: 'mud' }], difficultyLabel: '挑战 · 双层厚泥', targetScore: 1200, stars: [1200, 1850, 2250] },
+      { id: 5, chapter: 1, mapPos: [64,24], name: '星空牧场', rows: 7, cols: 7, tileCount: 6, moves: 16, minInitialMoves: 1,
+        blocked: [[1,1],[1,5],[5,1],[5,5]], mud: [[2,2,1],[2,3,2],[3,2,1],[3,3,2],[3,4,1],[4,3,1]],
+        goals: [{ type: 'mud' }, { type: 'collect', tile: 'berry', count: 14 }],
+        difficultyLabel: '大师 · 6色混合', targetScore: 1000, stars: [1000, 1900, 2400] },
+      { id: 6, chapter: 1, mapPos: [22,36], name: '风车山丘', rows: 7, cols: 7, tileCount: 5, moves: 15, minInitialMoves: 1,
+        blocked: [[2,1],[2,5],[4,1],[4,5]], mud: [[2,2,1],[2,3,2],[2,4,1],[3,2,2],[3,4,2],[4,2,1],[4,3,2],[4,4,1]],
+        goals: [{ type: 'mud' }, { type: 'collect', tile: 'leaf', count: 12 }],
+        difficultyLabel: '章末 · 牧场守卫', targetScore: 1200, stars: [1200, 2050, 2750] },
+      { id: 7, chapter: 2, mapPos: [26,76], name: '果园入口', rows: 7, cols: 7, tileCount: 5, moves: 16, minInitialMoves: 1,
+        blocked: [[3,2],[3,4]], mud: [],
+        goals: [{ type: 'collect', tile: 'apple', count: 18 }, { type: 'collect', tile: 'bell', count: 18 }],
+        difficultyLabel: '果园 · 双色采摘', targetScore: 1200, stars: [1200, 1500, 2000] },
+      { id: 8, chapter: 2, mapPos: [51,83], name: '铃铛果林', rows: 7, cols: 7, tileCount: 5, moves: 16, minInitialMoves: 1,
+        blocked: [[1,3],[3,1],[3,5],[5,3]], mud: [[2,2,1],[2,3,1],[2,4,1],[4,2,1],[4,3,1],[4,4,1]],
+        goals: [{ type: 'mud' }, { type: 'collect', tile: 'bell', count: 16 }],
+        difficultyLabel: '果园 · 铃声清泥', targetScore: 1200, stars: [1200, 1750, 2300] },
+      { id: 9, chapter: 2, mapPos: [74,72], name: '毛线工坊', rows: 7, cols: 7, tileCount: 5, moves: 23, minInitialMoves: 1,
+        blocked: [[2,2],[2,4],[4,2],[4,4]], mud: [[1,3,1],[2,3,2],[3,1,1],[3,2,2],[3,4,2],[3,5,1],[4,3,2],[5,3,1]],
+        goals: [{ type: 'mud' }],
+        difficultyLabel: '果园 · 厚泥穿行', targetScore: 1200, stars: [1200, 2550, 3400] },
+      { id: 10, chapter: 2, mapPos: [72,38], name: '蜂蜜小径', rows: 7, cols: 7, tileCount: 6, moves: 20, minInitialMoves: 1,
+        blocked: [[1,1],[1,5],[5,1],[5,5]], mud: [[2,2,1],[2,3,2],[3,2,1],[3,3,2],[3,4,1],[4,3,1]],
+        goals: [{ type: 'mud' }, { type: 'collect', tile: 'apple', count: 16 }],
+        difficultyLabel: '进阶 · 6色果泥', targetScore: 1200, stars: [1200, 2000, 2650] },
+      { id: 11, chapter: 2, mapPos: [54,25], name: '星露果园', rows: 7, cols: 7, tileCount: 6, moves: 21, minInitialMoves: 1,
+        blocked: [[2,1],[2,5],[4,1],[4,5]], mud: [[2,2,1],[2,3,2],[2,4,1],[3,2,2],[3,4,2],[4,2,1],[4,3,2],[4,4,1]],
+        goals: [{ type: 'mud' }, { type: 'collect', tile: 'star', count: 16 }],
+        difficultyLabel: '挑战 · 星露双泥', targetScore: 1200, stars: [1200, 2150, 2850] },
+      { id: 12, chapter: 2, mapPos: [24,41], name: '丰收盛典', rows: 7, cols: 7, tileCount: 6, moves: 23, minInitialMoves: 1,
+        blocked: [[1,2],[1,4],[5,2],[5,4]], mud: [[2,2,1],[2,3,2],[2,4,1],[3,2,2],[3,4,2],[4,2,1],[4,3,2],[4,4,1]],
+        goals: [{ type: 'mud' }, { type: 'collect', tile: 'berry', count: 16 }],
+        difficultyLabel: '终章 · 果园大师', targetScore: 1200, stars: [1200, 2500, 3300] }
+    ],
+    SCORING: { perTile: 15, fourBonus: 45, lineBonus: 70, mudBonus: 35, comboStep: 0.35, bonusPoints: 300, moveBonus: 150, repeatThreeStarBonus: 150 },
+    PITY_CONFIG: { failStreakThreshold: 2, goalTileBoost: 1.35 },
+    WOLF_CONFIG: {
+      locationMultiplier: { pasture: 2.0, warehouse: 0.5 },
+      raidChance: { pasture: 0.35, warehouse: 0.15, emptyPasture: 0.4 },
+      raidCooldownGames: 1,
+      captureRescueChances: 5,
+      defendBonusRescueChances: 3,
+      defenseRewardPoints: 150,
+      rescueRewardPoints: 200,
+      combat: { perTileDamage: 22, fourCritBonus: 65, lineCritBonus: 110, mudDamageBonus: 20, comboStep: 0.4 },
+      defenseByRarity: {
+        normal: { hp: 2100, moves: 13, tileCount: 5, blocked: [[3,2],[3,4]] },
+        rare: { hp: 2600, moves: 13, tileCount: 5, blocked: [[3,2],[3,4]] },
+        hidden: { hp: 3100, moves: 13, tileCount: 5, blocked: [[3,2],[3,4]] },
+        empty: { hp: 1900, moves: 13, tileCount: 5, blocked: [[3,2],[3,4]] }
+      },
+      rescueByRarity: {
+        normal: { hp: 2250, moves: 13, tileCount: 5, blocked: [[3,2],[3,4]] },
+        rare: { hp: 2750, moves: 13, tileCount: 5, blocked: [[3,2],[3,4]] },
+        hidden: { hp: 3250, moves: 13, tileCount: 5, blocked: [[3,2],[3,4]] }
+      }
+    }
+  };
+})();

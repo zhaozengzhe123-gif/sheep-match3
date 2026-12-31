@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小羊三消 · 晴晴牧场</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="data.js"></script>
+  <script defer src="storage.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="wolf.js"></script>
+  <script defer src="sheep.js"></script>
+  <script defer src="pasture.js"></script>
+  <script defer src="shop.js"></script>
+  <script defer src="audio.js"></script>
+  <script defer src="pasture-view.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<main>
+  <section id="homeView" data-mobile-tab="pasture">
+    <header class="home-header">
+      <h1>
+        <img id="brandSheep" class="brand-sheep" alt="" hidden>
+        小羊三消 <span>· 晴晴牧场</span>
+      </h1>
+      <div class="account">
+        <button id="soundHome" aria-label="静音" aria-pressed="false">🔊</button>
+        <span class="counter">🐑 <b id="count"></b></span>
+        <span class="counter points" title="金币">🪙 <b id="coins"></b></span>
+        <span class="counter yarn" title="羊毛"><span id="woolIcon" class="wool-icon" aria-hidden="true">🧶</span> <b id="woolCount"></b></span>
+        <button id="album">图鉴</button>
+      </div>
+    </header>
+    <div class="dashboard" id="dashboard" data-mobile-tab="pasture">
+      <section class="meadow time-morning" id="meadowPanel">
+        <svg class="landscape" viewBox="0 0 560 500" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <pattern id="grass" width="121" height="88" patternUnits="userSpaceOnUse">
+              <path stroke="#75b463" fill="none" stroke-width="3" stroke-linecap="round" d="M13 33l-4-5m9 5 3-7m63 40-3-5m8 5 3-6"/>
+              <circle cx="48" cy="71" r="4" fill="#fffbe0"/><circle cx="48" cy="71" r="2" fill="#ffc44f"/>
+            </pattern>
+            <g id="rail" stroke="#fff9df" stroke-linecap="round" fill="none">
+              <path stroke-width="8" d="M0 22h160M0 40h160"/>
+              <path stroke-width="12" d="M16 7v44M58 7v44M100 7v44M142 7v44"/>
+            </g>
+          </defs>
+          <rect width="560" height="500" fill="#c1eaf7"/>
+          <circle cx="457" cy="71" r="53" fill="#fffadc" opacity=".5"/>
+          <circle cx="457" cy="71" r="41" fill="#ffda75"/>
+          <path fill="#fffef7" d="M222 73q-3-20 21-19 15-47 56-12 24-6 30 16 19-1 21 15ZM407 102q-4-19 17-18 13-26 38-3 23-3 26 21Z"/>
+          <path fill="#98cf9b" d="M0 121Q110 43 300 142Q457 69 560 108V220H0"/>
+          <path fill="#75b98a" d="M0 94Q98 160 245 125T560 155V204H0"/>
+          <path fill="#c8e999" d="M0 136Q140 94 351 151T560 126V500H0"/>
+          <path fill="#b0dc82" d="M0 192Q237 106 560 176V500H0"/>
+          <use href="#rail" transform="translate(-22 122) rotate(-6)"/>
+          <use href="#rail" transform="translate(411 119) rotate(5)"/>
+          <path fill="url(#grass)" opacity=".85" d="M0 192Q237 106 560 176V500H0"/>
+        </svg>
+        <img id="pastureBg" class="landscape-img" alt="" hidden>
+        <div class="meadow-air" aria-hidden="true">
+          <div class="stars-layer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <i class="mist"></i><i class="mist"></i>
+          <i class="butterfly"></i><i class="butterfly"></i>
+          <i class="firefly"></i><i class="firefly"></i><i class="firefly"></i><i class="firefly"></i><i class="firefly"></i><i class="firefly"></i>
+          <i class="bird"></i><i class="bird"></i>
+          <i class="bee"></i><i class="bee"></i>
+          <i class="sway-tuft"></i><i class="sway-tuft"></i><i class="sway-tuft"></i>
+          <div class="weather-layer">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+        <h2>我的牧场 <small id="grazing"></small></h2>
+        <div id="pastureTopBar">
+          <div id="pastureSwitch" role="group" aria-label="切换牧场"></div>
+          <button id="timeToggle" aria-label="切换昼夜氛围"></button>
+          <button id="weatherToggle" aria-label="切换牧场天气"></button>
+        </div>
+        <div id="pastureBonus"></div>
+        <div id="pastureActions">
+          <button id="managePasture">+ 放牧</button>
+          <button id="openWarehouse">📦 仓库</button>
+          <button id="openShop">🛒 商店</button>
+          <button id="harvestAll" hidden></button>
+          <button id="arrangeDecor" aria-pressed="false" hidden>⇄ 调整位置</button>
+        </div>
+        <div id="pastureStage" role="group" aria-label="放牧草地，点小羊摸摸头，点草地呼唤小羊"></div>
+        <div id="pastureToast" role="status" hidden></div>
+        <div id="sheepBubble" aria-live="polite" hidden></div>
+        <div id="onboardingCard" hidden></div>
+        <div class="meadow-foot">
+          <button id="wolfMarker" hidden></button>
+          <p id="hint"></p>
+        </div>
+      </section>
+      <section class="selector">
+        <h2>关卡挑战 <small id="starCount"></small></h2>
+        <div id="milestones" role="group" aria-label="星星里程碑"></div>
+        <div id="chapterTabs" role="group" aria-label="冒险章节"></div>
+        <div id="levels" class="chapter-map" role="group" aria-label="选择关卡"></div>
+        <div id="levelCard">
+          <div id="levelInfo" aria-live="polite"></div>
+        <div class="play-actions">
+          <button id="practice"><i class="orb" aria-hidden="true"></i>特效练习</button>
+          <button id="continue" class="primary"></button>
+        </div>
+        </div>
+      </section>
+    </div>
+    <button id="quickPlay" class="primary"></button>
+    <div role="navigation" aria-label="主菜单" id="mobileNav">
+      <button id="tabPasture" aria-current="page">🏡 牧场</button>
+      <button id="tabLevels">🗺️ 闯关</button>
+      <button id="tabSheep">🐑 小羊</button>
+      <button id="tabShop">🛒 商店</button>
+    </div>
+    <details id="devHome" hidden>
+      <summary>🛠️ 开发者模式（一键触发全状态）</summary>
+      <p id="devStatus" role="status"></p>
+      <h3>商店与神秘牧羊人</h3>
+      <div class="tools">
+        <button id="devRefreshShop">刷新常驻商店</button>
+        <button id="devSpawnShepherd">触发神秘牧羊人</button>
+        <button id="devExpireShepherd">牧羊人立刻离开</button>
+      </div>
+      <h3>进度与小羊</h3>
+      <div class="tools">
+        <button id="gift">赠送 1 只羊</button>
+        <button id="giftAll">赠送全部 8 只羊</button>
+        <button id="devResources">赠送 500 金币 + 30 羊毛</button>
+        <button id="devWoolReady">一键刷出羊毛泡泡</button>
+        <button id="unlockAll">解锁全部 12 关</button>
+      </div>
+      <h3>大灰狼事件一键触发</h3>
+      <div class="tools">
+        <button id="raid">触发狼来袭（开打防守战）</button>
+        <button id="defenseLoss">一键防守失败（抓走 1 只羊）</button>
+        <button id="defenseWin">一键防守胜利（击退狼）</button>
+        <button id="clearChances">清空营救机会（归 0）</button>
+        <button id="rescueWin">一键营救成功（救 1 只）</button>
+        <button id="rescueLoss">一键营救失败（扣 1 次）</button>
+      </div>
+      <h3>存档</h3>
+      <div class="tools"><button id="reset">重置存档</button></div>
+      <p id="devToast" role="status" hidden></p>
+    </details>
+  </section>
+  <section id="playView" hidden>
+    <header class="play-header">
+      <button id="back">← 返回牧场</button>
+      <div><h2 id="modeTitle"></h2><small id="mechanic"></small></div>
+      <div class="play-tools">
+        <button id="soundPlay" aria-label="静音" aria-pressed="false">🔊</button>
+        <button id="restart" aria-label="重新开始">↻<span> 重玩</span></button>
+      </div>
+    </header>
+    <div id="lessons" hidden>
+      <div class="lesson-nav">
+        <button id="prevLesson" aria-label="上一项练习">‹</button>
+        <select id="lesson" aria-label="选择特效练习"></select>
+        <button id="nextLesson" aria-label="下一项练习">›</button>
+      </div>
+      <p id="lessonTip"></p>
+    </div>
+    <div class="hud">
+      <div id="levelHud">得分 <strong id="score"></strong></div>
+      <div id="target" hidden></div>
+      <div>剩余步数 <strong id="moves"></strong></div>
+    </div>
+    <div id="track"><div id="fill"></div><div id="marks"></div></div>
+    <div class="missions">
+      <div id="goalBar" aria-label="关卡目标" aria-live="polite" hidden></div>
+      <small id="pityBadge" hidden>🍀 牧场幸运加持</small>
+    </div>
+    <div id="combatHud" hidden>
+      <span id="wolfFace"></span>
+      <b id="hpText"></b>
+      <div class="hp-track"><div id="hpFill"></div></div>
+    </div>
+    <section id="companionBar" hidden>
+      <div id="companionInfo"></div>
+      <button id="useSkill" disabled hidden>释放技能</button>
+      <button id="companionToggle" aria-expanded="false" aria-label="伙伴技能说明" aria-controls="companionDesc">?</button>
+      <small id="companionDesc"></small>
+    </section>
+    <div class="play">
+      <div id="grid" aria-label="消除棋盘"></div>
+      <div id="effects" aria-hidden="true"></div>
+      <div id="toast" role="status" hidden></div>
+    </div>
+    <footer><div id="turnReport" role="status"></div><span id="tip"></span></footer>
+    <details id="devPlay" hidden>
+      <summary>🛠️ 开发者快捷结算</summary>
+      <button id="chargeSkill" hidden>一键充满技能</button>
+      <div class="tools" id="devLevel">
+        <button id="levelWin">一键三星通关</button>
+        <button id="levelLoss">一键闯关失败</button>
+      </div>
+      <div class="tools" id="devBattle" hidden>
+        <button id="battleWin">一键战斗胜利</button>
+        <button id="battleLoss">一键战斗失败</button>
+      </div>
+    </details>
+  </section>
+</main>
+<dialog id="modal" aria-labelledby="title">
+  <h2 id="title"></h2>
+  <div id="content"></div>
+  <div id="actions"></div>
+</dialog>
+</body>
+</html>

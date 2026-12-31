@@ -1,0 +1,744 @@
+"""M11 static checks and an independent, deterministic Python balance simulation."""
+import struct
+import json
+import re
+from collections import Counter
+from html.parser import HTMLParser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+scripts = ["data.js", "storage.js", "engine.js", "wolf.js", "sheep.js", "pasture.js", "shop.js", "audio.js", "pasture-view.js", "app.js"]
+required = scripts + ["index.html", "style.css", "README.md", "tests/selftest.html", "tests/verify.py"]
+errors = []
+
+
+def check(condition, label):
+    print("PASS" if condition else "FAIL", label)
+    if not condition:
+        errors.append(label)
+
+
+class Scripts(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script":
+            self.tags.append(dict(attrs))
+
+
+files = {}
+for name in required:
+    path = ROOT / name
+    files[name] = path.read_text(encoding="utf-8-sig") if path.is_file() else ""
+    check(files[name].strip(), name)
+
+parser = Scripts()
+parser.feed(files["index.html"])
+check([tag.get("src") for tag in parser.tags] == scripts and
+      all("defer" in tag and "async" not in tag and
+          tag.get("type", "").lower() != "module" for tag in parser.tags), "ordered classic deferred scripts")
+check(all("globalThis.SheepMatch3 = globalThis.SheepMatch3 || {}" in files[name] and
+          not re.search(r"\b(import|export)\b", files[name]) for name in scripts), "classic namespace")
+for name in ["engine.js", "wolf.js", "sheep.js", "pasture.js", "shop.js"]:
+    check(not re.search(r"document|window|localStorage|HTMLElement|querySelector|AudioContext|requestAnimationFrame",
+                        files[name], re.I), name + " isolation")
+
+# DATA is a literal. Parse the nested arrays and objects together.
+literal = files["data.js"].split("game.DATA = ", 1)[1].split(";", 1)[0]
+data = json.loads(re.sub(r"(\w+)\s*:", r'"\1":', literal).replace("'", '"'))
+check(data.get("DEV_MODE") is True, "boolean DEV_MODE flag")
+tiles = data["TILES"]
+check([(t["id"], t["icon"]) for t in tiles] == list(zip(
+    "leaf apple bell yarn star berry".split(), "🌿🍎🔔🧶⭐🍓")) and
+    len({t["tint"] for t in tiles}) == 6, "six distinct tiles")
+levels = data["LEVELS"]
+layouts = [
+    ("新手草地", 4, 3, [], [], ["leaf"]),
+    ("阳光果园", 5, 3, [], [], ["apple","star"]),
+    ("木栏小径", 5, 2, [[2,2],[2,4],[4,2],[4,4]], [1]*6, ["mud"]),
+    ("露珠泥潭", 5, 1, [[3,1],[3,5]], [1]*4+[2]*4, ["mud"]),
+    ("星空牧场", 6, 1, [[1,1],[1,5],[5,1],[5,5]], [1]*4+[2]*2, ["mud","berry"]),
+    ("风车山丘",5,1,[[2,1],[2,5],[4,1],[4,5]],[1]*4+[2]*4,["mud","leaf"]),
+    ("果园入口",5,1,[[3,2],[3,4]],[],["apple","bell"]),
+    ("铃铛果林",5,1,[[1,3],[3,1],[3,5],[5,3]],[1]*6,["mud","bell"]),
+    ("毛线工坊",5,1,[[2,2],[2,4],[4,2],[4,4]],[1]*4+[2]*4,["mud"]),
+    ("蜂蜜小径",6,1,[[1,1],[1,5],[5,1],[5,5]],[1]*4+[2]*2,["mud","apple"]),
+    ("星露果园",6,1,[[2,1],[2,5],[4,1],[4,5]],[1]*4+[2]*4,["mud","star"]),
+    ("丰收盛典",6,1,[[1,2],[1,4],[5,2],[5,4]],[1]*4+[2]*4,["mud","berry"])
+]
+tile_ids = [t["id"] for t in tiles]
+
+
+def valid_layout(level, expected):
+    cells = [(r,c) for r,c,_ in level["mud"]]
+    goals = []
+    for goal in level["goals"]:
+        if goal["type"] == "mud":
+            goals.append("mud")
+        elif (goal["type"] == "collect" and goal["tile"] in tile_ids[:level["tileCount"]]
+              and isinstance(goal["count"], int) and goal["count"] > 0):
+            goals.append(goal["tile"])
+        else:
+            return False
+    return ((level["name"], level["tileCount"], level["minInitialMoves"], level["blocked"],
+             sorted(n for _,_,n in level["mud"]), goals) == expected and
+            len(set(cells)) == len(cells) and level["moves"] > 0 and
+            all(0 <= r < 7 and 0 <= c < 7 and [r,c] not in level["blocked"] for r,c in cells))
+
+
+check(len(levels) == 12 and all(valid_layout(l, layouts[i-1]) and
+      l["rows"] == l["cols"] == 7 and l["id"] == i and l["difficultyLabel"] and
+      0 < l["targetScore"] == l["stars"][0] < l["stars"][1] < l["stars"][2]
+      for i,l in enumerate(levels,1)), "twelve goal layouts, opening moves and stars")
+check(data["PITY_CONFIG"] == dict(failStreakThreshold=2, goalTileBoost=1.35), "refill pity settings")
+catalog = data["SHEEP_CATALOG"]
+check({(s["id"], s["rarity"], s["wolfWeight"]) for s in catalog} >= {
+    ("cloud", "normal", 1), ("wool", "normal", 1), ("bell", "rare", 2.5),
+    ("golden", "hidden", 5), ("night", "hidden", 5)} and
+    all("avatarUrl" in s and s["rarityLabel"] and s["quote"] for s in catalog), "three sheep tiers and skins")
+check(len({s["id"] for s in catalog}) == len(catalog) and
+      {"extra_moves","clear_line","boost_goal_tile","score_boost","clear_color"} <=
+      {s["skill"]["type"] for s in catalog} and
+      all(isinstance(s["tags"], list) and s["skill"]["name"] and s["skill"]["desc"] and
+          isinstance(s["skill"]["params"], dict) for s in catalog), "catalog skill archetypes and tags")
+pasture = data["PASTURE_CONFIG"]
+check(pasture["scoreBonusPerSheep"] == .04 and pasture["battlePointsPerSheep"] == .03 and
+      {"meadow_chorus","starlight_guard"} <= {b["id"] for b in pasture["synergies"]} and
+      all(b["tag"] and b["minCount"] > 0 and b["effect"] for b in pasture["synergies"]), "pasture and synergies")
+for name in ("sheep.js", "engine.js", "wolf.js", "pasture.js", "shop.js", "pasture-view.js", "app.js"):
+    code = re.sub(r"""\.type\s*=\s*'berry'""", ".type = 'tile'", files[name])
+    code = re.sub(r"""pastureTime\s*===\s*'night'""", "pastureTime === 'dark'", code)
+    code = re.sub(r"""(?:chosen|kind)\s*[:=]+\s*'wool'|\[\s*'wool',""", "kind: 'fiber'", code)
+    check(not re.search(r"""['"](?:cloud|wool|bell|golden|night|berry|clover|sun)['"]""", code), name + " independent of sheep IDs")
+scoring = data["SCORING"]
+check(scoring == dict(perTile=15, fourBonus=45, lineBonus=70, mudBonus=35, comboStep=0.35, bonusPoints=300, moveBonus=150, repeatThreeStarBonus=150),
+      "scoring")
+wolf = data["WOLF_CONFIG"]
+check(wolf["captureRescueChances"] == 5 and wolf["defendBonusRescueChances"] == 3 and
+      set(wolf["defenseByRarity"]) == {"normal", "rare", "hidden", "empty"} and
+      set(wolf["rescueByRarity"]) == {"normal", "rare", "hidden"}, "wolf battles and chances")
+check(data.get("ONBOARDING_CONFIG") == dict(starterLevelId=1, starterSkillType="extra_moves",
+      rewardCoins=60, rewardWool=3), "M12 starter and onboarding rewards")
+fields = """starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
+            rescueBadges pastureSlots activeSheepId levelFirstThreeStarClaimed activeBattle wolfState rescueChances cooldownGames"""
+check(all(re.search(r"\b" + field + r"\s*:", files["storage.js"]) for field in fields.split()),
+      "legacy save fields and per-level streaks")
+for name, methods in {
+    "storage.js": "claimStarterSheep updateOnboarding claimOnboardingReward ensureShopRotation refreshShopManual forceRefreshShop spawnShepherdVisit clearShepherdVisit tickShepherdCooldown buyShepherdOffer load save recordLevelResult unlockSheep addBonusPoints placeOnPasture recallToWarehouse "
+                  "applyDefenseOutcome applyRescueOutcome tickWolfCooldown unlockAllLevels setRescueChances "
+                  "setActiveSheep claimLevelFirstThreeStar saveActiveBattle clearActiveBattle setActivePasture setPastureTime setPastureWeather exchangeSheep claimMilestone "
+                  "addCoins addWool addAffection collectAllWool petSheep collectWool markAllWoolReady buyDecoration placeDecoration removeDecoration",
+    "shop.js": "isRotationExpired generateRegularRotation isShepherdActive shouldTriggerShepherd generateShepherdVisit formatCountdown",
+    "pasture-view.js": "createPastureView",
+    "pasture.js": "createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
+    "sheep.js": "pickStarterSheep getOnboardingStep getGrazingSheep getActiveCompanion computePastureBonus createSkillRuntime chargeSkill "
+                "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
+                "getMudBonusAddon pickSkillTarget",
+    "engine.js": "pickHintMove createBoard resolveSwap resolveSkillEffect findMatches findValidMoves reshuffle drawThreeStarReward drawGiftBoxReward calculateStars "
+                 "countMudLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias",
+    "wolf.js": "getOwnedSheep getCapturedSheep computeTargetWeights pickWolfTarget shouldTriggerRaid getDefenseTier "
+               "buildDefenseBattle buildRescueBattle computeStepDamage resolveDefenseState resolveRescueState"
+}.items():
+    check(all(re.search(r"\bfunction\s+" + method + r"\s*\(|\bconst\s+" + method + r"\s*=", files[name])
+              for method in methods.split()), name + " logic entry points")
+check("reset:" in files["storage.js"] and "sheep-match3.v1" in files["storage.js"], "reset and v1 save key")
+runtime = "\n".join(files[name] for name in scripts + ["index.html", "style.css"])
+check(not re.search(r"new\s+Audio\b|<audio\b|\blog[-_ ]?in\b|\bsign[-_ ]?in\b|登录|\.(mp3|wav|ogg)\b",
+                    runtime, re.I), "no login or external audio")
+audio = files["audio.js"]
+app = files["app.js"]
+view = files["pasture-view.js"]
+ui = app + "\n" + view
+methods = "select swap invalid clear special blast rainbow skill wolfRaid wolfHit win lose sheepTap woolCollect decorPlace giftOpen".split()
+check(not re.search(r"\}\s*\n    (?:%s)\(" % "|".join(methods), audio.split("game.Audio =")[-1]),
+      "audio method separators")
+check(all(token in audio for token in ("game.Audio =", "window.AudioContext", "window.webkitAudioContext",
+      "if (!Context)", "catch", "createOscillator", "exponentialRampToValueAtTime", "setMuted", "isMuted"))
+      and all(m+"(" in audio and "audio."+m+"(" in ui for m in methods),
+      "guarded Web Audio synthesis and game event cues")
+check("soundMuted: false" in files["storage.js"] and "setSoundMuted" in files["storage.js"]
+      and "store.setSoundMuted(" in files["app.js"] and "audio.setMuted(" in files["app.js"],
+      "persistent mute control")
+art = data["ART"]
+portraits = {s["id"]: s["avatarUrl"] for s in catalog}
+icons = {t["id"]: t["iconUrl"] for t in tiles}
+check(art == {
+          "mapMeadow": "assets/bg/map-meadow.png",
+          "mapOrchard": "assets/bg/map-orchard.png",
+          "shepherd": "assets/npc/shepherd.png",
+          "brandSheep": "assets/sheep/cloud.png",
+          "pastureBg": "assets/bg/pasture-bg.png",
+          "orchardBg": "assets/bg/orchard-bg.png",
+          "wolfNormal": "assets/wolf/wolf-normal.png",
+          "wolfHurt": "assets/wolf/wolf-hurt.png",
+      } and
+      portraits == {s["id"]: f"assets/sheep/{s['id']}.png" for s in catalog} and
+      icons == {t["id"]: f"assets/tiles/{t['id']}.png" for t in tiles},
+      "art slots, maps, sheep portraits and tile illustrations")
+
+
+def valid_png(url, dimensions=None):
+    if not isinstance(url, str) or not url.endswith(".png"):
+        return False
+    path = (ROOT / url).resolve()
+    if ROOT / "assets" not in path.parents or not path.is_file():
+        return False
+    with path.open("rb") as source:
+        header = source.read(24)
+    return (len(header) == 24 and header[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+            and min(struct.unpack(">II", header[16:])) >= 128
+            and (dimensions is None or struct.unpack(">II", header[16:]) == dimensions))
+
+
+check(levels[2]["difficultyLabel"] == "地形 · 清泥绕栏", "indestructible fence label")
+check(data["TAG_LABELS"] == dict(meadow="青草系", orchard="果园系", starlight="星光系", treasure="珍宝系"),
+      "Chinese sheep tags")
+personalities = data["PERSONALITIES"]
+expected_traits = {
+    "clingy": ("温柔黏人", ["picnic"], 1, 2, "💕"),
+    "sleepy": ("慵懒贪吃", ["hay"], .78, .85, "💤"),
+    "lively": ("活泼好奇", ["chime","picnic"], 1.28, 1.4, "♪"),
+    "elegant": ("爱美优雅", ["flower","chime"], .92, 1, "✨"),
+    "mystic": ("安静神秘", ["house","chime"], .86, .95, "⭐")
+}
+check({key: (p["name"],p["preferredDecor"],p["speedMul"],p["callPriority"],p["idleFx"])
+       for key,p in personalities.items()} == expected_traits and
+      all(s["personality"] in personalities and len(set(s["quotes"])) >= 6 and
+          set(s["tags"]) <= data["TAG_LABELS"].keys() for s in catalog), "personality archetypes and quotes")
+check(data["AFFECTION_CONFIG"] == dict(petPoints=2,petCooldownMs=30000,levelWinPoints=6,
+      rescueWinPoints=15,woolHarvestPoints=1) and
+      [(t["level"],t["min"],t["name"],t["icon"],t["aura"]) for t in data["AFFECTION_LEVELS"]] == [
+          (1,0,"初次见面","🌱",None),(2,20,"渐渐熟悉","🍀",None),(3,60,"亲密伙伴","🌸","petals"),
+          (4,150,"心有灵犀","✨","glow"),(5,300,"最好的朋友","👑","starlight")], "five affection tiers and gains")
+check(len(data["CHAPTERS"]) == 2 and data["CHAPTERS"][0]["range"] == [1,6] and data["CHAPTERS"][1]["range"] == [7,12], "two adventure chapters")
+check(len(catalog) == 8 and {s["id"] for s in catalog} == {"cloud","wool","bell","golden","night","berry","clover","sun"} and
+      any(b["id"] == "orchard_feast" for b in pasture["synergies"]), "eight sheep and orchard synergy")
+check(data["ECONOMY"] == dict(levelWinCoins=[0,30,50,80], repeatThreeStarCoins=25,fullAlbumCoins=60,
+      defenseWinCoins=60,rescueWinCoins=80,woolCooldownMs=45000,woolPerHarvest=1),
+      "currency rewards and wool timing")
+check(data["PASTURE_STAGE"] == dict(bounds=dict(minX=.08,maxX=.92,minY=.5,maxY=.9),
+      socialDistance=.115, socialCooldownMs=6500), "pasture movement and social settings")
+decor = data["DECORATIONS"]
+check([(d["id"], d["cost"]["coins"], d["cost"]["wool"]) for d in decor] ==
+      [("picnic",80,0),("flower",100,3),("hay",120,5),("chime",160,8),("house",220,12),
+       ("lantern",420,24),("swing",480,28),("fountain",560,34)]
+      and all(d["imageUrl"] == "assets/decor/" + d["id"] + ".png" and d["fx"] and d["desc"] for d in decor),
+      "eight decorative props and prices")
+check({d["id"] for d in decor if d.get("ground")} == {"picnic","flower"}, "ground decoration layer")
+urls = dict.fromkeys([*art.values(), *portraits.values(), *icons.values(), *(d["imageUrl"] for d in decor)])
+check(len(urls) == 29 and all(urls), "29 distinct illustration paths")
+for url in urls:
+    if url is not None:
+        size = (960, 720) if url in (art["mapMeadow"], art["mapOrchard"]) else None
+        check(valid_png(url, size), f"PNG header and dimensions {url}")
+check(all('id="' + name + '"' in files["index.html"] for name in ("homeView", "playView", "grid", "modal")),
+      "home and play views")
+ids = re.findall(r'\bid="([^"]+)"', files["index.html"])
+refs = set(re.findall(r"\$\('([^']+)'\)", ui))
+check(len(ids) == len(set(ids)) and refs <= set(ids), "unique markup IDs and resolved UI references")
+check([ch.get("bgUrl") for ch in data["CHAPTERS"]] == [art["mapMeadow"], art["mapOrchard"]] and
+      [level["mapPos"] for level in levels] == [[16,78],[49,77],[78,63],[72,42],[64,24],[22,36],
+                                              [26,76],[51,83],[74,72],[72,38],[54,25],[24,41]] and
+      all(t in app and "." + t in files["style.css"] for t in
+          ("map-bg", "map-fog", "map-companion", "trail-locked", "trail-lit")) and
+      "aspect-ratio: 4 / 3" in files["style.css"], "M14 calibrated maps, fog and companion")
+check([w["id"] for w in data["PASTURE_WEATHERS"]] == ["clear", "rain", "leaves", "snow"] and
+      "weatherToggle" in refs and "store.setPastureWeather(" in view and
+      all(t in files["index.html"] and "." + t in files["style.css"] for t in
+          ("weather-layer", "bee", "bird", "sway-tuft")) and
+      all("'" + state + "'" in files["pasture.js"] for state in
+          ("nap", "roll", "pair_walk", "chase", "house_rest")), "M14 weather, wildlife and sheep behaviors")
+check({"goalBar", "pityBadge"} <= refs, "live goal and pity HUD")
+check(data["SHOP_CONFIG"] == dict(refreshIntervalMs=1800000, manualRefreshCoins=30, decorSlots=3, sheepSlots=2)
+      and data["SHEPHERD_CONFIG"] == dict(visitChance=.25,cooldownGames=2,stayDurationMs=900000,
+      discounts=[.85,.9,1],greetings=data["SHEPHERD_CONFIG"]["greetings"])
+      and len(data["SHEPHERD_CONFIG"]["greetings"]) == 4, "shop and encounter configuration")
+check({d["id"] for d in decor if d.get("hidden")} == {"lantern","swing","fountain"}
+      and any(d["id"] == "lantern" and d.get("glowNight") for d in decor), "three hidden props and lantern")
+check({"openShop","openWarehouse"} <= refs and "shepherdMarker" not in ids and "game.Shop =" in files["shop.js"]
+      and all(t in ui for t in ("openShepherdShop(", "shopCountdown", "shepherdCountdown", "store.buyShepherdOffer(",
+          "openWarehouse('decor')", "已得装饰", "pasture.placed(", "store.ensureShopRotation(", "Shop.shouldTriggerShepherd(",
+          "rotation.decorIds", "rotation.sheepIds", "clearInterval(", "visibilitychange"))
+      and all(t in files["style.css"] for t in (".glow-night", ".shop-timer-bar", ".shepherd-portrait")),
+      "rotating stock, shepherd timers and warehouse placement")
+check("shepherdMarker" not in ui + files["style.css"] and
+      all(t in files["style.css"] for t in (".pasture-shepherd", ".pack-bubble", ".shepherd-pill", "shepherdArrive")) and
+      all(t in view for t in ("'pasture-shepherd'", "'pack-bubble'", "'shepherd-pill'", "Pasture.greetShepherd(",
+          "if (!sim.actors.length && !sim.shepherd)", "bubble-shepherd-time")) and
+      "openShepherd: openShepherdShop" in app and "pasture.syncShepherdTimer()" in app,
+      "M13 roaming shepherd, conversation and expiry")
+check("onboardingCard" in ids and all(token in app for token in (
+      "$('onboardingCard')", "onOnboardingChange: renderOnboarding", "Sheep.getOnboardingStep(",
+      "Sheep.pickStarterSheep(", "store.claimOnboardingReward(", "battledWithCompanion: true",
+      "skipEvents: true", "immediateWool: true")) and
+      0 <= app.find("store.claimStarterSheep(") < app.find("store.claimLevelFirstThreeStar(") and
+      all(t in view for t in ("petted: true", "harvested: true", "onOnboardingChange?.()")),
+      "M12 guide, starter before gift and live pasture progress")
+check({"chapterTabs","levelCard","levelInfo","pastureSwitch","timeToggle","milestones"} <= set(ids) and
+      "giftBox" in app and "audio.giftOpen(" in app and "drawGiftBoxReward(" in app and
+      "exchangeSheep(" in view and "claimMilestone(" in app and
+      len(data["PASTURES"]) == 2 and len(data["PASTURE_TIMES"]) == 3 and
+      len(data["STAR_MILESTONES"]) == 4 and data["GIFT_BOX_CONFIG"]["weights"]["sheepHidden"] < data["GIFT_BOX_CONFIG"]["weights"]["sheepNormalRare"],
+      "M9/M10 map, orchard pasture, night mode, gift box, exchange and milestones")
+check("game.PastureView =" in view and "game.PastureView.createPastureView(" in app
+      and "requestAnimationFrame" not in app and all(t in view for t in ("requestAnimationFrame", "Pasture.perspectiveScale(",
+      "Pasture.checkDecorOverlap(", "Pasture.findOpenDecorSpot(", "Pasture.getAffectionTier(", "store.collectAllWool(",
+      "overlap-warn", "购买并摆放", "woolVisual(", "TAG_LABELS")), "separate spatial pasture view")
+check({"mobileNav","quickPlay","harvestAll","companionToggle","companionDesc"} <= set(ids)
+      and {"quickPlay","harvestAll","companionToggle","companionDesc"} <= refs
+      and all(t in files["style.css"] for t in ("#mobileNav", "#quickPlay","data-mobile-tab", "max-width: 740px",
+          ".aura-glow", ".aura-petals", ".aura-starlight", ".butterfly", ".overlap-warn", ".hint-skill")),
+      "mobile controls, affection and feedback styles")
+check(all(t in app for t in ("engine.pickHintMove(", "invalidStreak >= 2", "1800", "hint-skill", "LEVELS.length * 3",
+      "ECONOMY.defenseWinCoins", "ECONOMY.rescueWinCoins", "ECONOMY.repeatThreeStarCoins", "DATA.GIFT_BOX_CONFIG",
+      "AFFECTION_CONFIG.levelWinPoints", "AFFECTION_CONFIG.rescueWinPoints")) and
+      "data.coins += points" not in files["storage.js"] and "raw.coins === undefined" in files["storage.js"],
+      "adaptive hints, explicit coin payouts and legacy migration")
+check({"coins","woolCount","pastureStage","managePasture","openWarehouse","openShop","arrangeDecor","sheepBubble"} <= refs
+      and "slots" not in ids and all(token in ui for token in ("requestAnimationFrame(", "cancelAnimationFrame(",
+          "document.hidden", "visibilitychange", "Pasture.stepSimulation(", "Pasture.sortByDepth(",
+          "Pasture.petActor(", "Pasture.callActorsTo(", "Pasture.attractToDecor(", "store.collectWool(",
+          "store.placeDecoration(", "store.buyDecoration(", "store.removeDecoration(", "store.markAllWoolReady(",
+          "ECONOMY.levelWinCoins[", "store.addCoins(", "store.petSheep(")), "interactive pasture and resource HUD")
+check({"soundHome","soundPlay","wolfFace","brandSheep","pastureBg"} <= refs and
+      all(hook in files["style.css"] for hook in (".roaming-sheep","sheep-celebrate","wolf-hurt","wobble"))
+      and all(hook in app for hook in ("wolfAvatar(", "tileVisual(", "img.onerror", "aria-pressed")),
+      "living pasture, sound controls, art fallbacks and combat feedback")
+check({"companionBar","pastureBonus","useSkill","chargeSkill"} <= refs and
+      all(token in app for token in ("store.setActiveSheep(", "store.claimLevelFirstThreeStar(",
+          "store.saveActiveBattle(", "resumeBattle(save.activeBattle)", "engine.resolveSkillEffect(",
+          "Sheep.computePastureBonus(", "Sheep.consumeSkillUse(", "Sheep.mergeSpawnBias(")),
+      "M5 companion, first reward and battle resume wiring")
+check(all(cls in files["style.css"] and cls[1:] in app for cls in (".hint-move", ".shake")) and
+      "5000" in app and "240" in app and "prefers-reduced-motion" in files["style.css"],
+      "idle hint and reduced-motion aware shake")
+check(all("engine." + method + "(" in app for method in (
+    "createGoalProgress", "applyStepToGoals", "areGoalsComplete", "computeLevelStars", "getSpawnBias")) and
+    "moves * SCORING.moveBonus" in app and "spawnBias: currentSpawnBias" in app,
+    "goal settlement, remaining moves and biased refill integration")
+check(all(token in files["engine.js"] for token in ("minInitialMoves", "clearedTypes", "remaining: mud - 1"))
+      and all(cls in files["style.css"] for cls in (".mud1", ".mud2")), "layered mud and opening constraints")
+check(all(kind in files["engine.js"] and kind in app for kind in ("rainbow", "bomb", "bigBomb"))
+      and "activated" in files["wolf.js"], "M4 specials, rendering and combat")
+
+
+def app_function(name):
+    """Read one function at the outer indentation level of the app closure."""
+    match = re.search(r"^  (?:async )?function " + name + r"\(.*?^  \}", app, re.M | re.S)
+    return match.group() if match else ""
+
+
+attempt = app_function("attempt")
+loop = re.search(r"for \(const \[index, step\] of outcome\.steps\.entries\(\)\) \{(.*?)^    \}",
+                 attempt, re.M | re.S)
+battle_guard = re.escape("['defense','rescue'].includes(level.kind)")
+check(loop and re.search(r"await playStep\(.*?if \(" + battle_guard +
+                         r" && hp === 0\) \{\s*board = step\.board;\s*return battleResult\(true\);",
+                         loop.group(1), re.S), "lethal defense/rescue step settles immediately")
+before_shuffle, shuffle, _ = attempt.partition("if (outcome.reshuffled)")
+check(shuffle and re.search(r"board = outcome\.board;.*?if \(" + battle_guard +
+                            r" && \(!moves \|\| hp === 0\)\) return battleResult\(hp === 0\);",
+                            before_shuffle, re.S), "battle ends before reshuffle on last move")
+raid = app_function("raid")
+check(all(t in raid for t in ("audio.wolfRaid(", "'raid-stage'", "'raid-herd'", "'raid-stats'", "classList.add('raid-alert')"))
+      and "classList.remove('raid-alert')" in app_function("show")
+      and all(t in files["style.css"] for t in ("dialog.raid-alert", ".raid-stage", ".raid-wolf", ".raid-sheep")),
+      "M13 herd raid alert and modal cleanup")
+quick = app_function("quickDefense")
+result = app_function("battleResult")
+check(all("wolf.buildDefenseBattle(owned(), config)" in body and
+          not re.search(r"\b(pickTarget|pickWolfTarget|sheepRow)\b", body) for body in (raid, quick)),
+      "raid and quick defense start with the entire herd")
+check(len(re.findall(r"\bpickTarget\s*\(", app)) == 1 and
+      len(re.findall(r"\bpickWolfTarget\s*\(", app)) == 1 and
+      re.search(r"const snatched\s*=\s*!won\s*&&\s*battle\.hasOwnedSheep\s*\?\s*pickTarget\(\)\s*:\s*null",
+                result) and "store.applyDefenseOutcome(snatched?.sheep.id ?? null, won, rewards)" in result,
+      "only a nonempty defense loss draws a weighted target for capture")
+check("守护 牧场羊群" in app_function("start") and "守护 空牧场" in app_function("start") and
+      "从牧场被抓走了！" in result and "从仓库被抓走了！" in result, "herd HUD and capture location reveal")
+buttons = set(("gift giftAll devRefreshShop devSpawnShepherd devExpireShepherd devResources devWoolReady unlockAll raid defenseLoss defenseWin clearChances rescueWin rescueLoss reset "
+               "levelWin levelLoss battleWin battleLoss chargeSkill").split())
+check(buttons <= set(ids) and buttons == set(re.findall(r"devButton\('([^']+)'", app)),
+      "developer buttons and handlers")
+check(all(f'<details id="{panel}" hidden>' in files["index.html"] for panel in ("devHome", "devPlay")) and
+      {"devStatus", "devToast", "devLevel", "devBattle", "devHome", "devPlay"} <= refs and
+      "if (DATA.DEV_MODE)" in app and "if (!DATA.DEV_MODE || state !== 'idle') return;" in app,
+      "developer panels hidden by default and guarded while busy")
+selftest = files["tests/selftest.html"]
+check(all(token in selftest for token in ("store.setSoundMuted(", "audio.isMuted()", "audio.setMuted(",
+      "audio.wolfRaid()", "audio.woolCollect()", "audio.decorPlace()", "audio.sheepTap()", "audio.win()", "audio.lose()")), "browser mute round-trip and silent cues")
+names = re.findall(r"^  (?:const|let|function)\s+(\w+)", selftest, re.M)
+check(len(names) == len(set(names)), "unique self-test declarations")
+check(all(method in selftest for method in ("H.pickSkillTarget", "E.resolveSkillEffect", "H.computePastureBonus",
+      "claimLevelFirstThreeStar", "saveActiveBattle", "clearActiveBattle")), "M5 browser regression cases")
+check(all(method in selftest for method in ("store.addCoins(", "store.addWool(", "store.petSheep(",
+      "store.collectWool(", "store.markAllWoolReady(", "store.buyDecoration(", "store.placeDecoration(",
+      "store.removeDecoration(", "P.sortByDepth(", "P.createSimulation(", "P.stepSimulation(",
+      "P.petActor(", "P.callActorsTo(", "P.attractToDecor(")), "M7 browser regression cases")
+parser = Scripts()
+check(all(method in selftest for method in ("E.pickHintMove(", "P.perspectiveScale(", "P.getAffectionTier(",
+      "P.checkDecorOverlap(", "P.findOpenDecorSpot(", "store.collectAllWool(", "store.addAffection(",
+      "sheepMeta", "remainingMs")), "M8 browser regression cases")
+check(all(t in selftest for t in ("H.pickStarterSheep(", "H.getOnboardingStep(", "store.claimStarterSheep(",
+      "store.claimOnboardingReward(", "store.updateOnboarding(")), "M12 browser regression cases")
+check(all(t in selftest for t in ("P.createShepherdActor(", "P.stepShepherd(", "P.greetShepherd(",
+      "hasShepherd: true", "JSON.stringify(sim.shepherd)", "audio.wolfRaid()")), "M13 browser regression cases")
+check(all(t in selftest for t in ("store.setPastureWeather(", "D.CHAPTERS[0].bgUrl", "'house_rest'",
+      "'pair_walk'", "'chase'", "'roll'", "'nap'", "pastureWeather:'rain'")), "M14 browser regression cases")
+parser.feed(selftest)
+external = [t for t in parser.tags if "src" in t]
+check([t["src"] for t in external] == ["../" + s for s in scripts] and
+      all("defer" in t and "async" not in t and "type" not in t for t in external) and
+      "window.__SELFTEST_RESULT__" in selftest and "dualBotStats" in selftest and "wolfStats" in selftest, "browser self-test hook")
+
+
+# Row-major cell numbers. Enumerate maximal runs in both directions.
+rows = [list(range(i, i+7)) for i in range(0, 49, 7)]
+cols = [list(range(i, 49, 7)) for i in range(7)]
+lines = rows + cols
+BLOCKED, WILD = -1, -2
+ROW, COL, BOMB, BIG, RAINBOW = "row", "col", "bomb", "bigBomb", "rainbow"
+triples = [[] for _ in range(49)]
+for line in lines:
+    for start in range(5):
+        triple = line[start:start+3]
+        for i in triple:
+            triples[i].append(tuple(j for j in triple if j != i))
+
+
+def combines(left, right):
+    return left == RAINBOW or right == RAINBOW or (left is not None and right is not None)
+
+
+def legal_swaps(board, special, pairs):
+    moves = []
+    for a, b in pairs:
+        if combines(special[a], special[b]):
+            moves.append((a, b))
+            continue
+        x, y = board[a], board[b]
+        if x == y:
+            continue
+        board[a], board[b] = y, x
+        if (any(board[i] == y == board[j] for i, j in triples[a]) or
+                any(board[i] == x == board[j] for i, j in triples[b])):
+            moves.append((a, b))
+        board[a], board[b] = x, y
+    return moves
+
+
+def matched_runs(board, preferred):
+    """A fence and a rainbow both break a run, independent of neighboring colors."""
+    runs = []
+    for axis, group in ((ROW, rows), (COL, cols)):
+        for line in group:
+            if preferred and preferred[0] not in line and preferred[1] not in line:
+                continue
+            start = 0
+            while start <= 4:
+                end = start+1
+                color = board[line[start]]
+                while end < 7 and board[line[end]] == color:
+                    end += 1
+                if color >= 0 and end-start >= 3:
+                    runs.append((axis, line[start:end]))
+                start = end
+    return runs
+
+
+def match_groups(runs):
+    """Group intersecting runs transitively; each component creates at most one tile."""
+    pending = list(runs)
+    while pending:
+        group = [pending.pop(0)]
+        cells = set(group[0][1])
+        while True:
+            extra = next((item for item in pending if not cells.isdisjoint(item[1])), None)
+            if extra is None:
+                break
+            group.append(extra)
+            cells.update(extra[1])
+            pending.remove(extra)
+        yield sorted(group, key=lambda item: (item[0] != ROW, item[1][0])), cells
+
+
+def spawn_for(group, preferred):
+    axis, run = max(group, key=lambda item: len(item[1]))
+    if len(run) >= 5 or (len(group) == 1 and len(run) == 4):
+        pivot = next((p for p in preferred if p in run), run[len(run)//2])
+        return pivot, RAINBOW if len(run) >= 5 else axis
+    if len(group) > 1:
+        visits = Counter(i for _, line in group for i in line)
+        pivot = min(i for i, n in visits.items() if n > 1)
+        corner = all(pivot not in line[1:-1] for _, line in group)
+        return pivot, BIG if corner else BOMB
+    return None
+
+
+def clear_plan(board, special, mud, weights, preferred=()):
+    targets, spawns = set(), {}
+    combo = preferred and combines(special[preferred[0]], special[preferred[1]])
+    if not combo:
+        runs = matched_runs(board, preferred)
+        if not runs:
+            return 0, targets, spawns, 0
+        for group, cells in match_groups(runs):
+            targets.update(cells)
+            item = spawn_for(group, preferred)
+            if item:
+                spawns[item[0]] = item[1]
+        targets.difference_update(spawns)
+
+    queue, line_count = list(targets), 0
+
+    def add(cells):
+        for i in cells:
+            if board[i] != BLOCKED and i not in targets and i not in spawns:
+                targets.add(i)
+                queue.append(i)
+
+    def blast(center, radius):
+        r, c = divmod(center, 7)
+        for line in rows[max(0, r-radius):r+radius+1]:
+            add(line[max(0, c-radius):c+radius+1])
+
+    def fire(i, kind):
+        nonlocal line_count
+        if kind in (ROW, COL):
+            line_count += 1
+            add(rows[i//7] if kind == ROW else cols[i%7])
+        elif kind in (BOMB, BIG):
+            blast(i, 2 if kind == BIG else 1)
+        elif kind == RAINBOW:
+            counts = Counter(x for x in board if x >= 0)
+            if counts:
+                color = counts.most_common(1)[0][0]
+                add(j for j, x in enumerate(board) if x == color)
+
+    if combo:
+        b, a = preferred
+        pair = special[a], special[b]
+        add(preferred)
+        if pair == (RAINBOW, RAINBOW):
+            add(range(49))
+        elif RAINBOW in pair:
+            mate = b if special[a] == RAINBOW else a
+            same = [i for i, x in enumerate(board) if x == board[mate]]
+            add(same)
+            if special[mate]:
+                for i in same:
+                    fire(i, special[mate])
+        elif all(kind in (BOMB, BIG) for kind in pair):
+            blast(b, 3 if BIG in pair else 2)
+        else:
+            width = 1 if BOMB in pair or BIG in pair else 0
+            for group, center in ((rows, b//7), (cols, b%7)):
+                for line in group[max(0, center-width):center+width+1]:
+                    add(line)
+                    line_count += 1
+
+    # Both combo tiles are consumed once. A copied line or blast has no extra activation bonus.
+    hits = 0
+    for i in queue:
+        if special[i] is None:
+            continue
+        hits += 1
+        if not combo or i not in preferred:
+            fire(i, special[i])
+    base = (weights["perTile"]*len(targets) + weights["fourBonus"]*len(spawns) +
+            weights["lineBonus"]*hits + weights["mudBonus"]*len(mud.keys() & targets))
+    return base, targets, spawns, line_count
+
+
+def check_specials():
+    # Post-swap fixtures exercise the independent model, even for rare combos.
+    horizontal = (ROW, [23, 24, 25])
+    check(spawn_for([horizontal, (COL, [24, 31, 38])], ()) == (24, BOMB)
+          and spawn_for([horizontal, (COL, [23, 30, 37])], ()) == (23, BIG)
+          and spawn_for([(ROW, [21, 22, 23, 24, 25]), (COL, [24, 31, 38])],
+                        (24, 17)) == (24, RAINBOW),
+          "T, L and five-in-a-row precedence")
+    board = [(i//7+i%7) % 5 for i in range(49)]
+    board[3] = BLOCKED
+    effects = [None]*49
+    effects[23], effects[24] = COL, BOMB
+    score, cells, spawns, count = clear_plan(board, effects, {24: 2}, scoring, (24, 23))
+    check(count == 6 and len(cells) == 32 and 3 not in cells and not spawns
+          and score == 32*15 + 2*70 + 35, "wide cross, fence, activation and mud deduplication")
+    board[23] = board[24] = WILD
+    effects[23] = effects[24] = RAINBOW
+    score, cells, _, _ = clear_plan(board, effects, {}, scoring, (24, 23))
+    check(legal_swaps(board, effects, [(23, 24)]) == [(23, 24)] and len(cells) == 48
+          and 3 not in cells and score == 48*15 + 2*70, "double rainbow covers every playable cell")
+
+
+check_specials()
+
+
+def simulate(level, seed, weights=scoring, novice=False):
+    def index(n):
+        nonlocal seed
+        seed = (1664525*seed + 1013904223) & 0xffffffff
+        return seed*n >> 32
+
+    blocked = {7*r+c for r, c in level["blocked"]}
+    mud = {7*r+c: n for r,c,n in level.get("mud", [])}
+    needed = {tile_ids.index(g["tile"]): g["count"] for g in level.get("goals", []) if g["type"] == "collect"}
+    combat_mode = "hp" in level
+    cells = [i for i in range(49) if i not in blocked]
+    gravity = [[i for i in reversed(col) if i not in blocked] for col in cols]
+    pairs = [(a, b) for a in cells for b in (a+7, a+1)
+             if b in cells and (b == a+7 or b%7)]
+    colors = list(range(level["tileCount"]))
+    board, special = [BLOCKED]*49, [None]*49
+
+    def swap(a, b):
+        board[a], board[b] = board[b], board[a]
+        special[a], special[b] = special[b], special[a]
+
+    def priority(pair):
+        swap(*pair)
+        base, targets, spawns, line_count = clear_plan(board, special, mud, weights, pair[::-1])
+        value = base
+        if not combat_mode:
+            collected = [board[i] for i in targets]
+            useful = sum(min(n, collected.count(t)) for t,n in needed.items())
+            value = (1000*len(mud.keys() & targets) + 180*len(spawns) + 65*useful +
+                     70*line_count + 10*len(targets))
+        swap(*pair)
+        return value
+
+    def generate(minimum=1):
+        # The engine tests fresh layouts before restoring any existing specials.
+        empty = [None]*49
+        for _ in range(24):
+            for i in cells:
+                pool = colors.copy()
+                if i%7 >= 2 and board[i-1] == board[i-2] and board[i-1] in pool:
+                    pool.remove(board[i-1])
+                if i >= 14 and board[i-7] == board[i-14] and board[i-7] in pool:
+                    pool.remove(board[i-7])
+                board[i] = pool[index(len(pool))]
+            moves = legal_swaps(board, empty, pairs)
+            if len(moves) >= minimum:
+                return moves
+        for i in cells:
+            board[i] = (i//7 + i%7) % 2
+        moves = legal_swaps(board, empty, pairs)
+        if len(moves) < minimum:
+            raise AssertionError("Insufficient opening moves in fallback layout")
+        return moves
+
+    def shuffle():
+        tiles = [(board[i], special[i]) for i in cells]
+        for _ in range(64):
+            for i in range(len(cells)-1, 0, -1):
+                j = index(i+1)
+                tiles[i], tiles[j] = tiles[j], tiles[i]
+            trial = board.copy()
+            for i, tile in zip(cells, tiles):
+                trial[i] = tile[0]
+            if matched_runs(trial, ()):
+                continue
+            effects = special.copy()
+            for i, tile in zip(cells, tiles):
+                effects[i] = tile[1]
+            moves = legal_swaps(trial, effects, pairs)
+            if moves:
+                board[:], special[:] = trial, effects
+                return moves
+        generate()
+        for i in cells:
+            if special[i] == RAINBOW:
+                board[i] = WILD
+        return legal_swaps(board, special, pairs)
+
+    score = 0
+    moves = generate(level.get("minInitialMoves", 1))
+    for turn in range(level["moves"]):
+        a, b = moves[index(len(moves))] if novice else max(moves, key=priority)
+        swap(a, b)
+        plan = clear_plan(board, special, mud, weights, (b,a))
+        combo = 0
+        while plan[0]:
+            base, cleared, spawned, _ = plan
+            score += int(base * (1 + combo*weights["comboStep"]) + 0.5)
+            if not combat_mode:
+                for i in cleared:
+                    if i in mud:
+                        mud[i] -= 1
+                        if not mud[i]:
+                            del mud[i]
+                    if needed.get(board[i], 0):
+                        needed[board[i]] -= 1
+                if not mud and not any(needed.values()):
+                    return score + (level["moves"] - turn - 1)*scoring["moveBonus"]
+            for i, kind in spawned.items():
+                special[i] = kind
+                if kind == RAINBOW:
+                    board[i] = WILD
+            for col in gravity:
+                live = [(board[i], special[i]) for i in col if i not in cleared]
+                for i, tile in zip(col, live):
+                    board[i], special[i] = tile
+                for i in col[len(live):]:
+                    pool = colors.copy()
+                    if combo >= 24:
+                        if i < 35 and board[i+7] == board[i+14] and board[i+7] in pool:
+                            pool.remove(board[i+7])
+                        if i%7 >= 2 and board[i-1] == board[i-2] and board[i-1] in pool:
+                            pool.remove(board[i-1])
+                    board[i], special[i] = pool[index(len(pool))], None
+            combo += 1
+            plan = clear_plan(board, special, mud, weights)
+        if (combat_mode and score >= level["hp"]) or turn+1 == level["moves"]:
+            break
+        moves = legal_swaps(board, special, pairs) or shuffle()
+    return score if combat_mode else 0
+
+
+games = 120
+novices, strategies, three_stars = [], [], []
+print("Level    Novice    Strategy    Gap (pp)    Strategy 3-star")
+for level in levels:
+    beginner = [simulate(level, 20260301+i, novice=True) for i in range(games)]
+    expert = [simulate(level, 20260301+i) for i in range(games)]
+    n = sum(x > 0 for x in beginner)
+    s = sum(x > 0 for x in expert)
+    novices.append(n)
+    strategies.append(s)
+    three = sum(x >= level["stars"][2] for x in expert)
+    three_stars.append(three/games)
+    print(f"L{level['id']} {n/games:12.1%} {s/games:11.1%} {(s-n)*100/games:10.1f} {three/games:17.1%}", flush=True)
+for i in range(5,12):
+    check(.42*games <= strategies[i] <= .92*games and strategies[i]-novices[i] >= .18*games, f"L{i+1} strategy and gap")
+check(three_stars[6] > three_stars[11] and .15 <= three_stars[11] <= .35, "orchard three-star curve")
+check(len(three_stars) == 12 and all(a > b for a,b in zip(three_stars, three_stars[1:5])),
+      "strictly decreasing strategy three-star rates")
+check(novices[0] >= .60*games and strategies[0] >= .90*games, "accessible first level")
+check(strategies[0] > strategies[4] and .35*games <= strategies[4] <= .78*games and
+      all(a >= b - .03*games for a,b in zip(strategies, strategies[1:5])), "strategy progression")
+check(all(strategies[i]-novices[i] >= gap*games for i,gap in enumerate([.18,.18,.25],2)),
+      "strategy advantage on levels 3 to 5")
+combat = wolf["combat"]
+check(combat == dict(perTileDamage=22, fourCritBonus=65, lineCritBonus=110, mudDamageBonus=20, comboStep=0.4),
+      "unchanged combat formula")
+damage = dict(perTile=combat["perTileDamage"], fourBonus=combat["fourCritBonus"],
+              lineBonus=combat["lineCritBonus"], mudBonus=combat["mudDamageBonus"], comboStep=combat["comboStep"])
+windows = {
+    "defense": {"normal": (50,72), "rare": (30,55), "hidden": (15,40), "empty": (55,78)},
+    "rescue": {"normal": (45,68), "rare": (28,52), "hidden": (15,38)}
+}
+for kind, tiers in windows.items():
+    wins = {}
+    for tier, (low, high) in tiers.items():
+        spec = wolf[kind + "ByRarity"][tier]
+        scores = sorted(simulate(spec, 20260301 + i, damage) for i in range(120))
+        wins[tier] = sum(s >= spec["hp"] for s in scores)
+        rate = wins[tier]/120
+        check(low/100 <= rate <= high/100, f"{kind} {tier}: {wins[tier]}/120 ({rate:.1%}), target {low}-{high}%")
+    check(wins["normal"] > wins["rare"] > wins["hidden"], kind + " rarity progression")
+print(f"{len(errors)} failed")
+raise SystemExit(bool(errors))

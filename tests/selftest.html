@@ -1,0 +1,1539 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小羊三消 M11 自测</title>
+<style>
+body { max-width: 760px; margin: 3em auto; padding: 1em; font: 16px/1.6 sans-serif }
+p { padding: .5em; border-radius: 8px; background: #effbea; color: #20542c }
+.fail { color: #a42113; background: #ffeeeb }
+table { border-collapse: collapse; width: 100%; text-align: center; background: #f5f9f1 }
+th,td { padding: 8px; border-bottom: 1px solid #dce9d8 }
+@media(max-width:520px) { th,td { padding: 5px 2px; font-size: 12px } }
+th { background: #315c48; color: white }
+</style>
+<h1>小羊三消 M11 自测</h1>
+<h2 id="summary">正在运行…</h2>
+<h3>难度曲线 · 每关每种策略 120 局</h3>
+<table><thead><tr><th>关卡</th><th>新手Bot</th><th>策略Bot</th><th>策略差值</th><th>策略三星率</th></tr></thead><tbody id="stats"></tbody></table>
+<h3>大灰狼战斗 · 每种 120 局</h3>
+<table><thead><tr><th>模式</th><th>档位</th><th>HP</th><th>胜率</th><th>预期</th></tr></thead>
+<tbody id="wolfTable"></tbody></table>
+<div id="cases"></div>
+<script defer src="../data.js"></script>
+<script defer src="../storage.js"></script>
+<script defer src="../engine.js"></script>
+<script defer src="../wolf.js"></script>
+<script defer src="../sheep.js"></script>
+<script defer src="../pasture.js"></script>
+<script defer src="../shop.js"></script>
+<script defer src="../audio.js"></script>
+<script defer src="../pasture-view.js"></script>
+<script defer src="../app.js"></script>
+<script>
+addEventListener('DOMContentLoaded', () => {
+  const cases = [];
+  function test(name, fn) {
+    let error = '';
+    try { fn(); } catch (e) { error = String(e); }
+    cases.push({ name, passed: !error, error });
+    const line = document.createElement('p');
+    line.className = error ? 'fail' : '';
+    line.textContent = (error ? 'FAIL ' : 'PASS ') + name + ' ' + error;
+    document.getElementById('cases').append(line);
+  }
+  function check(ok, message = '断言失败') { if (!ok) throw Error(message); }
+  const { DATA: D, Engine: E, Storage: S, Wolf: W, Sheep: H } = globalThis.SheepMatch3;
+  const C = D.WOLF_CONFIG, catalog = D.SHEEP_CATALOG;
+  // Keep the original probability fixtures stable when new catalog entries are added.
+  const starterFlock = ['cloud','wool','bell','golden','night'].map(id => catalog.find(s => s.id === id));
+  const types = D.TILES.map(t => t.id);
+  const pos = (row, col) => ({ row, col });
+  function seeded(seed) {
+    return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  }
+  function latin() {
+    return Array.from({ length: 7 }, (_, r) => Array.from({ length: 7 }, (_, c) =>
+      ({ uid: r*7+c+1, type: types[(r+c)%5], special: null, mud: 0 })));
+  }
+  // Reverse one swap so that swapping the central tile down completes a run.
+  function fixture(length = 3, row = 0) {
+    const board = latin();
+    for (let c = 0; c < length; c++) board[row][c].type = types[row];
+    board[row][1].type = types[(row+2)%5];
+    board[row+1][1].type = types[row];
+    return board;
+  }
+  const transpose = b => b.map((_, i) => b.map(row => row[i]));
+  const resolve = (board, vertical = false, rng = seeded(123)) =>
+    E.resolveSwap(board, pos(1,1), vertical ? pos(1,0) : pos(0,1), types, D.SCORING, rng);
+  function stable(board) {
+    check(!E.findMatches(board).length, '残留连线');
+    check(E.findValidMoves(board).length > 0, '无有效交换');
+  }
+  test('100 个随机开局均可玩', () => {
+    for (let i = 0; i < 100; i++) stable(E.createBoard(7,7,types));
+    stable(E.createBoard(7,7,types, () => 0));
+  });
+  test('拒绝无效和非相邻交换，保留输入', () => {
+    const board = fixture(), before = JSON.stringify(board);
+    for (const b of [pos(6,5), pos(0,0)]) {
+      check(!E.resolveSwap(board, pos(6,6), b, types, D.SCORING).valid);
+      check(JSON.stringify(board) === before);
+    }
+  });
+  test('三消计分、下落、补齐与星级', () => {
+    const board = fixture(3,3);
+    const out = E.resolveSwap(board, pos(4,1), pos(3,1), types, D.SCORING, seeded(7));
+    const first = out.steps[0];
+    check(first.score === 3 * D.SCORING.perTile && first.cleared.length === 3);
+    check(first.board[3][0].uid === board[2][0].uid && first.board[0][0].uid > 49);
+    check(out.totalScore === out.steps.reduce((s,t) => s+t.score,0));
+    check(out.board.length === 7 && out.board.every(r => r.length === 7 && r.every(t => types.includes(t.type))));
+    check(new Set(out.board.flat().map(t => t.uid)).size === 49);
+    stable(out.board);
+    [D.LEVELS[0].targetScore-1, ...D.LEVELS[0].stars].forEach((score,i) => check(E.calculateStars(score,D.LEVELS[0]) === i));
+  });
+  for (const vertical of [false,true]) {
+    const special = vertical ? 'col' : 'row';
+    test(special + ' 四连生成、保护与整线清除', () => {
+      const orient = b => vertical ? transpose(b) : b;
+      const first = resolve(orient(fixture(4)),vertical).steps[0];
+      const tile = vertical ? first.board[3][0] : first.board[0][1];
+      check(first.spawned.length === 1 && first.cleared.length === 3);
+      check(tile.special === special && tile.type === types[0] && tile.uid === 9);
+      const board = fixture();
+      board[1][1].special = tile.special;
+      const activated = resolve(orient(board),vertical).steps[0];
+      check(activated.cleared.length === 7 && activated.lines.length === 1);
+      check(activated.cleared.every(p => p[special] === 0));
+    });
+  }
+  test('横消触发竖消，交叉格只计一次', () => {
+    const board = fixture();
+    board[0][0].special = 'row';
+    board[0][5].special = 'col';
+    board[0][5].mud = 2;
+    const out = resolve(board);
+    const { lines, cleared, clearedTypes, mudCleared } = out.steps[0];
+    check(lines.length === 2 && cleared.length === 13);
+    check(Object.values(clearedTypes).reduce((sum,n) => sum+n,0) === 13);
+    check(mudCleared.length === 1 && mudCleared[0].remaining === 1);
+    check(out.steps[0].board[0][5].mud === 1 && out.steps[0].score === 13*15 + 2*70 + 35);
+    check(new Set(cleared.map(p => p.row*7+p.col)).size === 13);
+    check(cleared.every(p => p.row === 0 || p.col === 5));
+    stable(out.board);
+  });
+  test('补齐后陷入死局，自动洗牌', () => {
+    const draws = [0.01,0.21,0.41], rng = seeded(52);
+    const out = resolve(fixture(), false, () => draws.shift() ?? rng());
+    const dead = out.steps[0].board;
+    check(!E.findMatches(dead).length && !E.findValidMoves(dead).length);
+    check(out.reshuffled);
+    stable(out.board);
+  });
+  test('三星奖励去重、三档比例和耗尽、全收集积分和 2000 次抽样', () => {
+    const rng = seeded(2026);
+    const draw = inv => E.drawThreeStarReward(starterFlock, inv, rng, 300);
+    const inv = {};
+    for (let i=0; i<5; i++) {
+      const r = draw(inv);
+      check(r.kind === 'sheep' && !inv[r.sheep.id]);
+      inv[r.sheep.id] = { status: 'owned' };
+    }
+    check(draw(inv).kind === 'bonus' && draw(inv).points === 300);
+    inv.cloud.status = 'captured';
+    check(draw(inv).kind === 'bonus');
+    let hidden = 0, rare = 0, redistributed = 0;
+    for (let i=0; i<2000; i++) {
+      const tier = draw({}).sheep.rarity;
+      if (tier === 'hidden') hidden++;
+      if (tier === 'rare') rare++;
+      if (draw({ bell:{} }).sheep.rarity === 'hidden') redistributed++;
+      check(draw({ cloud:{}, wool:{}, bell:{} }).sheep.rarity === 'hidden');
+      check(draw({ golden:{}, night:{}, bell:{} }).sheep.rarity === 'normal');
+    }
+    check(draw({ cloud:{}, wool:{}, golden:{}, night:{} }).sheep.rarity === 'rare');
+    check(Math.abs(hidden-400) < 65 && Math.abs(rare-500) < 65, '隐藏 / 稀有 ' + hidden + '/' + rare);
+    check(Math.abs(redistributed-2000*20/75) < 70, '稀有耗尽后按比例重分配');
+  });
+  test('存档往返、注入时间、保留扩展字段、损坏恢复与内存回退', () => {
+    const map = new Map();
+    const adapter = { getItem: k => map.get(k), setItem: (k,v) => map.set(k,v) };
+    const opts = { adapter, now: () => 1234, storageKey: 'test' };
+    const store = S.createStore(opts);
+    store.recordLevelResult(1,3,5);
+    store.recordLevelResult(1,1,5);
+    store.addBonusPoints(300);
+    const data = store.unlockSheep('cloud');
+    const item = data.sheepInventory.cloud;
+    check(item.unlockedAt === 1234 && item.status === 'owned' && item.capturedAt === null && item.rescueBadges === 0);
+    Object.assign(item, { status: 'captured', capturedAt: 1500, rescueBadges: 2 });
+    store.save(data);
+    const loaded = S.createStore(opts).load();
+    check(JSON.stringify(loaded) === JSON.stringify(data));
+    check(loaded.levelStars[1] === 3 && loaded.unlockedLevel === 2 && loaded.bonusPoints === 300);
+    map.set('test','{bad');
+    check(JSON.stringify(store.load()) === JSON.stringify(store.reset()));
+    const fallback = S.createStore({ adapter: { getItem() { throw Error(); } } });
+    fallback.addBonusPoints(300);
+    check(fallback.load().bonusPoints === 300);
+  });
+  const fence = () => ({ uid: -1, blocked: true, type: null, special: null, mud: 0 });
+
+  // Use the sixth color to build shapes without extending any run of the Latin square.
+  function withBerries(cells) {
+    const board = latin();
+    for (const [r,c] of cells) board[r][c].type = 'berry';
+    return board;
+  }
+  function mark(tile, special) {
+    tile.special = special;
+    if (special === 'rainbow') tile.type = 'rainbow';
+  }
+  function firstStep(board, a = pos(3,2), b = pos(3,3)) {
+    check(!E.findMatches(board).length, '构造的开局已有连线');
+    const before = JSON.stringify(board);
+    const move = E.findValidMoves(board,D.SCORING).find(m =>
+      m.a.row === a.row && m.a.col === a.col && m.b.row === b.row && m.b.col === b.col);
+    check(move, '未枚举到有效交换');
+    const out = E.resolveSwap(board,a,b,types,D.SCORING,seeded(2026));
+    check(out.valid && out.steps[0].score === move.score, '首轮预估分与结算不符');
+    check(JSON.stringify(board) === before, '枚举或结算污染了输入棋盘');
+    stable(out.board);
+    for (const [i,step] of out.steps.entries()) {
+      const n = step.cleared.length, hits = step.activated.length;
+      const created = step.spawned.length, mud = step.mudCleared.length;
+      check(new Set(step.cleared.map(p => p.row*7+p.col)).size === n, '重复清除');
+      check(step.score === Math.round((n*15 + created*45 + hits*70 + mud*35) * (1+i*.35)), '特殊块计分');
+      const damage = W.computeStepDamage(step,i,C.combat);
+      check(damage.damage === Math.round((n*22 + created*65 + hits*110 + mud*20) * (1+i*.4)), '特殊块伤害');
+      check(damage.isCrit === (created + hits > 0), '特殊块暴击');
+    }
+    return out.steps[0];
+  }
+  function checkArea(step, contains) {
+    const cells = new Set(step.cleared.map(p => p.row*7+p.col));
+    step.before.forEach((row,r) => row.forEach((tile,c) => {
+      check(cells.has(r*7+c) === (!tile.blocked && contains(r,c)), '范围不符 ' + r + ',' + c);
+    }));
+  }
+  const near = (r,c,range) => Math.max(Math.abs(r-3),Math.abs(c-3)) <= range;
+  test('横竖五连生成无色彩虹球，保留格不计收集', () => {
+    const board = withBerries([[3,1],[3,2],[3,4],[3,5],[2,3]]);
+    for (const [data,a] of [[board,pos(2,3)], [transpose(board),pos(3,2)]]) {
+      const s = firstStep(data,a);
+      check(s.spawned.length === 1 && s.spawned[0].special === 'rainbow');
+      check(s.clearedTypes.berry === 4 && s.cleared.length === 4 && !s.combo);
+      const balls = s.board.flat().filter(t => t.special === 'rainbow');
+      check(balls.length === 1 && balls[0].type === 'rainbow');
+    }
+    const balls = latin();
+    for (const tile of balls[0].slice(0,3)) mark(tile,'rainbow');
+    check(!E.findMatches(balls).length, '无色球不应自行匹配');
+  });
+  test('T 形和 L 形只在交点生成一个同色炸弹', () => {
+    for (const [kind,col] of [['bomb',2],['bigBomb',5]]) {
+      const board = withBerries([[2,3],[3,col],[3,4],[4,3],[5,3]]);
+      const s = firstStep(board,pos(2,3));
+      const p = s.spawned[0];
+      check(s.spawned.length === 1 && p.row === 3 && p.col === 3 && p.special === kind, kind);
+      check(s.clearedTypes.berry === 4 && s.board.flat().some(t => t.special === kind && t.type === 'berry'));
+    }
+  });
+  test('五连与 T 形重叠优先生成彩虹，保留格下的泥层不变', () => {
+    const board = withBerries([[2,3],[3,1],[3,2],[3,4],[3,5],[4,3],[5,3]]);
+    board[3][3].mud = 2;
+    const s = firstStep(board,pos(2,3));
+    check(s.spawned.length === 1 && s.spawned[0].special === 'rainbow');
+    check(s.clearedTypes.berry === 6 && s.board[3][3].mud === 2 && !s.mudCleared.length);
+  });
+  test('竖消补牌后的十字交点生成普通炸弹', () => {
+    const board = withBerries([[0,3],[1,2],[2,3],[4,2],[4,4]]);
+    mark(board[0][3],'col');
+    const draws = [4,5,5,5,0,4,3], rng = seeded(916);
+    const out = E.resolveSwap(board,pos(1,2),pos(1,3),types,D.SCORING,
+      () => draws.length ? (draws.shift()+.5)/types.length : rng());
+    const step = out.steps[1], p = step.spawned[0];
+    check(step.spawned.length === 1 && p.row === 4 && p.col === 3 && p.special === 'bomb');
+    stable(out.board);
+  });
+  test('普通三消引爆 3×3 和 5×5 炸弹，木栏保持原位', () => {
+    for (const [kind,radius] of [['bomb',1],['bigBomb',2]]) {
+      const board = withBerries([[2,3],[3,2],[3,4]]);
+      mark(board[2][3],kind);
+      board[2][2] = fence();
+      const s = firstStep(board,pos(2,3));
+      check(s.blasts.length === 1 && s.blasts[0].radius === radius && s.activated.length === 1);
+      check(s.board[2][2].blocked);
+      checkArea(s,(r,c) => near(r,c,radius));
+    }
+  });
+  test('同色直线块互换可单独解死局，十字以终点为中心', () => {
+    const board = withBerries([[3,2],[3,3]]);
+    check(!E.findValidMoves(board).length);
+    mark(board[3][2],'row');
+    check(!E.resolveSwap(board,pos(3,2),pos(3,3),types,D.SCORING).valid);
+    mark(board[3][3],'row');
+    check(E.findValidMoves(board).length === 1);
+    const s = firstStep(board);
+    check(s.combo && s.activated.length === 2 && s.lines.length === 2);
+    checkArea(s,(r,c) => r === 3 || c === 3);
+    const reversed = E.resolveSwap(board,pos(3,3),pos(3,2),types,D.SCORING,seeded(16));
+    checkArea(reversed.steps[0],(r,c) => r === 3 || c === 2);
+  });
+  test('直线加炸弹清三行三列，双炸弹扩大范围，边界不回绕', () => {
+    for (const [a,b,area] of [
+      ['col','bomb',(r,c) => Math.abs(r-3)<=1 || Math.abs(c-3)<=1],
+      ['bomb','bomb',(r,c) => near(r,c,2)],
+      ['bigBomb','bomb',(r,c) => near(r,c,3)]
+    ]) {
+      const board = latin();
+      mark(board[3][2],a);
+      mark(board[3][3],b);
+      const s = firstStep(board);
+      check(s.combo && s.activated.length === 2);
+      checkArea(s,area);
+    }
+    const corner = latin();
+    mark(corner[0][0],'bomb');
+    mark(corner[0][1],'bomb');
+    checkArea(firstStep(corner,pos(0,0),pos(0,1)),(r,c) => r<=2 && c<=3);
+  });
+  test('彩虹球向两侧交换都清指定颜色，彩虹球本身不计收集', () => {
+    for (const col of [2,3]) {
+      const board = withBerries([[1,1],[5,5],[3,5-col]]);
+      mark(board[3][col],'rainbow');
+      const s = firstStep(board);
+      check(s.activated.length === 1 && s.rainbows.length === 1);
+      check(s.cleared.length === 4 && s.clearedTypes.berry === 3 && !s.clearedTypes.rainbow);
+      checkArea(s,(r,c) => (r === 3 && (c === 2 || c === 3)) || (r === c && (r === 1 || r === 5)));
+    }
+  });
+  test('彩虹球复制同色直线和炸弹，不重复计算虚拟触发奖励', () => {
+    for (const kind of ['row','col','bomb','bigBomb']) {
+      const board = withBerries([[1,1],[5,5],[3,3]]);
+      mark(board[3][2],'rainbow');
+      mark(board[3][3],kind);
+      const s = firstStep(board);
+      check(s.combo && s.activated.length === 2 && s.clearedTypes.berry === 3, kind);
+      // The partner moved to (3,2) and the rainbow moved to (3,3).
+      checkArea(s,(r,c) => (r === 3 && c === 3) || [[1,1],[3,2],[5,5]].some(([y,x]) =>
+        kind === 'row' ? y === r : kind === 'col' ? x === c :
+        Math.max(Math.abs(y-r),Math.abs(x-c)) <= (kind === 'bomb' ? 1 : 2)));
+    }
+  });
+  test('双彩虹全清，交叠的直线和爆炸只剥一层泥', () => {
+    const board = latin();
+    mark(board[3][2],'rainbow');
+    mark(board[3][3],'rainbow');
+    mark(board[1][3],'col');
+    mark(board[2][3],'bomb');
+    board[2][2] = fence();
+    board[3][3].mud = 2;
+    const s = firstStep(board);
+    checkArea(s,() => true);
+    check(s.activated.length === 4 && s.cleared.length === 48 && s.board[2][2].blocked);
+    check(s.mudCleared.length === 1 && s.board[3][3].mud === 1);
+    check(Object.values(s.clearedTypes).reduce((sum,n) => sum+n,0) === 46);
+  });
+  test('三消引发直线、炸弹、彩虹球连锁，按最多颜色继续清除', () => {
+    const board = withBerries([[2,3],[3,2],[3,4]]);
+    mark(board[2][3],'row');
+    mark(board[3][1],'bomb');
+    mark(board[2][0],'rainbow');
+    const s = firstStep(board,pos(2,3));
+    check(s.activated.length === 3 && s.lines.length === 1 && s.blasts.length === 1 && s.rainbows.length === 1);
+    const counts = new Map();
+    for (const {type} of s.before.flat()) if (type !== 'rainbow') counts.set(type,(counts.get(type)||0)+1);
+    const most = [...counts].sort((a,b) => b[1]-a[1])[0][0];
+    checkArea(s,(r,c) => r === 3 || (r>=2 && r<=4 && c<=2) || s.before[r][c].type === most);
+  });
+
+  const terrain = b => JSON.stringify(b.map(row => row.map(t => t.blocked ? '#' : t.mud)));
+  test('关卡和战斗的地形开局、洗牌、固定随机数回退', () => {
+    const rng = seeded(851);
+    const layouts = [...D.LEVELS, W.buildDefenseBattle([],C),
+      ...catalog.map(s => W.buildDefenseBattle([s],C)), ...catalog.map(s => W.buildRescueBattle(s,C))];
+    for (const layout of layouts) {
+      const pool = types.slice(0,layout.tileCount);
+      for (const random of [rng, () => 0]) {
+        const board = E.createBoard(7,7,pool,random,layout);
+        stable(board);
+        check(E.findValidMoves(board).length >= (layout.minInitialMoves || 1));
+        check(board.flat().every(t => [0,1,2].includes(t.mud)));
+        check(board.flat().filter(t => t.blocked).length === layout.blocked.length);
+        check(board.flat().filter(t => t.mud).length === layout.mud.length);
+        for (const [r,c] of layout.blocked) check(JSON.stringify(board[r][c]) === JSON.stringify(fence()));
+        for (const [r,c,layers] of layout.mud) check(board[r][c].mud === layers);
+        const next = E.reshuffle(board,pool,random);
+        stable(next);
+        check(terrain(next) === terrain(board));
+      }
+    }
+  });
+  test('木栏不可交换或匹配，图块跨木栏下落，泥潭留在原格', () => {
+    const board = fixture(3,3);
+    board[2][0] = fence();
+    board[1][0].mud = 2;
+    board[3][1].mud = 1;
+    const before = JSON.stringify(board);
+    check(!E.resolveSwap(board,pos(2,0),pos(3,0),types,D.SCORING).valid);
+    const out = E.resolveSwap(board,pos(4,1),pos(3,1),types,D.SCORING,seeded(7));
+    const first = out.steps[0], after = first.board;
+    check(first.before[3][1].mud && !first.before[4][1].mud);
+    check(after[3][0].uid === board[1][0].uid && after[2][0].blocked);
+    check(after[3][0].mud === 0 && after[1][0].mud === 2 && after[1][0].uid === board[0][0].uid);
+    check(!after[3][1].mud && first.mudCleared.length === 1 && first.mudCleared[0].col === 1);
+    check(first.score === 3*D.SCORING.perTile + D.SCORING.mudBonus);
+    check(JSON.stringify(board) === before && out.board.flat().every(t => t.blocked || t.type));
+    stable(out.board);
+    const row = latin();
+    row[0].splice(0,3,fence(),fence(),fence());
+    check(!E.findMatches(row).length);
+  });
+  for (const vertical of [false,true]) {
+    test((vertical ? '竖消' : '横消') + '穿过木栏并清除远端泥潭', () => {
+      const board = fixture();
+      board[0][0].special = vertical ? 'col' : 'row';
+      board[0][3] = fence();
+      board[0][6].mud = 1;
+      const step = resolve(vertical ? transpose(board) : board, vertical).steps[0];
+      check(step.cleared.length === 6 && step.lines.length === 1 && step.mudCleared.length === 1);
+      const axis = vertical ? 'row' : 'col';
+      check(step.mudCleared[0][axis] === 6 && step.cleared.every(p => p[axis] !== 3));
+      const line = (vertical ? transpose(step.board) : step.board)[0];
+      check(line[3].blocked && !line[6].mud);
+      check(step.score === 6*15 + 70 + 35);
+    });
+  }
+
+  test('双层泥潭连续命中 2 → 1 → 0，逐层计分，兼容旧坐标', () => {
+    const legacy = E.createBoard(7,7,types,seeded(9),{ mud:[[4,3]] });
+    check(legacy[4][3].mud === 1 && E.countMudLayers(legacy) === 1);
+    const board = fixture();
+    board[0][1].mud = 2;
+    const draws = [0,0,0,.01,.21,.41], rng = seeded(23);
+    const out = resolve(board,false,() => draws.shift() ?? rng());
+    const progress = E.createGoalProgress(D.LEVELS[2],board);
+    check(progress[0].target === 2);
+    let updated = progress;
+    for (const i of [0,1]) {
+      const step = out.steps[i];
+      check(step.mudCleared.length === 1 && step.mudCleared[0].remaining === 1-i);
+      check(step.mudCleared[0].row === 0 && step.mudCleared[0].col === 1);
+      check(step.board[0][1].mud === 1-i && step.clearedTypes.leaf === 3);
+      check(step.score === Math.round((3*15+35)*(1+i*.35)));
+      updated = E.applyStepToGoals(updated,step,step.board);
+      check(updated[0].current === i+1 && E.areGoalsComplete(updated) === (i === 1));
+    }
+    check(progress[0].current === 0 && board[0][1].mud === 2);
+  });
+  test('收集与清泥都完成才通关，奖励每步 150 分', () => {
+    const level = D.LEVELS[4], board = E.createBoard(7,7,types,seeded(80),level);
+    const start = E.createGoalProgress(level,board);
+    check(start[0].target === 8 && start[1].target === level.goals[1].count);
+    const some = E.applyStepToGoals(start,{clearedTypes:{berry:3}},board);
+    check(some[1].current === 3 && start[1].current === 0 && !E.areGoalsComplete(some));
+    check(E.computeLevelStars(99999,level,false) === 0);
+    const done = E.applyStepToGoals(some,{clearedTypes:{berry:99}},latin());
+    check(E.areGoalsComplete(done) && done[1].current === done[1].target);
+    check(E.computeLevelStars(0,level,true) === 1 && D.SCORING.moveBonus === 150);
+    const score = level.stars[2] - 450;
+    check(E.computeLevelStars(score + 3*D.SCORING.moveBonus,level,true) === 3);
+    check(E.computeLevelStars(level.stars[1],level,true) === 2);
+  });
+  function memoryStore(clock) {
+    let raw = null, time = 1000;
+    return S.createStore({ adapter: { getItem: () => raw, setItem: (_,v) => { raw = v; } }, now: clock ?? (() => ++time) });
+  }
+  test('音效默认开启，静音跨读取保存，静音时所有提示音均可安全调用', () => {
+    const store = memoryStore(), audio = globalThis.SheepMatch3.Audio;
+    check(store.load().soundMuted === false);
+    check(store.save({ version: 1, soundMuted: 'false' }).soundMuted === false);
+    check(store.setSoundMuted(true).soundMuted && store.load().soundMuted === true);
+    audio.setMuted(store.load().soundMuted);
+    try {
+      check(audio.isMuted());
+      audio.select(); audio.swap(); audio.invalid(); audio.clear(3); audio.special();
+      audio.blast(); audio.rainbow(); audio.skill(); audio.wolfRaid(); audio.wolfHit(true);
+      audio.win(); audio.lose(); audio.sheepTap(); audio.woolCollect(); audio.decorPlace(); audio.giftOpen(true);
+    } finally {
+      audio.setMuted(store.setSoundMuted(false).soundMuted);
+    }
+    check(!audio.isMuted() && store.load().soundMuted === false);
+  });
+  const P = globalThis.SheepMatch3.Pasture;
+  test('M14 天气存档、旧档默认值与两章地图定位', () => {
+    const store = memoryStore();
+    check(store.save({version:1}).pastureWeather === 'clear');
+    for (const id of ['rain','leaves','snow','clear']) {
+      store.setPastureWeather(id);
+      check(store.load().pastureWeather === id);
+    }
+    store.setPastureWeather('rain');
+    check(store.setPastureWeather('unknown').pastureWeather === 'clear');
+    check(D.CHAPTERS[0].bgUrl === 'assets/bg/map-meadow.png' && D.CHAPTERS[1].bgUrl === 'assets/bg/map-orchard.png');
+    check(D.LEVELS.every(l => l.mapPos.length === 2 && l.mapPos.every(n => n >= 10 && n <= 90)));
+  });
+  test('M14 打盹、打滚、唤醒和两座牧场的休闲表情', () => {
+    const sim = P.createSimulation({sheepIds:['a'], rng:()=>.5});
+    const a = sim.actors[0];
+    for (const [pastureId, symbol] of [['meadow','🍀'],['orchard','🐝']]) {
+      a.fxCooldown = 0;
+      check(P.stepSimulation(sim,.05,{pastureId}).fx[0].symbol === symbol);
+    }
+    a.timer = 0;
+    check(P.stepSimulation(sim,.05,{pastureWeather:'rain',rng:()=>.2}).fx[0].symbol === '💤');
+    check(a.state === 'nap' && a.timer >= 3.4);
+    P.petActor(sim,a.id);
+    check(a.state === 'excited');
+    a.timer = 0;
+    P.stepSimulation(sim,.05);
+    a.timer = 0;
+    check(P.stepSimulation(sim,.05,{pastureWeather:'clear',rng:()=>.2}).fx[0].symbol === '🌼');
+    check(a.state === 'roll' && a.timer === 1.4);
+    P.callActorsTo(sim,.4,.7);
+    check(a.state === 'walk');
+  });
+  test('M14 性格与昼夜影响休息和打滚', () => {
+    function activity(personality, pastureTime, roll) {
+      const sim = P.createSimulation({ sheepIds: ['a'], sheepMeta: { a: { personality } }, rng: () => roll });
+      sim.actors[0].timer = 0;
+      P.stepSimulation(sim, .05, { pastureTime, pastureWeather: 'clear' });
+      return sim.actors[0].state;
+    }
+    check(activity('sleepy','morning',.3) === 'nap');
+    check(activity('elegant','night',.2) === 'nap');
+    check(activity('lively','morning',.3) === 'roll');
+    check(activity('clingy','morning',.3) === 'roll');
+    check(activity('elegant','morning',.3) === 'walk');
+  });
+  test('M14 结伴散步、追逐、重定向与边界', () => {
+    for (const [roll, state] of [[.2,'pair_walk'],[.6,'chase']]) {
+      const sim = P.createSimulation({sheepIds:['a','b'],rng:seeded(14)});
+      const [a,b] = sim.actors;
+      b.x = a.x + .05;
+      b.y = a.y;
+      const { fx } = P.stepSimulation(sim,.05,{rng:()=>roll});
+      check(a.state === state && b.state === state);
+      if (state === 'pair_walk') check(a.ty === b.ty && a.tx < b.tx && fx[0].symbol === '🎶');
+      else check(b.chaseTargetId === a.id && fx[0].symbol === '💨');
+      P.stepSimulation(sim,.05);
+      if (state === 'chase') {
+        check(b.tx !== b.x);
+        P.petActor(sim,b.id);
+        check(b.state === 'excited' && !b.chaseTargetId);
+      }
+      P.callActorsTo(sim,-1,2);
+      check(a.state === 'walk' && !a.chaseTargetId);
+      const { minX, maxX, minY, maxY } = sim.bounds;
+      for (let i = 0; i < 500; i++) {
+        P.stepSimulation(sim,.05);
+        check(sim.actors.every(s => s.x >= minX && s.x <= maxX && s.y >= minY && s.y <= maxY));
+      }
+    }
+  });
+  test('M14 羊舍门口休息，呼唤不打断，睡醒或摸头均可出舍', () => {
+    const house = {id:'house',x:.5,y:.6};
+    const sim = P.createSimulation({sheepIds:['a'],placedDecorations:[house],rng:()=>.5});
+    const a = sim.actors[0];
+    P.attractToDecor(sim,house);
+    let result;
+    for (let i=0; i<40 && a.state==='to_decor'; i++) result = P.stepSimulation(sim,.05);
+    check(a.state === 'house_rest' && a.timer === 3.6 && result.fx[0].symbol === '💤');
+    check(!P.callActorsTo(sim,.8,.7).length && a.state === 'house_rest');
+    house.x = .6;
+    P.stepSimulation(sim,.05);
+    check(a.x === house.x);
+    a.timer = 0;
+    check(P.stepSimulation(sim,.05).fx[0].symbol === '✨' && a.state === 'graze');
+    P.attractToDecor(sim,house);
+    P.stepSimulation(sim,.05);
+    check(a.state === 'house_rest');
+    P.petActor(sim,a.id);
+    check(a.state === 'excited' && !a.decorId);
+  });
+  test('M13 牧羊人独自散步、到达停留、左右转身且不会越界', () => {
+    const bounds = D.PASTURE_STAGE.bounds;
+    const a = P.createShepherdActor(bounds, () => 0);
+    check(a.state === 'pause');
+    const startX = a.x;
+    for (let i = 0; i < 45; i++) P.stepShepherd(a, .05, { bounds, rng: () => .9 });
+    check(a.state === 'stroll' && a.facing === -1 && a.x > startX);
+    let arrived = false, turned = false;
+    for (let i = 0; i < 500; i++) {
+      P.stepShepherd(a, .05, { bounds, rng: () => 0 });
+      check(a.x >= bounds.minX && a.x <= bounds.maxX && a.y >= bounds.minY && a.y <= bounds.maxY);
+      if (a.state === 'pause') arrived = true;
+      if (arrived && a.state === 'stroll' && a.facing === 1) turned = true;
+    }
+    check(arrived && turned);
+  });
+  test('M13 点击草地只呼唤小羊，问候牧羊人会挥手', () => {
+    const sim = P.createSimulation({ sheepIds: [catalog[0].id], hasShepherd: true, rng: seeded(1300) });
+    const before = JSON.stringify(sim.shepherd);
+    const called = P.callActorsTo(sim, .7, .72);
+    check(called[0] === sim.actors[0].id && sim.actors[0].state === 'walk');
+    check(JSON.stringify(sim.shepherd) === before);
+    const a = sim.shepherd, fx = P.greetShepherd(a);
+    check(a.state === 'wave' && a.timer === 1.4 && a.phase === 0);
+    check(fx.symbol === '✨' && fx.x === a.x && fx.y === a.y && P.greetShepherd(null) === null);
+  });
+  test('M13 空牧场仍有访客散步和特效，减少动态效果时不冒泡', () => {
+    check(P.createSimulation({ sheepIds: [] }).shepherd === null);
+    const sim = P.createSimulation({ sheepIds: [], hasShepherd: true, rng: () => 0 });
+    sim.shepherd.fxCooldown = 0;
+    check(!P.stepSimulation(sim,.05,{ reducedMotion: true }).fx.length);
+    check(P.stepSimulation(sim,.05).fx[0].symbol === '✨');
+    const start = sim.shepherd.x;
+    for (let i = 0; i < 60; i++) P.stepSimulation(sim,.05,{ rng: () => .9 });
+    check(sim.shepherd.x > start);
+  });
+  test('M13 来袭音效在静音和未初始化音频时安全', () => {
+    const audio = globalThis.SheepMatch3.Audio, previous = audio.isMuted();
+    try {
+      audio.setMuted(true);
+      audio.wolfRaid();
+      audio.setMuted(false);
+      audio.wolfRaid();
+    } finally { audio.setMuted(previous); }
+  });
+  function hintBoard() {
+    const rows = ['1243143','1030323','3401122','1221244','4402100','1033023','1240130'];
+    const b = latin();
+    b.forEach((line,r) => line.forEach((tile,c) => { tile.type = types[Number(rows[r][c])]; }));
+    return b;
+  }
+  test('提示按剩余步数优先选特效、泥潭或直接胜利，不修改棋盘', () => {
+    const b = hintBoard(), goalProgress = [{type:'collect',tile:'leaf',target:5,current:2}];
+    b[0][0].mud = 1;
+    const before = JSON.stringify(b);
+    const hint = movesLeft => E.pickHintMove(b,{kind:'level',movesLeft,goalProgress,scoring:D.SCORING});
+    const early = hint(6), late = hint(5), win = hint(3);
+    check(early.a.row === 3 && early.a.col === 3 && early.b.row === 4 && early.score === 150);
+    check(late.a.row === 2 && late.a.col === 0 && late.score === 1080);
+    check(win.a.row === 1 && win.a.col === 2 && win.b.row === 2);
+    goalProgress[0] = {type:'mud',target:1,current:0};
+    check(hint(2).a.row === 2 && JSON.stringify(b) === before);
+    b[0][0].mud = 0;
+    goalProgress[0] = {type:'collect',tile:'leaf',target:9,current:0};
+    check(hint(4).score === 405 && hint(1).score === 495);
+  });
+  test('狼战提示只取首轮最高伤害，支持自定义伤害函数', () => {
+    for (const kind of ['defense','rescue']) {
+      const b = hintBoard();
+      const best = E.pickHintMove(b,{kind,wolfDamageFn:p => W.computeStepDamage(p,0,C.combat).damage});
+      check(best.score === 132 && best.b.col === 4);
+      const other = E.pickHintMove(b,{kind,wolfDamageFn:p => p.clearedTypes.yarn || 0});
+      check(other.score === 3 && other.a.row === 0);
+    }
+  });
+  test('每只羊独立摸头冷却，跨读取保留，五档好感进度', () => {
+    let time = 400;
+    const store = memoryStore(() => time), [a,b] = catalog;
+    store.unlockSheep(a.id); store.unlockSheep(b.id);
+    const first = store.petSheep(a.id);
+    check(first.gained === 2 && first.nextReadyAt === 30400 && first.affection === 2);
+    time += 1000;
+    const blocked = store.petSheep(a.id);
+    check(!blocked.gained && blocked.remainingMs === 29000 && blocked.affection === 2);
+    check(store.petSheep(b.id).gained === 2 && store.load().petCooldownAt[a.id] === 30400);
+    time = 30400;
+    check(store.petSheep(a.id).affection === 4);
+    check(store.addAffection(a.id,6).sheepAffection[a.id] === 10);
+    check(store.addAffection(a.id,-3).sheepAffection[a.id] === 10);
+    check(P.getAffectionTier(10).progress === .5);
+    [0,20,60,150,300].forEach((n,i) => {
+      const t = P.getAffectionTier(n);
+      check(t.level === i+1 && t.progress === (i===4 ? 1 : 0) && t.aura === D.AFFECTION_LEVELS[i].aura);
+    });
+    check(P.getAffectionTier(405).nextMin === null);
+  });
+  test('一键收取只处理已就绪且正在放牧的羊，不能重复收取', () => {
+    let time = 0;
+    const store = memoryStore(() => time);
+    const ids = catalog.slice(0,4).map(s=>s.id);
+    ids.forEach((id,i) => { store.unlockSheep(id); store.placeOnPasture(id,i); });
+    store.recallToWarehouse(ids[3]);
+    time = 45000;
+    store.collectWool(ids[1],1,90000);
+    const result = store.collectAllWool(2,90000);
+    check(result.count === 2 && result.woolAdded === 4 && result.save.wool === 5);
+    check(result.harvestedIds.join() === [ids[0],ids[2]].join());
+    check(store.collectAllWool(2,90000).count === 0 && store.load().woolReadyAt[ids[3]] === 45000);
+  });
+  test('透视、同层避让、跨层共存和确定性选址', () => {
+    const bounds = D.PASTURE_STAGE.bounds;
+    check(P.perspectiveScale(0) === .84 && P.perspectiveScale(1) === 1.08);
+    check(Math.abs(P.perspectiveScale((bounds.minY+bounds.maxY)/2)-.96)<1e-8);
+    const list = [{id:'picnic',x:.5,y:.6}];
+    check(P.checkDecorOverlap('flower',.5,.61,list));
+    check(!P.checkDecorOverlap('picnic',.5,.6,list) && !P.checkDecorOverlap('house',.5,.6,list));
+    for (const d of D.DECORATIONS.slice(1)) {
+      const p = P.findOpenDecorSpot(d.id,list);
+      check(!P.checkDecorOverlap(d.id,p.x,p.y,list));
+      check(p.x>=bounds.minX && p.x<=bounds.maxX && p.y>=bounds.minY && p.y<=bounds.maxY);
+      check(JSON.stringify(p) === JSON.stringify(P.findOpenDecorSpot(d.id,list)));
+      list.push({id:d.id,...p});
+    }
+  });
+  test('性格控制步速、呼唤顺序、休息表情和偏爱装饰', () => {
+    const sheepMeta = {a:{personality:'sleepy'}, b:{personality:'lively'}, c:{personality:'clingy'}};
+    const sim = P.createSimulation({sheepIds:['a','b','c'],sheepMeta,rng:()=>.2});
+    const [a,b,c] = sim.actors;
+    check(a.speed < c.speed && b.speed > c.speed);
+    a.x=.3; b.x=.5; c.x=.8; a.y=b.y=c.y=.7;
+    const called = P.callActorsTo(sim,.5,.7);
+    check(called.includes('c') && !called.includes('a'));
+    a.fxCooldown = 0;
+    check(P.stepSimulation(sim,.01).fx.some(e=>e.symbol==='💤'));
+    const placedDecorations = [{id:'flower',x:.2,y:.6},{id:'hay',x:.8,y:.6}];
+    a.timer=0;
+    P.stepSimulation(sim,.01,{placedDecorations});
+    check(a.decorId === 'hay');
+  });
+  test('旧积分仅迁移一次，积分和金币独立结算', () => {
+    const store = memoryStore();
+    check(store.save({version:1, bonusPoints:72}).coins === 72);
+    check(store.save({...store.load(),coins:0}).coins === 0);
+    check(store.addBonusPoints(50).coins === 0);
+    const data = store.addCoins(30);
+    check(data.coins === 30 && data.bonusPoints === 122);
+    check(store.addWool(3).wool === 3 && store.addWool(-1).wool === 3);
+    const won = store.applyDefenseOutcome(null,true);
+    check(won.coins === 30 && won.bonusPoints === 122 + C.defenseRewardPoints);
+    check(store.addCoins(D.ECONOMY.defenseWinCoins).coins === 90);
+  });
+  test('摸头好感、放牧计时、刷新羊毛与重复采集保护', () => {
+    const store = memoryStore(), id = catalog[0].id;
+    store.unlockSheep(id);
+    const placed = store.placeOnPasture(id,0);
+    check(placed.woolReadyAt[id] > 45000);
+    check(store.petSheep(id).affection === 2);
+    check(store.collectWool(id,1,90000).wool === 0);
+    check(store.markAllWoolReady().woolReadyAt[id] < 45000);
+    check(store.collectWool(id,1,90000).wool === 1);
+    check(store.collectWool(id,1,90000).wool === 1);
+    store.recallToWarehouse(id);
+    check(store.markAllWoolReady().woolReadyAt[id] === 90000);
+    check(store.placeOnPasture(id,1).woolReadyAt[id] === 90000);
+    store.markAllWoolReady();
+    store.applyDefenseOutcome(id,false);
+    check(store.collectWool(id,1,90000).wool === 1);
+  });
+  test('装饰购买、去重、摆放边界、收回保留所有权', () => {
+    const store = memoryStore(), id = D.DECORATIONS[1].id;
+    check(!store.buyDecoration(id).ok && !store.placeDecoration(id,0,0).decorPlaced.length);
+    store.addCoins(110);
+    check(!store.buyDecoration(id).ok);
+    store.addWool(5);
+    const result = store.buyDecoration(id);
+    check(result.ok && result.save.coins === 10 && result.save.wool === 2);
+    store.addCoins(150); store.addWool(10);
+    check(!store.buyDecoration(id).ok && store.load().coins === 160);
+    const item = store.placeDecoration(id,-1,5).decorPlaced[0];
+    check(item.x === D.PASTURE_STAGE.bounds.minX && item.y === D.PASTURE_STAGE.bounds.maxY);
+    check(store.placeDecoration(id,.45,.6).decorPlaced.length === 1);
+    const clean = store.save({...store.load(),decorOwned:[id,id,'unknown'],
+      decorPlaced:[null,{id,x:NaN,y:.5},item,item],sheepAffection:{unknown:8},woolReadyAt:{unknown:10}});
+    check(clean.decorPlaced.length === 1 && clean.decorOwned.length === 1);
+    check(!clean.sheepAffection.unknown && !clean.woolReadyAt.unknown);
+    const removed = store.removeDecoration(id);
+    check(!removed.decorPlaced.length && removed.decorOwned.includes(id));
+  });
+  test('牧场纵深、时间上限、朝向、摸头和呼唤', () => {
+    const items = [{id:'b',y:.7},{id:'a',y:.7},{id:'c',y:.5}];
+    check(P.sortByDepth(items).map(p=>p.id).join('') === 'cab' && items[0].id === 'b');
+    const sim = P.createSimulation({sheepIds:['a','b','c'],woolReadyAt:{a:5},nowMs:5,rng:seeded(4)});
+    const [a,b] = sim.actors;
+    check(a.woolReady && !b.woolReady && a.x < b.x);
+    check(P.petActor(sim,'a').symbol === '💕' && a.timer === 1.25 && a.state === 'excited');
+    const ids = P.callActorsTo(sim,1,.5);
+    check(ids.length === 2 && !ids.includes('a') && b.state === 'walk');
+    const x = b.x;
+    P.stepSimulation(sim,1,{nowMs:10,woolReadyAt:{a:15}});
+    check(!a.woolReady && a.timer === 1.2 && b.x > x && b.facing === -1 && b.tx <= D.PASTURE_STAGE.bounds.maxX);
+  });
+  test('牧场靠近装饰、休息和吃草特效', () => {
+    const decor = {id:'picnic',x:.3,y:.6};
+    const sim = P.createSimulation({sheepIds:['a'],placedDecorations:[decor],rng:seeded(2)});
+    const a = sim.actors[0];
+    a.fxCooldown = 0;
+    check(P.stepSimulation(sim,.03).fx[0].symbol === '🍀');
+    P.attractToDecor(sim,decor);
+    check(a.state === 'to_decor' && a.decorId === decor.id);
+    let events = [];
+    for (let i=0; i<100 && a.state === 'to_decor'; i++) events.push(...P.stepSimulation(sim,.05).fx);
+    check(a.state === 'decor_idle' && events.some(e => e.symbol === '🍓'));
+    P.stepSimulation(sim,.01,{placedDecorations:[]});
+    check(a.state === 'graze' && !a.decorId);
+  });
+  test('小羊相遇停步、分离和社交冷却', () => {
+    const sim = P.createSimulation({sheepIds:['a','b'],nowMs:100,rng:seeded(5)});
+    const [a,b] = sim.actors;
+    b.x = a.x; b.y = a.y;
+    const out = P.stepSimulation(sim,.05,{nowMs:7000,rng:()=>.9});
+    check(out.fx.some(e => e.symbol === '💕') && a.state === 'social' && b.state === 'social');
+    check(a.facing === -b.facing && a.x < b.x);
+    a.timer = b.timer = 0;
+    P.stepSimulation(sim,.05,{nowMs:7050});
+    check(a.state === 'graze' && b.state === 'graze');
+  });
+  const archetype = type => catalog.find(s => s.skill.type === type);
+  const almostEqual = (a,b) => Math.abs(a-b) < 1e-8;
+  test('放牧、羁绊、伙伴切换、召回与被抓后的自动替补', () => {
+    const store = memoryStore();
+    const bonus = () => H.computePastureBonus(catalog,store.load(),D.PASTURE_CONFIG);
+    const active = () => H.getActiveCompanion(catalog,store.load());
+    check(!active() && !bonus().grazingCount);
+    for (const id of ['cloud','wool','golden','night','bell']) store.unlockSheep(id);
+    store.placeOnPasture('cloud',0);
+    store.placeOnPasture('wool',1);
+    store.setActiveSheep('bell');
+    check(active().id === 'cloud' && almostEqual(bonus().scoreRatio,.13) && almostEqual(bonus().battlePointsRatio,.06));
+    check(bonus().activeSynergies[0].id === 'meadow_chorus');
+    store.placeOnPasture('golden',2);
+    store.placeOnPasture('night',3);
+    store.setActiveSheep('night');
+    check(active().id === 'night' && bonus().wolfExtraMoves === 1 && bonus().grazingCount === 4);
+    check(bonus().activeSynergies.some(rule => rule.id === 'starlight_guard'));
+    check(almostEqual(bonus().scoreRatio,.21) && almostEqual(bonus().battlePointsRatio,.12));
+    store.recallToWarehouse('night');
+    check(active().id === 'cloud' && bonus().wolfExtraMoves === 0);
+    store.applyDefenseOutcome('cloud',false,C);
+    check(active().id === 'wool' && !bonus().activeSynergies.length);
+    const stale = store.load();
+    stale.pastureSlots[0] = stale.activeSheepId = 'cloud';
+    check(!H.getActiveCompanion(catalog,stale) && H.getGrazingSheep(catalog,stale).length === 2);
+    check(store.save(stale).activeSheepId === 'wool');
+  });
+  test('只依赖标签与技能参数，新增小羊无需注册 ID', () => {
+    const guest = { id:'guest', tags:['meadow'], skill:{ type:'extra_moves', params:{moves:3} } };
+    const sample = { pastureSlots:['guest','cloud'], activeSheepId:'guest',
+      sheepInventory:{ guest:{status:'owned'}, cloud:{status:'owned'} } };
+    const bonus = H.computePastureBonus([...catalog,guest],sample,D.PASTURE_CONFIG);
+    check(almostEqual(bonus.scoreRatio,.13) && H.getOpeningExtraMoves(guest,bonus,'level') === 3);
+  });
+  test('开局步数、加成、收集权重上限与泥潭和狼战补偿', () => {
+    const extra = archetype('extra_moves'), boost = archetype('boost_goal_tile'), gold = archetype('score_boost');
+    const pasture = { wolfExtraMoves:1, scoreRatio:.13 };
+    check(H.getOpeningExtraMoves(extra,pasture,'level') === 1);
+    for (const kind of ['defense','rescue']) check(H.getOpeningExtraMoves(extra,pasture,kind) === 2);
+    check(almostEqual(H.getScoreMultiplier(gold,pasture),1.28) && almostEqual(H.getWolfDamageMultiplier(gold,[]),1.10));
+    check(!H.createSkillRuntime(extra).isActive && H.createSkillRuntime(null) === null);
+    const goals = E.createGoalProgress(D.LEVELS[1],latin());
+    const partial = E.applyStepToGoals(goals,{ clearedTypes:{apple:99} },latin());
+    const pity = E.getSpawnBias(partial,2,D.PITY_CONFIG);
+    const combined = H.mergeSpawnBias(pity,boost,partial);
+    check(combined.boostTypes.join() === 'star' && combined.boostFactor === 1.6);
+    check(H.mergeSpawnBias(null,boost,goals).boostFactor === 1.25);
+    check(H.mergeSpawnBias(pity,gold,goals) === pity && H.mergeSpawnBias(null,boost,[]) === null);
+    check(H.getMudBonusAddon(boost,goals) === 0 && H.getMudBonusAddon(boost,[]) === 15);
+    check(almostEqual(H.getWolfDamageMultiplier(boost,[]),1.08));
+    const b = fixture();
+    b[0][0].mud = 2;
+    check(E.resolveSwap(b,pos(1,1),pos(0,1),types,D.SCORING,seeded(33),
+      {mudBonusAddon:15}).steps[0].score === 3*15+35+15);
+  });
+  test('主动技能能量封顶，使用后重置并受次数限制', () => {
+    for (const [type,charge,limit] of [['clear_line',18,2],['clear_color',24,1]]) {
+      let runtime = H.createSkillRuntime(archetype(type));
+      check(runtime.isActive && !runtime.ready && runtime.maxCharge === charge && runtime.maxUses === limit);
+      for (let use=0; use<limit; use++) {
+        const almost = H.chargeSkill(runtime,charge-1);
+        const full = H.chargeSkill(almost,5);
+        check(!almost.ready && runtime.charge === 0 && full.charge === charge && full.ready);
+        runtime = H.consumeSkillUse(full);
+        check(full.ready && runtime.uses === use+1 && !runtime.ready && !runtime.charge);
+      }
+      check(!H.chargeSkill(runtime,100).ready);
+    }
+  });
+  test('自动选行列按泥层、有效格、下标排序，穿栏连锁只剥一层泥', () => {
+    const b = latin(), skill = archetype('clear_line').skill;
+    b[0][1] = fence();
+    b[0][2].mud = b[2][2].mud = b[4][2].mud = 2;
+    check(H.pickSkillTarget(b,skill,[]).index === 2);
+    const col = H.pickSkillTarget(b,{...skill,params:{...skill.params,axis:'col'}},[]);
+    check(col.axis === 'col' && col.index === 2);
+    b[2][4] = fence();
+    b[2][3].mud = 1;
+    b[2][1].special = 'col';
+    b[2][2].special = 'bomb';
+    const before = JSON.stringify(b), effect = H.pickSkillTarget(b,skill,[]);
+    const result = E.resolveSkillEffect(b,effect,types,D.SCORING,seeded(11),{mudBonusAddon:15});
+    const step = result.steps[0];
+    check(effect.axis === 'row' && effect.index === 2 && step.lines.length === 2 && step.blasts.length === 1);
+    check(step.activated.length === 2 && step.board[2][2].mud === 1 && step.board[2][3].mud === 0);
+    check(step.board[2][4].blocked && step.cleared.some(p => p.row === 2 && p.col === 6));
+    check(step.cleared.length === new Set(step.cleared.map(p => p.row*7+p.col)).size);
+    check(step.score === step.cleared.length*15 + 2*70 + step.mudCleared.length*50);
+    check(JSON.stringify(b) === before && result.totalScore === result.steps.reduce((n,s) => n+s.score,0));
+    stable(result.board);
+    check(!E.resolveSkillEffect(b,{...effect,index:7},types,D.SCORING).valid);
+    check(E.resolveSkillEffect(b,col,types,D.SCORING,seeded(19)).steps[0].lines[0].special === 'col');
+  });
+  test('优先清收集色，排除彩虹球，触发同色特殊块并计入目标', () => {
+    const b = latin(), skill = archetype('clear_color').skill;
+    b[1][1] = { ...b[1][1], type:'rainbow',special:'rainbow' };
+    b[5][5].type = 'berry';
+    b[5][5].special = 'bomb';
+    b[5][5].mud = 2;
+    const goals = E.createGoalProgress(D.LEVELS[4],b);
+    const effect = H.pickSkillTarget(b,skill,goals,seeded(5));
+    check(effect.color === 'berry' && H.pickSkillTarget(b,skill,[],seeded(5)).color !== 'berry');
+    const before = JSON.stringify(b);
+    const out = E.resolveSkillEffect(b,effect,types,D.SCORING,seeded(17));
+    const first = out.steps[0];
+    check(first.rainbows[0].type === 'berry' && first.rainbows[0].row === 3 && first.rainbows[0].col === 3);
+    check(first.blasts.length === 1 && first.clearedTypes.berry === 1 && first.board[5][5].mud === 1);
+    const updated = E.applyStepToGoals(goals,first,first.board);
+    check(updated.every(g => g.current === 1) && JSON.stringify(b) === before);
+    stable(out.board);
+    check(!E.resolveSkillEffect(latin(),effect,types,D.SCORING).valid);
+    check(H.pickSkillTarget([[fence(),b[1][1]]],skill,[]) === null);
+  });
+  test('首三星奖励只领一次，旧存档三星自动锁定，重复三星加 150 积分', () => {
+    const store = memoryStore();
+    const old = store.save({version:1,levelStars:{1:3,2:2}});
+    check(old.levelFirstThreeStarClaimed[1] && !old.levelFirstThreeStarClaimed[2]);
+    check(!store.claimLevelFirstThreeStar(1).claimedNow && !store.claimLevelFirstThreeStar(99).claimedNow);
+    for (let i=0;i<2;i++) {
+      store.recordLevelResult(2,3);
+      const claim = store.claimLevelFirstThreeStar(2);
+      check(claim.claimedNow === (i===0) && claim.save.levelFirstThreeStarClaimed[2]);
+      if (claim.claimedNow) {
+        const reward = E.drawThreeStarReward(catalog,claim.save.sheepInventory,seeded(71));
+        store.unlockSheep(reward.sheep.id);
+      } else store.addBonusPoints(D.SCORING.repeatThreeStarBonus);
+    }
+    check(Object.keys(store.load().sheepInventory).length === 1 && store.load().bonusPoints === 150);
+    check(!store.reset().levelFirstThreeStarClaimed[2]);
+  });
+  test('狼战存档跨实例恢复，保留棋盘、步数与技能，结算时清除', () => {
+    let raw;
+    const adapter = { getItem:() => raw, setItem:(k,v) => { raw=v; } };
+    const store = S.createStore({adapter});
+    store.unlockSheep('wool');
+    store.placeOnPasture('wool',0);
+    const def = W.buildDefenseBattle('normal',C);
+    const board = E.createBoard(7,7,types.slice(0,5),seeded(22),def);
+    const snapshot = { kind:'defense', tier:'normal', hp:400, maxHp:def.hp, moves:4, initialMoves:def.moves,
+      tileCount:5, board, activeSheepId:'wool', skillCharge:12, skillUses:1 };
+    store.saveActiveBattle(snapshot);
+    const restored = S.createStore({adapter}).load().activeBattle;
+    check(restored.kind === 'defense' && restored.tier === 'normal' && !restored.targetSheepId);
+    check(restored.hp === 400 && restored.moves === 4 && restored.initialMoves === def.moves);
+    check(JSON.stringify(restored.board) === JSON.stringify(board));
+    check(restored.activeSheepId === 'wool' && restored.skillCharge === 12 && restored.skillUses === 1);
+    check(store.clearActiveBattle().activeBattle === null);
+    store.saveActiveBattle(snapshot);
+    check(store.applyDefenseOutcome(null,true,C).activeBattle === null);
+    store.saveActiveBattle(snapshot);
+    const lost = store.applyDefenseOutcome('wool',false,C);
+    check(!lost.activeBattle && !lost.activeSheepId);
+    const rescue = { kind:'rescue', targetSheepId:'wool', hp:300, maxHp:C.rescueByRarity.normal.hp,
+      moves:9, initialMoves:13, tileCount:5, board };
+    store.saveActiveBattle(rescue);
+    check(S.createStore({adapter}).load().activeBattle.targetSheepId === 'wool');
+    check(!store.applyRescueOutcome('wool',false,C).activeBattle);
+    store.saveActiveBattle(rescue);
+    check(!store.applyRescueOutcome('wool',true,C).activeBattle);
+    check(!store.saveActiveBattle(rescue).activeBattle);
+  });
+  test('拒绝失效、损坏或越界的战斗快照，保留存档其他字段', () => {
+    const store = memoryStore();
+    store.addBonusPoints(42);
+    const board = E.createBoard(7,7,types.slice(0,5),seeded(110));
+    const snapshot = { kind:'defense',tier:'empty',hp:300,maxHp:C.defenseByRarity.empty.hp,
+      moves:8,initialMoves:13,tileCount:5,board };
+    check(store.saveActiveBattle(snapshot).activeBattle);
+    for (const bad of [{kind:'level'},{tier:'unknown'},{hp:0},{hp:99999},{moves:0},{initialMoves:5},
+        {expiresAt:1},{activeSheepId:'unknown'},{skillCharge:-1},{skillUses:1},{tileCount:9},
+        {board:board.slice(1)},{board:[[],...board.slice(1)]},{targetSheepId:'wool'}]) {
+      check(store.saveActiveBattle({...snapshot,...bad}).activeBattle === null);
+    }
+    for (const invalid of [{type:'bad'},{special:'bad'},{mud:3},{uid:board[0][1].uid}]) {
+      const damaged = board.map(row => row.slice());
+      damaged[0][0] = {...board[0][0],...invalid};
+      check(!store.saveActiveBattle({...snapshot,board:damaged}).activeBattle);
+    }
+    check(store.load().bonusPoints === 42);
+  });
+  test('混合关收齐颜色后，同一步的下一轮连消获得泥潭加分', () => {
+    const b = fixture(), draws = [0,0,0,.01,.21,.41], rng = seeded(77);
+    b[0][1].mud = 2;
+    const result = E.resolveSwap(b,pos(1,1),pos(0,1),types,D.SCORING,() => draws.shift() ?? rng(),{
+      goalProgress:[{type:'collect',tile:types[0],target:3,current:0},{type:'mud',target:2,current:0}],
+      mudBonusAddon:0, afterCollectMudBonus:15
+    });
+    check(result.steps[0].score === 45+35);
+    check(result.steps[1].score === Math.round((45+35+15)*1.35));
+  });
+
+  test('M1 存档升级、牧场去重、换羊、召回与非法字段修复', () => {
+    const store = memoryStore();
+    const old = { version:1, unlockedLevel:4, levelStars:{ 1:3 }, bonusPoints:12,
+      sheepInventory: { cloud:{ status:'owned', unlockedAt:100 } } };
+    const data = store.save(old);
+    check(data.unlockedLevel === 4 && data.levelStars[1] === 3 && data.bonusPoints === 12);
+    check(data.pastureSlots.length === 5 && !data.wolfState.cooldownGames && !data.wolfState.rescueChances);
+    data.pastureSlots = ['cloud','cloud','wool','unknown',null,'cloud'];
+    data.wolfState = { rescueChances:-1, cooldownGames:'2' };
+    check(store.save(data).pastureSlots.join() === 'cloud,,,,');
+    check(store.load().wolfState.rescueChances === 0 && store.load().wolfState.cooldownGames === 0);
+    store.placeOnPasture('cloud',2);
+    check(store.placeOnPasture('cloud',8).pastureSlots.join() === ',,cloud,,');
+    store.unlockSheep('wool');
+    check(store.placeOnPasture('wool',2).pastureSlots.join() === ',,wool,,');
+    check(store.recallToWarehouse('wool').pastureSlots.every(id => id === null));
+  });
+  test('各关连败独立累计，通关归零，旧存档和非法计数安全恢复', () => {
+    const store = memoryStore();
+    const old = store.save({version:1, levelStars:{1:2}});
+    check(!Object.keys(old.levelFailStreak).length);
+    old.levelFailStreak = {1:-1, 2:1.2, 3:4, 4:1e20, 99:7};
+    const clean = store.save(old);
+    check(Object.keys(clean.levelFailStreak).join() === '3' && clean.levelFailStreak[3] === 4);
+    check(store.recordLevelResult(1,0).levelFailStreak[1] === 1);
+    check(store.recordLevelResult(1,0).levelFailStreak[1] === 2);
+    check(store.load().levelStars[1] === 2 && store.load().levelFailStreak[3] === 4);
+    store.recordLevelResult(1,1);
+    check(store.load().levelFailStreak[1] === 0 && store.load().levelStars[1] === 2);
+  });
+  test('幸运加持只影响未完成的收集项 · 对照 2000 次补牌', () => {
+    const progress = E.createGoalProgress(D.LEVELS[1],latin());
+    const bias = (p,n) => E.getSpawnBias(p,n,D.PITY_CONFIG);
+    check(bias(progress,1) === null && bias(progress,2).boostTypes.join() === 'apple,star');
+    const partial = E.applyStepToGoals(progress,{clearedTypes:{star:99}},latin());
+    const boost = bias(partial,2);
+    check(boost.boostTypes.join() === 'apple' && boost.boostFactor === 1.35);
+    check(bias(E.applyStepToGoals(partial,{clearedTypes:{apple:99}},latin()),3) === null);
+    check(bias(E.createGoalProgress(D.LEVELS[2],latin()),5) === null);
+    const board = fixture(), pool = types.slice(0,5);
+    function samples(spawnBias) {
+      const rng = seeded(872), extra = seeded(457);
+      let count = 0;
+      for (let i=0; i<2000; i+=3) {
+        // Compare paired first-step draws independently of later cascades.
+        const draws = [rng(),rng(),rng()];
+        const out = E.resolveSwap(board,pos(1,1),pos(0,1),pool,D.SCORING,
+          () => draws.shift() ?? extra(),{spawnBias,goalProgress:partial});
+        for (let c=0; c<3 && i+c<2000; c++) {
+          if (out.steps[0].board[0][c].type === 'apple') count++;
+        }
+      }
+      return count;
+    }
+    const baseline = samples(null), boosted = samples(boost);
+    check(boosted > baseline && Math.abs(baseline-400) < 80, baseline + ' → ' + boosted);
+    // A draw of .22 gives leaf with the boost, apple without it. This very clear finishes leaf.
+    const last = [{type:'collect',tile:'leaf',target:3,current:0}];
+    const draws = [.22,.45,.65], rng = seeded(503);
+    const final = E.resolveSwap(board,pos(1,1),pos(0,1),pool,D.SCORING,
+      () => draws.shift() ?? rng(),{spawnBias:bias(last,2),goalProgress:last});
+    check(final.steps[0].board[0][0].type === 'apple' && last[0].current === 0);
+  });
+  test('解锁全部关卡保留星级，营救次数仅在有羊被抓时可设置', () => {
+    const store = memoryStore();
+    store.recordLevelResult(1,2);
+    check(store.unlockAllLevels(4).unlockedLevel === 4);
+    store.unlockAllLevels();
+    check(store.load().unlockedLevel === D.LEVELS.length && store.load().levelStars[1] === 2);
+    store.unlockSheep('cloud');
+    check(store.setRescueChances(5).wolfState.rescueChances === 0);
+    store.applyDefenseOutcome('cloud',false,C);
+    for (const count of [0, -1, 1.5, '3']) check(store.setRescueChances(count).wolfState.rescueChances === 0);
+    store.setRescueChances(2);
+    check(store.load().wolfState.rescueChances === 2);
+    store.applyRescueOutcome('cloud',true,C);
+    check(store.setRescueChances(3).wolfState.rescueChances === 0);
+  });
+  test('失守后抓羊的位置和稀有度权重 · 每组 2000 次', () => {
+    const store = memoryStore(), rng = seeded(991);
+    check(W.pickWolfTarget(catalog, {}, [], C, rng) === null);
+    for (const s of starterFlock) store.unlockSheep(s.id);
+    const inv = store.load().sheepInventory;
+    inv.night.status = 'captured';
+    const entries = W.computeTargetWeights(starterFlock, inv, ['cloud'], C);
+    check(entries.length === 4 && entries[0].location === 'pasture' && entries[1].location === 'warehouse');
+    check(entries.map(e => e.weight).join() === '2,0.5,1.25,2.5');
+    const trials = slots => {
+      const counts = { cloud:0, wool:0, bell:0, golden:0, night:0 };
+      for (let i=0; i<2000; i++) counts[W.pickWolfTarget(starterFlock, inv, slots, C, rng).sheep.id]++;
+      return counts;
+    };
+    const a = trials(['cloud']), b = trials([]);
+    check(a.cloud > 2*a.wool && !a.night);
+    check(b.golden > b.bell && b.bell > Math.max(b.cloud,b.wool) && !b.night);
+  });
+  test('仓库与放牧来袭概率、冷却和全员被抓时强制空场防守', () => {
+    const store = memoryStore();
+    const raid = n => W.shouldTriggerRaid(store.load(),catalog,C,() => n);
+    check(!raid(0));
+    store.unlockSheep('cloud');
+    check(raid(.149) && !raid(.15));
+    store.placeOnPasture('cloud',0);
+    check(raid(.349) && !raid(.35));
+    const safe = store.applyDefenseOutcome(null,true,C);
+    check(!safe.wolfState.rescueChances && !raid(0) && safe.sheepInventory.cloud.rescueBadges === 0);
+    store.tickWolfCooldown();
+    check(raid(0) && store.tickWolfCooldown().wolfState.cooldownGames === 0);
+    store.applyDefenseOutcome('cloud',false,C);
+    check(!raid(0));
+    for (let i=0; i<5; i++) store.applyRescueOutcome('cloud',false,C);
+    check(raid(.999) && store.load().wolfState.cooldownGames === 1);
+    check(store.applyDefenseOutcome(null,true,C).wolfState.rescueChances === 3);
+    check(store.applyDefenseOutcome(null,false,C).wolfState.rescueChances === 5);
+  });
+  test('按羊群最高稀有度确定防守档位，开战时不指定小羊', () => {
+    const normal = catalog.find(s => s.rarity === 'normal');
+    const rare = catalog.find(s => s.rarity === 'rare');
+    const hidden = catalog.find(s => s.rarity === 'hidden');
+    const herds = { empty:[], normal:[normal], rare:[rare,normal], hidden:[normal,hidden,rare] };
+    for (const [tier, owned] of Object.entries(herds)) {
+      check(W.getDefenseTier(owned) === tier, tier);
+      const spec = C.defenseByRarity[tier];
+      for (const input of [owned,tier]) {
+        const def = W.buildDefenseBattle(input,C);
+        check(def.kind === 'defense' && def.targetSheep === null && def.tier === tier, tier);
+        check(def.hasOwnedSheep === (owned.length > 0), tier);
+        check(def.hp === spec.hp && def.moves === spec.moves && def.tileCount === spec.tileCount, tier);
+        check(def.rows === 7 && def.cols === 7 && JSON.stringify(def.blocked) === JSON.stringify(spec.blocked), tier);
+        check(def.mud.length === 0 && def.blocked.every((p,i) => p !== spec.blocked[i]), tier);
+      }
+    }
+    for (const input of [null, 'unknown', 'constructor']) {
+      const fallback = W.buildDefenseBattle(input,C);
+      check(fallback.tier === 'empty' && !fallback.hasOwnedSheep && fallback.targetSheep === null);
+      check(fallback.hp === C.defenseByRarity.empty.hp);
+    }
+  });
+  test('防守成功保全牧场和仓库的羊，奖励积分和营救次数，不发个人徽章', () => {
+    const store = memoryStore();
+    store.unlockSheep('golden');
+    store.applyDefenseOutcome('golden',false,C);
+    store.setRescueChances(0);
+    store.tickWolfCooldown();
+    store.unlockSheep('cloud');
+    store.unlockSheep('bell');
+    const before = store.placeOnPasture('cloud',1);
+    const owned = W.getOwnedSheep(catalog,before.sheepInventory);
+    check(W.getDefenseTier(owned) === 'rare', '仓库里的稀有羊参与防守，被抓的隐藏羊不参与');
+    check(before.wolfState.cooldownGames === 0 && before.wolfState.rescueChances === 0);
+    const safe = store.applyDefenseOutcome(null,true,C);
+    for (const id of ['cloud','bell']) {
+      const item = safe.sheepInventory[id];
+      check(item.status === 'owned' && item.capturedAt === null && item.rescueBadges === 0, id);
+    }
+    check(safe.sheepInventory.golden.status === 'captured' && safe.pastureSlots.join() === before.pastureSlots.join());
+    check(safe.bonusPoints === before.bonusPoints + C.defenseRewardPoints);
+    check(safe.wolfState.cooldownGames === C.raidCooldownGames && safe.wolfState.rescueChances === 3);
+  });
+  test('防守失败后才按权重抽取小羊，只移除被抓的羊并获得 5 次营救机会', () => {
+    const store = memoryStore();
+    store.unlockSheep('cloud');
+    store.unlockSheep('golden');
+    store.placeOnPasture('cloud',0);
+    const before = store.placeOnPasture('golden',1);
+    const battle = W.buildDefenseBattle(W.getOwnedSheep(catalog,before.sheepInventory),C);
+    check(battle.tier === 'hidden' && battle.targetSheep === null);
+    const target = W.pickWolfTarget(catalog,before.sheepInventory,before.pastureSlots,C,() => 0);
+    check(target.sheep.id === 'cloud' && target.location === 'pasture');
+    const lost = store.applyDefenseOutcome(target.sheep.id,false,C);
+    check(lost.sheepInventory.cloud.status === 'captured' && lost.pastureSlots[0] === null);
+    check(lost.sheepInventory.golden.status === 'owned' && lost.pastureSlots[1] === 'golden');
+    check(lost.wolfState.rescueChances === 5 && lost.wolfState.cooldownGames === C.raidCooldownGames);
+    check(lost.bonusPoints === before.bonusPoints);
+  });
+  test('从仓库抓羊时保留正在放牧的小羊', () => {
+    let time = 1000;
+    const store = memoryStore(() => time);
+    store.unlockSheep('cloud');
+    store.unlockSheep('bell');
+    const before = store.placeOnPasture('cloud',2);
+    const snatched = W.pickWolfTarget(catalog,before.sheepInventory,before.pastureSlots,C,() => .9);
+    check(snatched.location === 'warehouse' && snatched.sheep.id === 'bell');
+    time = 1003;
+    const after = store.applyDefenseOutcome(snatched.sheep.id,false,C);
+    check(after.sheepInventory.bell.status === 'captured' && after.sheepInventory.bell.capturedAt === 1003);
+    check(after.pastureSlots[2] === 'cloud' && after.sheepInventory.cloud.status === 'owned');
+  });
+  test('战斗参数、暴击与连消伤害', () => {
+    catalog.forEach(s => {
+      const def = W.buildDefenseBattle([s],C), res = W.buildRescueBattle(s,C);
+      check(def.hp === C.defenseByRarity[s.rarity].hp && res.hp === C.rescueByRarity[s.rarity].hp);
+      check(def.kind === 'defense' && res.kind === 'rescue' && res.targetSheep === s);
+      check(def.moves === 13 && res.moves === 13 && res.rows === 7 && def.cols === 7);
+    });
+    const plain = W.computeStepDamage(resolve(fixture()).steps[0],0,C.combat);
+    check(plain.damage === 66 && !plain.isCrit);
+    const crit = W.computeStepDamage({ cleared:[1,2,3], spawned:[1], lines:[1], mudCleared:[1] },1,C.combat);
+    check(crit.damage === Math.round((66+65+110+20)*1.4) && crit.isCrit);
+  });
+  test('完整营救流程 · 5 → 0 → 3 → 5 → 4 → 0，徽章、积分和纯函数', () => {
+    let time = 1000;
+    const store = memoryStore(() => time);
+    store.unlockSheep('wool');
+    store.unlockSheep('cloud');
+    store.placeOnPasture('wool',1);
+    const initial = store.placeOnPasture('cloud',2);
+    const before = JSON.stringify(initial);
+    W.resolveDefenseState(initial,'wool',false,C,333);
+    check(JSON.stringify(initial) === before);
+    time = 1003;
+    const first = store.applyDefenseOutcome('wool',false,C);
+    check(first.sheepInventory.wool.capturedAt === 1003 && first.pastureSlots[1] === null);
+    check(first.wolfState.rescueChances === 5 && first.wolfState.cooldownGames === 1);
+    check(!store.placeOnPasture('wool',1).pastureSlots[1]);
+    check(W.resolveDefenseState(first,null,true,C,444).wolfState.rescueChances === 5);
+    for (let i=4; i>=0; i--) check(store.applyRescueOutcome('wool',false,C).wolfState.rescueChances === i);
+    check(store.applyRescueOutcome('wool',true,C).sheepInventory.wool.status === 'captured');
+    const defense = store.applyDefenseOutcome(null,true,C);
+    check(defense.wolfState.rescueChances === 3 && defense.bonusPoints === 150);
+    check(defense.sheepInventory.cloud.rescueBadges === 0 && defense.pastureSlots[2] === 'cloud');
+    time = 1010;
+    const second = store.applyDefenseOutcome('cloud',false,C);
+    check(second.wolfState.rescueChances === 5 && !second.pastureSlots[2]);
+    check(W.getCapturedSheep(catalog,second.sheepInventory).map(s => s.id).join() === 'wool,cloud');
+    const saved = JSON.stringify(second);
+    W.resolveRescueState(second,'wool',true,C);
+    check(JSON.stringify(second) === saved);
+    const one = store.applyRescueOutcome('wool',true,C);
+    check(one.wolfState.rescueChances === 4 && one.sheepInventory.wool.status === 'owned');
+    check(one.sheepInventory.wool.capturedAt === null && one.sheepInventory.wool.rescueBadges === 1);
+    check(one.sheepInventory.cloud.status === 'captured' && one.bonusPoints === 350);
+    const both = store.applyRescueOutcome('cloud',true,C);
+    check(both.wolfState.rescueChances === 0 && both.bonusPoints === 550);
+    check(both.sheepInventory.cloud.rescueBadges === 1 && W.getOwnedSheep(catalog,both.sheepInventory).length === 2);
+    check(both.pastureSlots.every(id => id === null));
+  });
+
+  function strategyPriority(plan, goals) {
+    let useful = 0;
+    for (const g of goals) {
+      if (g.type === 'collect') useful += Math.min(g.target - g.current, plan.clearedTypes[g.tile] || 0);
+    }
+    return 1000*plan.mudCleared.length + 180*plan.spawned.length + 65*useful +
+      70*plan.lines.length + 10*plan.cleared.length;
+  }
+  function levelGame(level, seed, novice) {
+    const pool = types.slice(0,level.tileCount), rng = seeded(seed);
+    let board = E.createBoard(7,7,pool,rng,level);
+    let progress = E.createGoalProgress(level,board), score = 0;
+    for (let left=level.moves-1; left>=0; left--) {
+      const moves = E.findValidMoves(board,novice ? null : plan => strategyPriority(plan,progress));
+      const move = novice ? moves[Math.floor(rng()*moves.length)] : moves.reduce((a,b) => b.score > a.score ? b : a);
+      const out = E.resolveSwap(board,move.a,move.b,pool,D.SCORING,rng);
+      check(out.valid);
+      for (const step of out.steps) {
+        score += step.score;
+        progress = E.applyStepToGoals(progress,step,step.board);
+        if (E.areGoalsComplete(progress)) {
+          return E.computeLevelStars(score + left*D.SCORING.moveBonus,level,true);
+        }
+      }
+      board = out.board;
+    }
+    return 0;
+  }
+  const dualBotStats = [];
+  const games = 120;
+  const percent = n => (100*n).toFixed(1) + '%';
+  for (const level of D.LEVELS) {
+    test(level.name + ' · 两种策略各 120 局', () => {
+      let novices = 0, strategies = 0, threes = 0;
+      for (let i=0; i<games; i++) {
+        if (levelGame(level,20260301+i,true)) novices++;
+        const n = levelGame(level,20260301+i,false);
+        if (n) strategies++;
+        if (n === 3) threes++;
+      }
+      const novicePass = novices/games, strategyPass = strategies/games;
+      const gap = (strategies-novices)/games, strategyThreeStarRate = threes/games;
+      dualBotStats.push({ levelId:level.id, games, novicePass, strategyPass, gap, strategyThreeStarRate });
+      const tr = document.createElement('tr');
+      for (const value of [level.name,percent(novicePass),percent(strategyPass),
+          (gap*100).toFixed(1)+' 个百分点',percent(strategyThreeStarRate)]) {
+        const td = document.createElement('td');
+        td.textContent = value;
+        tr.append(td);
+      }
+      document.getElementById('stats').append(tr);
+    });
+  }
+  test('M9 两章 12 关、8 只小羊与果园丰收羁绊', () => {
+    check(D.CHAPTERS.length === 2 && D.LEVELS.length === 12);
+    check(D.CHAPTERS[0].range.join() === '1,6' && D.CHAPTERS[1].range.join() === '7,12');
+    check(catalog.length === 8 && new Set(catalog.map(s => s.id)).size === 8);
+    const store = memoryStore();
+    store.unlockSheep('berry');
+    store.unlockSheep('clover');
+    store.placeOnPasture('berry',0);
+    store.placeOnPasture('clover',1);
+    const bonus = H.computePastureBonus(catalog,store.load(),D.PASTURE_CONFIG);
+    check(bonus.activeSynergies.some(s => s.id === 'orchard_feast'), bonus.activeSynergies.map(s => s.id).join());
+    check(store.unlockAllLevels().unlockedLevel === 12);
+    check(store.save({...store.load(), unlockedLevel: 99}).unlockedLevel === 12);
+  });
+  test('M12 按技能选择普通首通伙伴，缺少该技能时按稀有度回退', () => {
+    const starter = H.pickStarterSheep(catalog);
+    check(starter.rarity === 'normal' && starter.skill.type === 'extra_moves');
+    const other = catalog.find(s => s.rarity === 'normal' && s !== starter);
+    const rare = catalog.find(s => s.rarity === 'rare');
+    check(H.pickStarterSheep([rare, other, starter]) === starter);
+    check(H.pickStarterSheep([rare, other]) === other);
+    check(H.pickStarterSheep([rare]) === rare && H.pickStarterSheep([]) === null);
+  });
+  test('M12 首通伙伴只发一次，旧存档按已有小羊和进度迁移', () => {
+    const store = memoryStore(), starter = H.pickStarterSheep(catalog);
+    check(!store.claimStarterSheep('missing').claimedNow);
+    const first = store.claimStarterSheep(starter.id);
+    check(first.claimedNow && first.sheep === starter && first.save.starterSheepClaimed);
+    const repeat = store.claimStarterSheep(starter.id);
+    check(!repeat.claimedNow && repeat.sheep === null && Object.keys(repeat.save.sheepInventory).length === 1);
+    const legacy = store.save({ version: 1, sheepInventory: first.save.sheepInventory });
+    check(legacy.starterSheepClaimed && legacy.onboarding.dismissed && legacy.onboarding.rewardClaimed);
+    const progress = store.save({ version: 1, unlockedLevel: 2 });
+    check(!progress.starterSheepClaimed && progress.onboarding.dismissed && progress.onboarding.rewardClaimed);
+    const malformed = store.save({ version: 1, starterSheepClaimed: 1, onboarding: { petted: 'true', rewardClaimed: 1 } });
+    check(!malformed.starterSheepClaimed && !Object.values(malformed.onboarding).some(Boolean));
+  });
+  test('M12 任意星级首通可得伙伴，三星额外礼盒不重复', () => {
+    const starter = H.pickStarterSheep(catalog), levelId = D.ONBOARDING_CONFIG.starterLevelId;
+    for (const stars of [1, 2, 3]) {
+      const store = memoryStore();
+      store.recordLevelResult(levelId, stars);
+      const claim = store.claimStarterSheep(starter.id);
+      check(claim.claimedNow && claim.save.sheepInventory[starter.id].status === 'owned');
+      check(!claim.save.levelFirstThreeStarClaimed[levelId]);
+      if (stars < 3) store.recordLevelResult(levelId, 3);
+      const gift = store.claimLevelFirstThreeStar(levelId);
+      check(gift.claimedNow && !store.claimLevelFirstThreeStar(levelId).claimedNow);
+      const rng = seeded(1200 + stars);
+      let sheepCount = 0;
+      for (let i = 0; i < 200; i++) {
+        const reward = E.drawGiftBoxReward(catalog, gift.save.sheepInventory, D.GIFT_BOX_CONFIG, rng);
+        if (reward.kind === 'sheep') {
+          sheepCount++;
+          check(reward.sheep.id !== starter.id);
+        }
+      }
+      check(sheepCount > 0);
+    }
+  });
+  test('M12 引导可跳过，双牧场互动后启程礼只支付一次', () => {
+    const store = memoryStore(), step = () => H.getOnboardingStep(store.load());
+    check(step() === 'clear_l1');
+    store.updateOnboarding({ dismissed: true });
+    check(step() === null);
+    store.reset();
+    const id = H.pickStarterSheep(catalog).id;
+    store.claimStarterSheep(id);
+    check(step() === 'place_sheep');
+    store.unlockAllLevels();
+    store.placeOnPasture(id, 0, 'orchard');
+    check(step() === 'interact' && store.load().activeSheepId === id);
+    store.updateOnboarding({ harvested: true, petted: 1, rewardClaimed: true });
+    check(step() === 'interact' && !store.load().onboarding.rewardClaimed);
+    store.updateOnboarding({ petted: true });
+    check(step() === 'play_l2');
+    store.updateOnboarding({ battledWithCompanion: true });
+    check(step() === 'complete');
+    const reward = store.claimOnboardingReward();
+    check(reward.claimedNow && reward.coins === 60 && reward.wool === 3 && step() === null);
+    const again = store.claimOnboardingReward();
+    check(!again.claimedNow && !again.coins && !again.wool && again.save.coins === 60 && again.save.wool === 3);
+  });
+
+  const Shop = globalThis.SheepMatch3.Shop;
+  test('M11 常驻轮换只选普通商品，刷新扣费、过期与存档恢复', () => {
+    let now = 100;
+    const store = memoryStore(() => now);
+    const first = store.ensureShopRotation(() => 0);
+    const r = first.save.shopRotation;
+    check(first.rotated && r.decorIds.length === 3 && r.sheepIds.length === 2);
+    check(r.decorIds.every(id => D.DECORATIONS.some(d => d.id === id && !d.hidden)));
+    check(r.sheepIds.every(id => catalog.some(s => s.id === id && s.rarity !== 'hidden')));
+    check(!store.ensureShopRotation().rotated && !store.refreshShopManual().ok);
+    store.addCoins(40);
+    const paid = store.refreshShopManual(() => 0);
+    check(paid.ok && paid.save.coins === 10);
+    check(paid.save.shopRotation.decorIds.some(id => !r.decorIds.includes(id)));
+    check(paid.save.shopRotation.sheepIds.every(id => !r.sheepIds.includes(id)));
+    check(store.forceRefreshShop().coins === 10);
+    now = r.expiresAt;
+    check(Shop.isRotationExpired(r,now) && !store.load().shopRotation);
+    check(store.ensureShopRotation().rotated);
+    check(Shop.formatCountdown(-1) === '00:00' && Shop.formatCountdown(900000) === '15:00');
+  });
+  test('M11 隐藏伙伴和装饰无法从常驻店直接买入', () => {
+    const store = memoryStore();
+    store.addCoins(3000); store.addWool(200);
+    const id = catalog.find(s => s.rarity === 'hidden').id;
+    check(!store.exchangeSheep(id).ok && !store.buyDecoration('lantern').ok);
+    check(store.load().coins === 3000 && store.load().wool === 200);
+  });
+  test('M11 来访概率、冷却、过期拒购与折扣', () => {
+    let time = 1000;
+    const store = memoryStore(() => time), cfg = D.SHEPHERD_CONFIG;
+    const trigger = roll => Shop.shouldTriggerShepherd(store.load(), cfg, time, () => roll);
+    check(trigger(.24) && !trigger(.25));
+    const visit = store.spawnShepherdVisit(() => 0).shepherdVisit;
+    check(visit.offers.length === 4 && visit.offers[0].tag === '有缘 85折');
+    check(visit.offers[0].coins === 510 && visit.offers[0].wool === 31);
+    check(Shop.isShepherdActive(visit,time) && !trigger(0));
+    check(!store.buyShepherdOffer(visit.offers[0].offerId).ok);
+    time = visit.expiresAt;
+    check(!store.load().shepherdVisit && !store.buyShepherdOffer(visit.offers[0].offerId).ok);
+    check(!trigger(0) && store.tickShepherdCooldown().shepherdCooldown === 1);
+    check(!trigger(0) && store.tickShepherdCooldown().shepherdCooldown === 0 && trigger(0));
+    check(store.spawnShepherdVisit(() => .5).shepherdVisit.offers[0].tag === '有缘 9折');
+    check(!store.clearShepherdVisit().shepherdVisit);
+  });
+  test('M11 换购只扣一次，隐藏装饰可分牧场摆放和收回', () => {
+    const store = memoryStore(() => 1000);
+    store.unlockAllLevels(); store.addCoins(3000); store.addWool(200);
+    const visit = store.spawnShepherdVisit(() => 0).shepherdVisit;
+    const [sheep,decor] = visit.offers;
+    check(!store.buyShepherdOffer('unknown').ok);
+    check(store.buyShepherdOffer(sheep.offerId).save.sheepInventory[sheep.itemId].status === 'owned');
+    const bought = store.buyShepherdOffer(decor.offerId);
+    check(bought.ok && bought.save.decorOwned.includes(decor.itemId));
+    check(!store.buyShepherdOffer(decor.offerId).ok && store.load().coins === 3000-sheep.coins-decor.coins);
+    store.placeDecoration(decor.itemId,.4,.66,'orchard');
+    check(store.load().decorPlacedByPasture.orchard[0].id === decor.itemId);
+    check(store.removeDecoration(decor.itemId,'orchard').decorOwned.includes(decor.itemId));
+    const other = visit.offers[2];
+    store.buyDecoration(other.itemId,{allowHidden:true});
+    check(!store.buyShepherdOffer(other.offerId).ok);
+  });
+  test('M11 集齐限定后改售补给，旅人商品随机变化', () => {
+    const store = memoryStore(() => 2000);
+    store.addCoins(5000); store.addWool(300);
+    catalog.filter(s => s.rarity === 'hidden').forEach(s => store.unlockSheep(s.id));
+    D.DECORATIONS.filter(d => d.hidden).forEach(d => store.buyDecoration(d.id,{allowHidden:true}));
+    const visit = store.spawnShepherdVisit(() => 0).shepherdVisit;
+    check(visit.offers.map(o=>o.offerId).join() === 'bundle-starlight,bundle-decor-gift,curio-wool');
+    const before = store.load();
+    const result = store.buyShepherdOffer('curio-wool');
+    check(result.ok && result.save.coins === before.coins-140 && result.save.wool === before.wool+10);
+    check(!store.buyShepherdOffer('curio-wool').ok);
+    check(store.spawnShepherdVisit(() => .5).shepherdVisit.offers[2].offerId === 'curio-coins');
+    check(store.spawnShepherdVisit(() => .99).shepherdVisit.offers[2].discount === .75);
+  });
+  test('M10 概率礼盒、直接兑换、果园分牧场、昼夜与里程碑', () => {
+    const rng = seeded(20261010);
+    let coins = 0, wool = 0, nrSheep = 0, hiddenSheep = 0;
+    for (let i = 0; i < 2000; i++) {
+      const r = E.drawGiftBoxReward(catalog, {}, D.GIFT_BOX_CONFIG, rng);
+      if (r.kind === 'coins') coins++;
+      else if (r.kind === 'wool') wool++;
+      else if (r.kind === 'sheep' && r.sheep.rarity === 'hidden') hiddenSheep++;
+      else if (r.kind === 'sheep') nrSheep++;
+    }
+    check(coins > wool && wool > nrSheep && nrSheep > hiddenSheep && hiddenSheep > 20 && hiddenSheep < 160,
+      [coins, wool, nrSheep, hiddenSheep].join('/'));
+    const first = E.drawGiftBoxReward(catalog, {}, D.GIFT_BOX_CONFIG, seeded(1),
+      { guaranteedSheep: true, preferNormal: true });
+    check(first.kind === 'sheep' && first.sheep.rarity === 'normal');
+    const store = memoryStore();
+    check(store.setActivePasture('orchard').activePasture === 'meadow');
+    store.unlockAllLevels();
+    check(store.setActivePasture('orchard').activePasture === 'orchard');
+    check(store.setPastureTime('night').pastureTime === 'night');
+    check(!store.exchangeSheep('cloud').ok);
+    store.addCoins(260); store.addWool(15);
+    const bought = store.exchangeSheep('cloud');
+    check(bought.ok && bought.save.coins === 20 && bought.save.wool === 3);
+    store.unlockSheep('wool'); store.unlockSheep('bell'); store.unlockSheep('golden');
+    store.unlockSheep('night'); store.unlockSheep('berry');
+    store.placeOnPasture('cloud', 0, 'meadow');
+    store.placeOnPasture('wool', 1, 'meadow');
+    store.placeOnPasture('bell', 2, 'meadow');
+    store.placeOnPasture('golden', 3, 'meadow');
+    store.placeOnPasture('night', 4, 'meadow');
+    store.placeOnPasture('berry', 0, 'orchard');
+    const bonus = H.computePastureBonus(catalog, store.load(), D.PASTURE_CONFIG);
+    check(bonus.grazingCount === 6 && Math.abs(bonus.scoreRatio - (5*0.04 + 0.10)) < 1e-8);
+    store.addCoins(100);
+    store.buyDecoration('picnic');
+    store.placeDecoration('picnic', 0.3, 0.7, 'meadow');
+    store.placeDecoration('picnic', 0.7, 0.6, 'orchard');
+    const d = store.load().decorPlacedByPasture;
+    check(d.meadow.length === 1 && d.orchard.length === 1 && d.meadow[0].x !== d.orchard[0].x);
+    store.recordLevelResult(1, 3); store.recordLevelResult(2, 3);
+    check(!store.claimMilestone(15).ok && store.claimMilestone(6).ok && !store.claimMilestone(6).ok);
+    const mysticSim = P.createSimulation({ sheepIds: ['night'], sheepMeta: { night: { personality: 'mystic' } }, rng: seeded(9) });
+    P.stepSimulation(mysticSim, 0.05, { pastureTime: 'night', sheepMeta: { night: { personality: 'mystic' } } });
+    const nightSpeed = mysticSim.actors[0].speed;
+    P.stepSimulation(mysticSim, 0.05, { pastureTime: 'morning', sheepMeta: { night: { personality: 'mystic' } } });
+    check(nightSpeed > mysticSim.actors[0].speed);
+  });
+  test('入门关易上手，策略胜率逐步下降，后三关策略优势达标', () => {
+    const rates = dualBotStats.map(s => s.strategyPass);
+    check(rates.length === 12 && rates[0] >= .90 && dualBotStats[0].novicePass >= .60);
+    check(rates[4] >= .35 && rates[4] <= .78 && rates[0] > rates[4]);
+    check(rates.slice(1,5).every((rate,i) => rate <= rates[i]+.03), rates.slice(0,5).join());
+    check(dualBotStats.slice(2,5).every(s => s.gap >= (s.levelId === 5 ? .25 : .18)));
+    check(dualBotStats.slice(5).every(s => s.strategyPass >= .42 && s.strategyPass <= .92 && s.gap >= .18));
+  });
+  test('策略机器人三星率前五关严格递减，果园章整体递减', () => {
+    const threeStars = dualBotStats.map(s => s.strategyThreeStarRate);
+    check(threeStars.length === 12 && threeStars.slice(1,5).every((rate,i) => threeStars[i] > rate),
+      threeStars.slice(0,5).map(percent).join(' → '));
+    check(threeStars[6] > threeStars[11] && threeStars[11] >= .15 && threeStars[11] <= .35,
+      percent(threeStars[6]) + ' → ' + percent(threeStars[11]));
+  });
+  const wolfStats = [];
+  const bounds = {
+    defense: { normal:[50,72], rare:[30,55], hidden:[15,40], empty:[55,78] },
+    rescue: { normal:[45,68], rare:[28,52], hidden:[15,38] }
+  };
+  function wolfGame(battle, seed) {
+    const pool = types.slice(0,battle.tileCount), rng = seeded(seed);
+    const damage = (step, index) => W.computeStepDamage(step,index,C.combat).damage;
+    let board = E.createBoard(7,7,pool,rng,battle), hp = battle.hp;
+    for (let turn=0; turn<battle.moves && hp>0; turn++) {
+      const moves = E.findValidMoves(board, plan => damage(plan,0));
+      const best = moves.reduce((a,b) => b.score > a.score ? b : a);
+      const out = E.resolveSwap(board,best.a,best.b,pool,D.SCORING,rng);
+      check(out.valid && best.score === damage(out.steps[0],0), '首轮伤害不符');
+      out.steps.forEach((step,i) => { hp -= damage(step,i); });
+      board = out.board;
+    }
+    return hp <= 0;
+  }
+  for (const [kind, tiers] of Object.entries(bounds)) {
+    const title = kind === 'defense' ? '防守' : '营救';
+    const rates = {};
+    for (const [rarity,[low,high]] of Object.entries(tiers)) {
+      const sheep = catalog.find(s => s.rarity === rarity);
+      const label = sheep?.rarityLabel ?? '空场';
+      test(title + ' · ' + label + '胜率', () => {
+        const battle = kind === 'defense' ? W.buildDefenseBattle(rarity,C) :
+          W.buildRescueBattle(sheep,C);
+        let wins = 0;
+        for (let i=0; i<games; i++) if (wolfGame(battle,20260301+i)) wins++;
+        const winRate = wins/games;
+        rates[rarity] = winRate;
+        wolfStats.push({ kind, rarity, hp:battle.hp, games, wins, winRate });
+        const tr = document.createElement('tr');
+        for (const value of [title,label,battle.hp,percent(winRate),low+'%–'+high+'%']) {
+          const td = document.createElement('td');
+          td.textContent = value;
+          tr.append(td);
+        }
+        document.getElementById('wolfTable').append(tr);
+        check(winRate >= low/100 && winRate <= high/100, percent(winRate));
+      });
+    }
+    test(title + '胜率随稀有度严格下降', () => check(rates.normal > rates.rare && rates.rare > rates.hidden));
+  }
+  const passed = cases.filter(c => c.passed).length, total = cases.length, failed = total - passed;
+  window.__SELFTEST_RESULT__ = { passed, failed, total, cases, dualBotStats, wolfStats };
+  document.getElementById('summary').textContent = 'PASS ' + passed + ' / ' + total + ' · FAIL ' + failed;
+});
+</script>
+</html>

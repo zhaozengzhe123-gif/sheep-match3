@@ -1,0 +1,327 @@
+(() => {
+  const game = globalThis.SheepMatch3 = globalThis.SheepMatch3 || {};
+  const config = game.DATA.PASTURE_STAGE;
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+  function clampPoint(x, y, bounds = config.bounds) {
+    return { x: clamp(x, bounds.minX, bounds.maxX), y: clamp(y, bounds.minY, bounds.maxY) };
+  }
+  function getAffectionTier(points, levels = game.DATA.AFFECTION_LEVELS) {
+    const current = Number.isFinite(points) ? Math.max(0, points) : 0;
+    let index = 0;
+    while (index + 1 < levels.length && current >= levels[index + 1].min) index++;
+    const tier = levels[index], nextMin = levels[index+1]?.min ?? null;
+    return { ...tier, current, nextMin, progress: nextMin === null ? 1 : (current-tier.min)/(nextMin-tier.min) };
+  }
+  function perspectiveScale(y, bounds = config.bounds) {
+    return 0.84 + 0.24 * clamp((y - bounds.minY) / (bounds.maxY - bounds.minY), 0, 1);
+  }
+  function checkDecorOverlap(id, x, y, placedDecorations, decorDefs = game.DATA.DECORATIONS, minGap = 0.13) {
+    const ground = key => Boolean(decorDefs.find(d => d.id === key)?.ground);
+    return placedDecorations.some(p => p.id !== id && ground(p.id) === ground(id) &&
+      Math.hypot(p.x-x, p.y-y) < minGap);
+  }
+  function findOpenDecorSpot(id, placed, bounds = config.bounds, defs = game.DATA.DECORATIONS) {
+    for (const v of [0.32, 0.76, 0, 1]) {
+      for (const u of [0.5, 0.2, 0.8, 0, 1]) {
+        const x = bounds.minX + u*(bounds.maxX-bounds.minX);
+        const y = bounds.minY + v*(bounds.maxY-bounds.minY);
+        const clearAll = placed.every(p => p.id === id || Math.hypot(p.x-x, p.y-y) >= 0.16);
+        if (clearAll && !checkDecorOverlap(id,x,y,placed,defs)) return { x, y };
+      }
+    }
+    return clampPoint(0.5, 0.65, bounds);
+  }
+  function personality(meta, id) {
+    const key = meta?.[id]?.personality;
+    return typeof key === 'string' ? game.DATA.PERSONALITIES[key] : key;
+  }
+  function sortByDepth(items) {
+    return items.slice().sort((a,b) => a.y - b.y || a.id.localeCompare(b.id));
+  }
+  function shepherdPoint(bounds, rng) {
+    return {
+      x: bounds.minX + (bounds.maxX - bounds.minX) * (0.17 + rng() * 0.66),
+      y: bounds.minY + (bounds.maxY - bounds.minY) * (0.30 + rng() * 0.46)
+    };
+  }
+  function createShepherdActor(bounds = config.bounds, rng = Math.random) {
+    const { x, y } = shepherdPoint(bounds, rng);
+    return { id: 'shepherd', x, y, tx: x, ty: y, facing: x < 0.5 ? -1 : 1,
+      state: 'pause', timer: 1.6 + rng() * 2, phase: rng() * 6.28,
+      speed: 0.052 + rng() * 0.022, fxCooldown: 2 + rng() * 2 };
+  }
+  function greetShepherd(shepherd) {
+    if (!shepherd) return null;
+    Object.assign(shepherd, { state: 'wave', timer: 1.4, phase: 0 });
+    return { x: shepherd.x, y: shepherd.y, symbol: '✨' };
+  }
+  function stepShepherd(shepherd, dt, options = {}) {
+    const { bounds = config.bounds, rng = Math.random, placedDecorations = [], actors = [], reducedMotion } = options;
+    const a = shepherd, fx = [];
+    if (!a) return fx;
+    const elapsed = clamp(dt, 0, 0.05);
+    a.timer -= elapsed;
+    a.fxCooldown -= elapsed;
+    if (!reducedMotion) a.phase += elapsed * (a.state === 'stroll' ? 10 : a.state === 'wave' ? 14 : 2);
+    if (a.state === 'stroll') {
+      const dx = a.tx - a.x, dy = a.ty - a.y;
+      const distance = Math.hypot(dx, dy), stride = elapsed * a.speed;
+      if (dx) a.facing = dx > 0 ? -1 : 1;
+      if (distance <= stride) {
+        a.x = a.tx;
+        a.y = a.ty;
+        a.state = 'pause';
+        a.timer = 2.4 + rng() * 3.2;
+      } else {
+        a.x += dx * stride / distance;
+        a.y += dy * stride / distance;
+      }
+    } else {
+      if (!reducedMotion && a.fxCooldown <= 0) {
+        fx.push({ x: a.x, y: a.y, symbol: rng() < 0.5 ? '✨' : '🎒' });
+        a.fxCooldown = 3 + rng() * 4;
+      }
+      if (a.timer <= 0) {
+        a.state = 'pause';
+        a.timer = 1;
+        for (let i = 0; i < 10; i++) {
+          let { x, y } = shepherdPoint(bounds, rng);
+          if (Math.hypot(a.x-x, a.y-y) < 0.1) {
+            x = bounds.minX + (bounds.maxX - bounds.minX) * (a.x < (bounds.minX + bounds.maxX)/2 ? 0.8 : 0.2);
+          }
+          if (placedDecorations.some(d => Math.hypot(d.x-x, d.y-y) < 0.11)) continue;
+          Object.assign(a, { tx: x, ty: y, state: 'stroll' });
+          break;
+        }
+      }
+    }
+    // Keep the visitor on his own route even when sheep are called across it.
+    for (const sheep of actors) {
+      if (sheep.state === 'house_rest') continue;
+      const dx = a.x - sheep.x, dy = a.y - sheep.y, distance = Math.hypot(dx, dy);
+      const push = Math.max(0, 0.14 - distance) * elapsed * 1.6;
+      if (!push) continue;
+      const offsetX = distance ? dx * push / distance : push;
+      const offsetY = distance ? dy * push / distance : 0;
+      Object.assign(sheep, clampPoint(sheep.x - offsetX, sheep.y - offsetY, bounds));
+    }
+    Object.assign(a, clampPoint(a.x, a.y, bounds));
+    return fx;
+  }
+  function createSimulation({ sheepIds, placedDecorations = [], woolReadyAt, nowMs = 0,
+    bounds = config.bounds, sheepMeta = {}, hasShepherd = false, rng = Math.random }) {
+    const actors = sheepIds.filter(Boolean).map((id, i, ids) => {
+      const x = bounds.minX + (bounds.maxX - bounds.minX) * (i + 0.5) / ids.length;
+      const y = bounds.minY + (bounds.maxY - bounds.minY) * (i % 2 ? 0.78 : 0.32);
+      const timer = 1 + i * 0.52 + rng(), phase = rng() * 6.28, baseSpeed = 0.075 + rng() * 0.04;
+      return { id, x, y, tx: x, ty: y, facing: x < 0.5 ? -1 : 1, state: 'graze',
+        timer, phase, baseSpeed, speed: baseSpeed * (personality(sheepMeta,id)?.speedMul ?? 1),
+        decorId: null, chaseTargetId: null, woolReady: (woolReadyAt?.[id] ?? Infinity) <= nowMs,
+        fxCooldown: 0.6 + rng() * 2, socialAt: nowMs };
+    });
+    const shepherd = hasShepherd ? createShepherdActor(bounds, rng) : null;
+    return { actors, shepherd, sheepMeta, placedDecorations, bounds, rng, nowMs, woolReadyAt };
+  }
+  function petActor(sim, id) {
+    const a = sim.actors.find(actor => actor.id === id);
+    if (!a) return null;
+    Object.assign(a, { state: 'excited', timer: 1.25, phase: 0, decorId: null, chaseTargetId: null });
+    return { x: a.x, y: a.y, symbol: '💕' };
+  }
+  function nearest(sim, x, y, meta) {
+    const distance = a => Math.hypot(a.x - x, a.y - y) / (personality(meta,a.id)?.callPriority || 1);
+    return sim.actors.filter(a => a.state !== 'excited' && a.state !== 'house_rest').sort((a,b) => distance(a) - distance(b));
+  }
+  function direct(a, x, y, bounds, decorId = null) {
+    const p = clampPoint(x, y, bounds);
+    Object.assign(a, { tx: p.x, ty: p.y, decorId, chaseTargetId: null, timer: 0, state: decorId ? 'to_decor' : 'walk' });
+  }
+  function callActorsTo(sim, x, y, bounds = sim.bounds, sheepMeta = sim.sheepMeta) {
+    const p = clampPoint(x, y, bounds);
+    const list = nearest(sim, p.x, p.y, sheepMeta).slice(0, 2);
+    const gap = list.length === 2 ? Math.min(0.15, bounds.maxX - bounds.minX) : 0;
+    const left = clamp(p.x - gap/2, bounds.minX, bounds.maxX - gap);
+    list.sort((a,b) => a.x-b.x).forEach((a,i) => direct(a, left + i*gap, p.y, bounds));
+    return list.map(a => a.id);
+  }
+  function inspect(a, d, bounds) {
+    const sign = d.x > (bounds.minX + bounds.maxX)/2 ? -1 : 1;
+    direct(a, d.id === 'house' ? d.x : d.x + sign * 0.115, d.y + 0.035, bounds, d.id);
+  }
+  function attractToDecor(sim, decor, bounds = sim.bounds) {
+    const a = nearest(sim, decor.x, decor.y)[0];
+    if (!a) return null;
+    inspect(a, decor, bounds);
+    return a.id;
+  }
+  const calm = a => a.state === 'graze' || a.state === 'walk';
+  function stepSimulation(sim, dt, options = {}) {
+    const elapsed = clamp(dt, 0, 0.05);
+    const { bounds = sim.bounds, sheepMeta = sim.sheepMeta, rng = sim.rng, nowMs = sim.nowMs + elapsed * 1000, reducedMotion = false,
+      placedDecorations = sim.placedDecorations, woolReadyAt = sim.woolReadyAt, pastureTime = 'morning',
+      pastureId = 'meadow', pastureWeather = 'clear',
+      socialDistance = config.socialDistance, socialCooldownMs = config.socialCooldownMs } = options;
+    const { actors } = sim, fx = [];
+    const timerStep = reducedMotion ? Math.max(0, (nowMs - sim.nowMs)/1000) : elapsed;
+    Object.assign(sim, { sheepMeta, nowMs, placedDecorations, woolReadyAt });
+    function emit(a, symbol) { fx.push({ x: a.x, y: a.y, symbol }); }
+    function rest(a) {
+      Object.assign(a, { state: 'graze', decorId: null, chaseTargetId: null, timer: 2 + rng()*3, fxCooldown: 0.8 + rng() });
+    }
+    function grazeActivity(a) {
+      const personalityId = sheepMeta?.[a.id]?.personality;
+      const nap = 0.12 + (personalityId === 'sleepy' ? 0.22 : 0) +
+        (pastureTime === 'night' || pastureWeather === 'rain' ? 0.16 : 0);
+      const playful = ['lively', 'clingy'].includes(personalityId) && pastureWeather === 'clear';
+      const roll = rng();
+      if (roll < nap) {
+        Object.assign(a, { state: 'nap', timer: 3.4 + rng()*2 });
+        emit(a, '💤');
+      } else if (roll < nap + (playful ? 0.32 : 0.13)) {
+        Object.assign(a, { state: 'roll', timer: 1.4, phase: 0 });
+        emit(a, '🌼');
+      } else return false;
+      return true;
+    }
+    function runTo(a) {
+      const angle = rng() * Math.PI * 2;
+      const dx = Math.cos(angle)*0.27, dy = Math.sin(angle)*0.27;
+      // Turn back into the pasture instead of running in place at a corner.
+      const p = clampPoint(a.x + dx, a.y + dy, bounds);
+      const target = Math.hypot(p.x-a.x, p.y-a.y) < 0.1 ? clampPoint(a.x-dx, a.y-dy, bounds) : p;
+      a.tx = target.x;
+      a.ty = target.y;
+    }
+    function meet(a, b) {
+      const roll = rng(), mid = { x: (a.x+b.x)/2, y: (a.y+b.y)/2 };
+      a.socialAt = b.socialAt = nowMs + socialCooldownMs;
+      if (roll < 0.45) {
+        const gap = Math.min(0.075, (bounds.maxX - bounds.minX)/2);
+        const x = bounds.minX + gap + rng()*(bounds.maxX - bounds.minX - 2*gap);
+        const y = bounds.minY + rng()*(bounds.maxY - bounds.minY);
+        const offset = a.x <= b.x ? gap : -gap;
+        Object.assign(a, { state: 'pair_walk', tx: x-offset, ty: y, timer: 6 });
+        Object.assign(b, { state: 'pair_walk', tx: x+offset, ty: y, timer: 6 });
+        emit(mid, '🎶');
+      } else if (roll < 0.70) {
+        const timer = 2.6 + rng();
+        Object.assign(a, { state: 'chase', timer, chaseTargetId: null });
+        Object.assign(b, { state: 'chase', timer, chaseTargetId: a.id, tx: a.x, ty: a.y });
+        runTo(a);
+        emit(mid, '💨');
+      } else {
+        a.state = b.state = 'social';
+        a.timer = b.timer = 1.9;
+        a.facing = b.x >= a.x ? -1 : 1;
+        b.facing = -a.facing;
+        emit(mid, '💕');
+      }
+    }
+    for (const a of actors) {
+      const traits = personality(sheepMeta, a.id);
+      const nightActive = pastureTime === 'night' && sheepMeta?.[a.id]?.personality === 'mystic';
+      a.speed = a.baseSpeed * (traits?.speedMul ?? 1) * (nightActive ? 1.18 : 1);
+      a.woolReady = (woolReadyAt?.[a.id] ?? Infinity) <= nowMs;
+      a.timer = Math.max(0, a.timer - timerStep);
+      a.fxCooldown -= timerStep;
+      const decor = placedDecorations.find(d => d.id === a.decorId);
+      if (a.decorId && !decor) rest(a);
+      if (a.state === 'house_rest') {
+        Object.assign(a, clampPoint(decor.x, decor.y + 0.035, bounds));
+        if (!a.timer) {
+          rest(a);
+          emit(a, '✨');
+        }
+        continue;
+      }
+      const chasing = a.state === 'chase', paired = a.state === 'pair_walk';
+      if ((chasing || paired) && !a.timer) {
+        rest(a);
+        continue;
+      }
+      if (chasing && a.chaseTargetId) {
+        const runner = actors.find(b => b.id === a.chaseTargetId);
+        if (runner?.state !== 'chase') {
+          rest(a);
+          continue;
+        }
+        a.tx = runner.x;
+        a.ty = runner.y;
+      }
+      if (a.state === 'walk' || a.state === 'to_decor' || paired || chasing) {
+        if (decor) inspect(a, decor, bounds);
+        const dx = a.tx - a.x, dy = a.ty - a.y, distance = Math.hypot(dx,dy);
+        const speed = paired ? 0.12 : chasing ? (a.chaseTargetId ? 0.19 : 0.16) : a.speed;
+        const stride = reducedMotion ? distance : elapsed * speed;
+        if (Math.abs(dx) > 0.001) a.facing = dx > 0 ? -1 : 1;
+        a.phase += elapsed * (chasing ? 17 : paired ? 13 : 10);
+        // A friend may already occupy the destination. Finish the approach
+        // beside them instead of continually walking against separation.
+        const crowded = !chasing && !paired && decor?.id !== 'house' && distance < 0.13 && actors.some(b => b !== a &&
+          Math.hypot(b.x-a.tx, b.y-a.ty) < 0.12);
+        if (distance <= stride + 0.001 || crowded) {
+          if (!crowded) {
+            a.x = a.tx;
+            a.y = a.ty;
+          }
+          if (chasing) {
+            if (!a.chaseTargetId) runTo(a);
+          } else if (decor?.id === 'house') {
+            a.state = 'house_rest';
+            a.timer = 3.6;
+            emit(a, '💤');
+          } else if (decor) {
+            a.state = 'decor_idle';
+            a.timer = 3;
+            a.facing = decor.x > a.x ? -1 : 1;
+            emit(a, decor.fx ?? game.DATA.DECORATIONS.find(d => d.id === decor.id)?.fx ?? '✨');
+          } else rest(a);
+        } else {
+          a.x += dx * stride / distance;
+          a.y += dy * stride / distance;
+        }
+      } else {
+        a.phase += elapsed * (a.state === 'excited' ? 13 : 2);
+        if (!reducedMotion && a.state === 'graze' && a.fxCooldown <= 0) {
+          const local = pastureId === 'orchard' ? (rng() < 0.5 ? '🍎' : '🐝') : '🍀';
+          emit(a, nightActive ? '⭐' : traits?.idleFx && rng() < 0.35 ? traits.idleFx : local);
+          a.fxCooldown = nightActive ? 2 + rng() * 1.5 : 3 + rng()*2;
+        }
+        if (a.timer <= 0) {
+          if (reducedMotion || ['excited','social','nap','roll'].includes(a.state)) rest(a);
+          else if (a.state === 'graze' && placedDecorations.length && rng() < 0.4) {
+            const favorites = placedDecorations.filter(d => traits?.preferredDecor?.includes(d.id));
+            const others = placedDecorations.filter(d => !favorites.includes(d));
+            const pool = favorites.length && (!others.length || rng() < 0.7) ? favorites : others;
+            inspect(a, pool[Math.floor(rng() * pool.length)], bounds);
+          } else if (a.state !== 'graze' || !grazeActivity(a)) {
+            direct(a, bounds.minX + rng()*(bounds.maxX-bounds.minX),
+              bounds.minY + rng()*(bounds.maxY-bounds.minY), bounds);
+          }
+        }
+      }
+    }
+    for (let i = 0; i < actors.length; i++) {
+      for (let j = i + 1; j < actors.length; j++) {
+        const a = actors[i], b = actors[j];
+        if (a.state === 'house_rest' || b.state === 'house_rest') continue;
+        const dx = b.x - a.x, dy = b.y - a.y, distance = Math.hypot(dx,dy);
+        if (!reducedMotion && distance <= socialDistance && calm(a) && calm(b) && nowMs >= Math.max(a.socialAt,b.socialAt)) {
+          meet(a, b);
+        }
+        const push = Math.max(0, 0.145 - distance) * (reducedMotion ? 0.5 : elapsed * 2);
+        if (push) {
+          const px = distance ? dx * push / distance : push, py = distance ? dy * push / distance : 0;
+          Object.assign(a, clampPoint(a.x-px, a.y-py, bounds));
+          Object.assign(b, clampPoint(b.x+px, b.y+py, bounds));
+        }
+      }
+    }
+    if (sim.shepherd) fx.push(...stepShepherd(sim.shepherd, elapsed,
+      { bounds, rng, actors, placedDecorations, reducedMotion }));
+    return { actors, fx };
+  }
+  game.Pasture = { createShepherdActor, greetShepherd, stepShepherd,
+    getAffectionTier, perspectiveScale, checkDecorOverlap, findOpenDecorSpot,
+    clampPoint, sortByDepth, createSimulation, stepSimulation, petActor, callActorsTo, attractToDecor };
+})();
