@@ -139,7 +139,7 @@
   let harvestGreeting = false, invalidStreak = 0, pendingRaid = false;
   const pasture = game.PastureView.createPastureView({
     store, home, show, picker, visit, openWarehouse, startTicker, onOnboardingChange: renderOnboarding,
-    openShepherd: openShepherdShop,
+    openShepherd: openShepherdShop, openRescue: rescue,
     session: { get save() { return save; }, set save(value) { save = value; } },
     ui: { $, modal, motion, node, button, illustrated, avatar, sheepRow }
   });
@@ -209,17 +209,11 @@
     pasture.render();
     mobileTab('pasture');
     const lost = captured(), left = save.wolfState.rescueChances;
-    $('wolfMarker').hidden = !lost.length;
-    $('hint').hidden = !!lost.length;
-    $('hint').textContent = !owned().length ? '摘满三颗星开礼盒，或攒资源邀请第一只小羊！' :
-      owned().some(s => !grazing(s)) ? '点击「📦 仓库」，让休息的小羊来晒太阳' : '点点小羊，听听它想说什么';
-    if (lost.length) {
-      const icons = node('span', '', 'prisoners');
-      icons.append(wolfAvatar());
-      icons.append(...lost.map(avatar));
-      $('wolfMarker').replaceChildren(icons, node('span', left ? '剩余 ' + left + ' 次营救机会' :
-        '机会已用完 · 击退下次来袭解锁 3 次'), '›');
-    }
+    $('hint').hidden = false;
+    $('hint').textContent = lost.length
+      ? (left ? '大灰狼押着小羊闯进牧场啦！点击牧场里的大灰狼发起营救' : '营救机会已用完 · 闯关击退下次来袭的大灰狼可解锁 3 次')
+      : !owned().length ? '摘满三颗星开礼盒，或攒资源邀请第一只小羊！' :
+        owned().some(s => !grazing(s)) ? '点击「📦 仓库」，让休息的小羊来晒太阳' : '点点小羊，听听它想说什么';
     updateTimers();
     const totalStars = Object.values(save.levelStars).reduce((a,b) => a+b, 0);
     $('starCount').textContent = '★ ' + totalStars + ' / ' + (LEVELS.length * 3);
@@ -242,7 +236,7 @@
     for (const id of ['openWarehouse', 'managePasture', 'continue']) $(id).classList.remove('guide-pulse');
     card.hidden = true;
     card.replaceChildren();
-    $('hint').hidden = !$('wolfMarker').hidden;
+    $('hint').hidden = false;
     if (!step) return;
     if (step === 'complete') {
       const res = store.claimOnboardingReward();
@@ -954,7 +948,7 @@
     }
     if (defense) {
       audio.lose();
-      const message = lost ? '空场防守失败 · 已刷新 5 次营救机会，点击首页小狼开始营救！' : '空场练习结束，牧场没有损失。';
+      const message = lost ? '空场防守失败 · 已刷新 5 次营救机会，点击牧场里的大灰狼开始营救！' : '空场练习结束，牧场没有损失。';
       return show('大灰狼突破了防线', [wolfAvatar(), node('p', message)], [backHome()]);
     }
     if (won) {
@@ -1132,9 +1126,10 @@
     const demo = layout.map((row,r) => [...row].map((i,c) =>
       ({ uid:r*7+c+1, type:TILES[i].id, special:null, mud:0 })));
     if (lesson.shape) {
-      demo[2][3].type = 'berry';
-      for (const c of lesson.shape) demo[3][c].type = 'berry';
-      if (lesson.stem) demo[4][3].type = demo[5][3].type = 'berry';
+      const shapeType = TILES[5].id; // The layout above uses only the first five colors.
+      demo[2][3].type = shapeType;
+      for (const c of lesson.shape) demo[3][c].type = shapeType;
+      if (lesson.stem) demo[4][3].type = demo[5][3].type = shapeType;
     } else {
       lesson.pair.forEach((special,i) => {
         const tile = demo[3][2+i];
@@ -1531,7 +1526,6 @@
   $('openWarehouse').onclick = () => openWarehouse();
   $('openShop').onclick = () => pasture.shop();
   $('continue').onclick = () => startLevel(LEVELS[save.unlockedLevel-1]);
-  $('wolfMarker').onclick = rescue;
   function updateDevStatus() {
     if (!DATA.DEV_MODE) return;
     const { rescueChances, cooldownGames } = save.wolfState;
@@ -1616,7 +1610,7 @@
     devButton('clearChances', () => {
       store.setRescueChances(0);
       home();
-      devToast('营救机会已归零。小狼入口锁定，击退下次来袭可解锁 3 次。');
+      devToast('营救机会已归零。牧场里的大灰狼已锁定营救，击退下次来袭可解锁 3 次。');
     });
     devButton('rescueWin', () => quickRescue(true));
     devButton('rescueLoss', () => quickRescue(false));

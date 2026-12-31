@@ -1,6 +1,7 @@
 (() => {
   const game = globalThis.SheepMatch3 = globalThis.SheepMatch3 || {};
   const config = game.DATA.PASTURE_STAGE;
+  const nightTime = game.DATA.PASTURE_TIMES.at(-1).id;
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
   function clampPoint(x, y, bounds = config.bounds) {
     return { x: clamp(x, bounds.minX, bounds.maxX), y: clamp(y, bounds.minY, bounds.maxY) };
@@ -37,6 +38,49 @@
   }
   function sortByDepth(items) {
     return items.slice().sort((a,b) => a.y - b.y || a.id.localeCompare(b.id));
+  }
+  function wolfPoint(bounds, rng) {
+    return {
+      x: bounds.minX + (bounds.maxX - bounds.minX) * (0.72 + rng() * 0.08),
+      y: bounds.minY + (bounds.maxY - bounds.minY) * (0.16 + rng() * 0.16)
+    };
+  }
+  function createWolfActor(bounds = config.bounds, rng = Math.random) {
+    const { x, y } = wolfPoint(bounds, rng);
+    return { id: 'wolf', x, y, tx: x, ty: y, facing: 1, state: 'gloat',
+      timer: 1.8 + rng() * 2, phase: rng() * 6.28, speed: 0.032 + rng() * 0.012, fxCooldown: 2.2 + rng() * 2.2 };
+  }
+  function stepWolf(wolfActor, dt, options = {}) {
+    const { bounds = config.bounds, rng = Math.random, actors = [], reducedMotion } = options;
+    const a = wolfActor, fx = [];
+    if (!a) return fx;
+    const elapsed = clamp(dt, 0, 0.05);
+    a.facing = 1;
+    if (!reducedMotion) a.phase += elapsed * (a.state === 'prowl' ? 8 : 2);
+    a.fxCooldown -= elapsed;
+    if (a.state === 'prowl') {
+      const dx = a.tx - a.x, dy = a.ty - a.y;
+      const distance = Math.hypot(dx, dy), stride = elapsed * a.speed;
+      if (distance <= stride) {
+        Object.assign(a, { x: a.tx, y: a.ty, state: 'gloat', timer: 2.4 + rng() * 2.6 });
+      } else {
+        a.x += dx * stride / distance;
+        a.y += dy * stride / distance;
+      }
+    } else {
+      if (!reducedMotion && a.fxCooldown <= 0) {
+        fx.push({ x: a.x, y: a.y, symbol: rng() < 0.5 ? '😈' : '💧' });
+        a.fxCooldown = 3 + rng() * 3;
+      }
+      a.timer -= elapsed;
+      if (a.timer <= 0) {
+        const { x, y } = wolfPoint(bounds, rng);
+        Object.assign(a, { tx: x, ty: y, state: 'prowl' });
+      }
+    }
+    Object.assign(a, clampPoint(a.x, a.y, bounds));
+    repelSheep(a, actors, bounds, 0.19, elapsed * 3);
+    return fx;
   }
   function shepherdPoint(bounds, rng) {
     return {
@@ -89,27 +133,31 @@
           if (Math.hypot(a.x-x, a.y-y) < 0.1) {
             x = bounds.minX + (bounds.maxX - bounds.minX) * (a.x < (bounds.minX + bounds.maxX)/2 ? 0.8 : 0.2);
           }
+          if (options.wolf && Math.hypot(options.wolf.x-x, options.wolf.y-y) < 0.16) continue;
           if (placedDecorations.some(d => Math.hypot(d.x-x, d.y-y) < 0.11)) continue;
           Object.assign(a, { tx: x, ty: y, state: 'stroll' });
           break;
         }
       }
     }
-    // Keep the visitor on his own route even when sheep are called across it.
+    repelSheep(a, actors, bounds, 0.14, elapsed * 1.6);
+    Object.assign(a, clampPoint(a.x, a.y, bounds));
+    return fx;
+  }
+  // Grass calls only steer grazing sheep. Visitors stay on their own routes.
+  function repelSheep(a, actors, bounds, radius, strength) {
     for (const sheep of actors) {
       if (sheep.state === 'house_rest') continue;
       const dx = a.x - sheep.x, dy = a.y - sheep.y, distance = Math.hypot(dx, dy);
-      const push = Math.max(0, 0.14 - distance) * elapsed * 1.6;
+      const push = Math.max(0, radius - distance) * strength;
       if (!push) continue;
       const offsetX = distance ? dx * push / distance : push;
       const offsetY = distance ? dy * push / distance : 0;
       Object.assign(sheep, clampPoint(sheep.x - offsetX, sheep.y - offsetY, bounds));
     }
-    Object.assign(a, clampPoint(a.x, a.y, bounds));
-    return fx;
   }
   function createSimulation({ sheepIds, placedDecorations = [], woolReadyAt, nowMs = 0,
-    bounds = config.bounds, sheepMeta = {}, hasShepherd = false, rng = Math.random }) {
+    bounds = config.bounds, sheepMeta = {}, hasShepherd = false, hasWolf = false, rng = Math.random }) {
     const actors = sheepIds.filter(Boolean).map((id, i, ids) => {
       const x = bounds.minX + (bounds.maxX - bounds.minX) * (i + 0.5) / ids.length;
       const y = bounds.minY + (bounds.maxY - bounds.minY) * (i % 2 ? 0.78 : 0.32);
@@ -120,7 +168,8 @@
         fxCooldown: 0.6 + rng() * 2, socialAt: nowMs };
     });
     const shepherd = hasShepherd ? createShepherdActor(bounds, rng) : null;
-    return { actors, shepherd, sheepMeta, placedDecorations, bounds, rng, nowMs, woolReadyAt };
+    const wolf = hasWolf ? createWolfActor(bounds, rng) : null;
+    return { actors, shepherd, wolf, sheepMeta, placedDecorations, bounds, rng, nowMs, woolReadyAt };
   }
   function petActor(sim, id) {
     const a = sim.actors.find(actor => actor.id === id);
@@ -171,7 +220,7 @@
     function grazeActivity(a) {
       const personalityId = sheepMeta?.[a.id]?.personality;
       const nap = 0.12 + (personalityId === 'sleepy' ? 0.22 : 0) +
-        (pastureTime === 'night' || pastureWeather === 'rain' ? 0.16 : 0);
+        (pastureTime === nightTime || pastureWeather === 'rain' ? 0.16 : 0);
       const playful = ['lively', 'clingy'].includes(personalityId) && pastureWeather === 'clear';
       const roll = rng();
       if (roll < nap) {
@@ -219,7 +268,7 @@
     }
     for (const a of actors) {
       const traits = personality(sheepMeta, a.id);
-      const nightActive = pastureTime === 'night' && sheepMeta?.[a.id]?.personality === 'mystic';
+      const nightActive = pastureTime === nightTime && sheepMeta?.[a.id]?.personality === 'mystic';
       a.speed = a.baseSpeed * (traits?.speedMul ?? 1) * (nightActive ? 1.18 : 1);
       a.woolReady = (woolReadyAt?.[a.id] ?? Infinity) <= nowMs;
       a.timer = Math.max(0, a.timer - timerStep);
@@ -318,10 +367,11 @@
       }
     }
     if (sim.shepherd) fx.push(...stepShepherd(sim.shepherd, elapsed,
-      { bounds, rng, actors, placedDecorations, reducedMotion }));
+      { bounds, rng, actors, placedDecorations, reducedMotion, wolf: sim.wolf }));
+    if (sim.wolf) fx.push(...stepWolf(sim.wolf, elapsed, { bounds, rng, actors, reducedMotion }));
     return { actors, fx };
   }
-  game.Pasture = { createShepherdActor, greetShepherd, stepShepherd,
+  game.Pasture = { createWolfActor, stepWolf, createShepherdActor, greetShepherd, stepShepherd,
     getAffectionTier, perspectiveScale, checkDecorOverlap, findOpenDecorSpot,
     clampPoint, sortByDepth, createSimulation, stepSimulation, petActor, callActorsTo, attractToDecor };
 })();

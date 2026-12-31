@@ -554,6 +554,60 @@ addEventListener('DOMContentLoaded', () => {
     P.petActor(sim,a.id);
     check(a.state === 'excited' && !a.decorId);
   });
+  test('M17 右上哨位巡逻、停留与空场特效', () => {
+    const bounds = D.PASTURE_STAGE.bounds;
+    const a = P.createWolfActor(bounds, () => 0);
+    const inOutpost = (x, y) => {
+      const rx = (x - bounds.minX) / (bounds.maxX - bounds.minX);
+      const ry = (y - bounds.minY) / (bounds.maxY - bounds.minY);
+      return rx >= .72-1e-9 && rx <= .80+1e-9 && ry >= .16-1e-9 && ry <= .32+1e-9;
+    };
+    check(a.id === 'wolf' && a.state === 'gloat' && a.facing === 1 && inOutpost(a.x,a.y));
+    const start = a.x;
+    const rng = seeded(1701);
+    let trips = 0, moved = false;
+    for (let i = 0; i < 600; i++) {
+      const previous = a.state;
+      P.stepWolf(a,.05,{bounds,rng});
+      check(inOutpost(a.x,a.y) && inOutpost(a.tx,a.ty));
+      if (a.state === 'prowl' && a.x !== start) moved = true;
+      if (previous === 'prowl' && a.state === 'gloat') {
+        check(a.facing === 1 && a.timer >= 2.4 && a.timer <= 5);
+        trips++;
+      }
+    }
+    check(moved && trips >= 2);
+    check(P.createSimulation({sheepIds:[]}).wolf === null);
+    const sim = P.createSimulation({sheepIds:[],hasWolf: true,rng:()=>.7});
+    sim.wolf.fxCooldown = 0;
+    const phase = sim.wolf.phase;
+    check(!P.stepSimulation(sim,.05,{reducedMotion:true}).fx.length && sim.wolf.phase === phase);
+    check(P.stepSimulation(sim,.05).fx[0].symbol === '💧' && sim.wolf.phase > phase);
+    check(sim.wolf.fxCooldown >= 3 && sim.wolf.fxCooldown <= 6);
+  });
+  test('M17 大灰狼避让范围、羊舍保护和草地呼唤隔离', () => {
+    const sim = P.createSimulation({sheepIds:['a','b'], hasWolf: true, rng:seeded(1702)});
+    const [a,b] = sim.actors, wolf = sim.wolf;
+    Object.assign(a,{x:wolf.x-.04,y:wolf.y});
+    Object.assign(b,{x:wolf.x,y:wolf.y,state:'house_rest'});
+    const sleeping = JSON.stringify(b);
+    P.stepWolf(wolf,.05,{actors:sim.actors});
+    check(wolf.x-a.x > .04 && JSON.stringify(b) === sleeping);
+    const before = JSON.stringify(wolf);
+    check(P.callActorsTo(sim,.35,.8).join() === 'a');
+    check(a.state === 'walk' && JSON.stringify(wolf) === before);
+  });
+  test('M17 牧羊人绕开大灰狼，改选安全的散步终点', () => {
+    const bounds = D.PASTURE_STAGE.bounds;
+    const sim = P.createSimulation({sheepIds:[],hasShepherd:true,hasWolf: true,rng:()=>0});
+    const visitor = sim.shepherd, wolf = sim.wolf;
+    visitor.timer = 0;
+    // The first candidate is next to the wolf. The second is on the opposite side.
+    const rolls = [.9,0,.3,.8];
+    P.stepSimulation(sim,.05,{bounds,rng:()=>rolls.shift() ?? .3});
+    check(visitor.state === 'stroll' && rolls.length === 0);
+    check(Math.hypot(visitor.tx-wolf.x, visitor.ty-wolf.y) >= .16);
+  });
   test('M13 牧羊人独自散步、到达停留、左右转身且不会越界', () => {
     const bounds = D.PASTURE_STAGE.bounds;
     const a = P.createShepherdActor(bounds, () => 0);

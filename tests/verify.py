@@ -108,9 +108,9 @@ check(pasture["scoreBonusPerSheep"] == .04 and pasture["battlePointsPerSheep"] =
       {"meadow_chorus","starlight_guard"} <= {b["id"] for b in pasture["synergies"]} and
       all(b["tag"] and b["minCount"] > 0 and b["effect"] for b in pasture["synergies"]), "pasture and synergies")
 for name in ("sheep.js", "engine.js", "wolf.js", "pasture.js", "shop.js", "pasture-view.js", "app.js"):
-    code = re.sub(r"""\.type\s*=\s*'berry'""", ".type = 'tile'", files[name])
-    code = re.sub(r"""pastureTime\s*===\s*'night'""", "pastureTime === 'dark'", code)
-    code = re.sub(r"""(?:chosen|kind)\s*[:=]+\s*'wool'|\[\s*'wool',""", "kind: 'fiber'", code)
+    code = files[name]
+    if name not in ("pasture.js", "pasture-view.js", "app.js"):
+        code = re.sub(r"""(?:chosen|kind)\s*[:=]+\s*'wool'|\[\s*'wool',""", "kind: 'fiber'", code)
     check(not re.search(r"""['"](?:cloud|wool|bell|golden|night|berry|clover|sun)['"]""", code), name + " independent of sheep IDs")
 scoring = data["SCORING"]
 check(scoring == dict(perTile=15, fourBonus=45, lineBonus=70, mudBonus=35, comboStep=0.35, bonusPoints=300, moveBonus=150, repeatThreeStarBonus=150),
@@ -133,7 +133,7 @@ for name, methods in {
                   "addCoins addWool addAffection collectAllWool petSheep collectWool markAllWoolReady buyDecoration placeDecoration removeDecoration",
     "shop.js": "isRotationExpired generateRegularRotation isShepherdActive shouldTriggerShepherd generateShepherdVisit formatCountdown",
     "pasture-view.js": "createPastureView",
-    "pasture.js": "createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
+    "pasture.js": "createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
     "sheep.js": "pickStarterSheep getOnboardingStep getGrazingSheep getActiveCompanion computePastureBonus createSkillRuntime chargeSkill "
                 "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
                 "getMudBonusAddon pickSkillTarget",
@@ -277,9 +277,14 @@ check({"openShop","openWarehouse"} <= refs and "shepherdMarker" not in ids and "
 check("shepherdMarker" not in ui + files["style.css"] and
       all(t in files["style.css"] for t in (".pasture-shepherd", ".pack-bubble", ".shepherd-pill", "shepherdArrive")) and
       all(t in view for t in ("'pasture-shepherd'", "'pack-bubble'", "'shepherd-pill'", "Pasture.greetShepherd(",
-          "if (!sim.actors.length && !sim.shepherd)", "bubble-shepherd-time")) and
+          "if (!sim.actors.length && !sim.shepherd && !sim.wolf)", "bubble-shepherd-time")) and
       "openShepherd: openShepherdShop" in app and "pasture.syncShepherdTimer()" in app,
       "M13 roaming shepherd, conversation and expiry")
+check("wolfMarker" not in ids and "wolfMarker" not in ui + files["style.css"] and
+      all(t in files["style.css"] for t in (".pasture-wolf", ".wolf-hostages", ".wolf-badge", ".wolf-pill")) and
+      all(t in view for t in ("'pasture-wolf'", "'roaming-wolf'", "Pasture.createWolfActor(", "openRescue?.()",
+          "game.Wolf.getCapturedSheep(", "if (!sim.actors.length && !sim.shepherd && !sim.wolf)")) and
+      "openRescue: rescue" in app, "M17 patrolling wolf, captives and rescue entry")
 check("onboardingCard" in ids and all(token in app for token in (
       "$('onboardingCard')", "onOnboardingChange: renderOnboarding", "Sheep.getOnboardingStep(",
       "Sheep.pickStarterSheep(", "store.claimOnboardingReward(", "battledWithCompanion: true",
@@ -418,6 +423,8 @@ check(all(t in selftest for t in ("store.setPastureWeather(", "D.CHAPTERS[0].bgU
 check(all("D.ART." + key in selftest for key in ("wolfSmug", "wolfPalms", "wolfFlee", "wolfWalkaway"))
       and all("audio." + cue + "()" in selftest for cue in ("wolfCapture","wolfFlee","rescueRally","rescueFarewell")),
       "M16 browser art and audio cases")
+check(all(t in selftest for t in ("P.createWolfActor(", "P.stepWolf(", "hasWolf: true",
+      "JSON.stringify(wolf)", "visitor.tx-wolf.x")), "M17 wolf patrol and separation cases")
 parser.feed(selftest)
 external = [t for t in parser.tags if "src" in t]
 check([t["src"] for t in external] == ["../" + s for s in scripts] and
