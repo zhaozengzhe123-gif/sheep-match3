@@ -422,6 +422,7 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   position: absolute; z-index: 19; transform: translate(-50%, -100%); width: max-content;
   max-width: 176px; pointer-events: none; box-shadow: 0 3px 10px #2b442029;
 }
+.mood-chatter.mood-convo { background: #fff9e8f5; border-color: #e5b864; color: #5b3c14 }
 #sheepBubble .mood-pill { padding: 1px 7px }
 .mood-excited { --mood-bg: #fff5cb; --mood-ink: #824714; --mood-edge: #edc368 }
 .mood-scared { --mood-bg: #ffebe4; --mood-ink: #88362d; --mood-edge: #efa695 }
@@ -429,7 +430,7 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 .mood-affectionate { --mood-bg: #fff0f4; --mood-ink: #90385c; --mood-edge: #f6bbce }
 .mood-sleepy { --mood-bg: #f2efff; --mood-ink: #59467c; --mood-edge: #c7bce4 }
 @media (max-width: 740px) {
-  .mood-chatter { max-width: 148px; font-size: 10px; padding: 3px 7px }
+  .mood-chatter { max-width: 162px; font-size: 10px; padding: 3px 7px }
 }
 @media (prefers-reduced-motion: no-preference) {
   .mood-chatter { animation: chatterFloat 3.2s ease-out forwards }

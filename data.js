@@ -74,11 +74,60 @@
     ],
     TAG_LABELS: { meadow: '青草系', orchard: '果园系', starlight: '星光系', treasure: '珍宝系' },
     PERSONALITIES: {
-      clingy: { name: '温柔黏人', preferredDecor: ['picnic'], speedMul: 1.0, callPriority: 2.0, idleFx: '💕' },
-      sleepy: { name: '慵懒贪吃', preferredDecor: ['hay'], speedMul: 0.78, callPriority: 0.85, idleFx: '💤' },
-      lively: { name: '活泼好奇', preferredDecor: ['chime', 'picnic'], speedMul: 1.28, callPriority: 1.4, idleFx: '♪' },
-      elegant: { name: '爱美优雅', preferredDecor: ['flower', 'chime'], speedMul: 0.92, callPriority: 1.0, idleFx: '✨' },
-      mystic: { name: '安静神秘', preferredDecor: ['house', 'chime'], speedMul: 0.86, callPriority: 0.95, idleFx: '⭐' }
+      clingy: { name: '温柔黏人', preferredDecor: ['picnic'], speedMul: 1.0, callPriority: 2.0, idleFx: '💕', rainBehavior: 'comfort', wolfBehavior: 'comfort',
+        lines: ['靠过来呀，我的毛毛很暖。', '不着急，我陪你慢慢走。', '小耳朵借给你，想说什么都可以。', '挨着你坐，风就吹不到啦。'] },
+      sleepy: { name: '慵懒贪吃', preferredDecor: ['hay'], speedMul: 0.78, callPriority: 0.85, idleFx: '💤', rainBehavior: 'nap', wolfBehavior: 'startled',
+        lines: ['把干草拍松，枕头就做好啦。', '我闭着眼也能闻出嫩草在哪儿。', '等我嚼完这一口就睡……', '梦里的苹果也好脆呀。'] },
+      lively: { name: '活泼好奇', preferredDecor: ['chime', 'picnic'], speedMul: 1.28, callPriority: 1.4, idleFx: '♪', rainBehavior: 'splash', wolfBehavior: 'dart',
+        lines: ['猜猜我一跳能跨几朵花？', '快看，我的影子也在跑！', '谁先跑到木栏那里谁赢！', '嘘，草里藏着一只小蚂蚱！'] },
+      elegant: { name: '爱美优雅', preferredDecor: ['flower', 'chime'], speedMul: 0.92, callPriority: 1.0, idleFx: '✨', rainBehavior: 'shelter', wolfBehavior: 'huddle',
+        lines: ['白雏菊别在耳边刚刚好。', '轻轻踩，别碰掉花瓣上的水珠。', '小水洼是我的梳妆镜。', '风一吹，卷毛就有了花香。'] },
+      mystic: { name: '安静神秘', preferredDecor: ['house', 'chime'], speedMul: 0.86, callPriority: 0.95, idleFx: '⭐', rainBehavior: 'observe', wolfBehavior: 'watch',
+        lines: ['每颗星星都有自己的小名。', '听，远处有一颗星打了个喷嚏。', '月亮走过的地方，草尖会发光。', '我把愿望悄悄系在了风铃上。'] },
+      timid: { name: '胆小害羞', preferredDecor: ['house'], speedMul: 0.9, callPriority: 0.9, idleFx: '🍀', rainBehavior: 'shelter', wolfBehavior: 'hide',
+        lines: ['那个……我能跟你一起走吗？', '草丛响了一下，是小兔子吗？', '我练习了好久才敢大声咩。', '这朵小花给你，别笑我脸红呀。'] },
+      brave: { name: '勇敢热心', preferredDecor: ['picnic', 'chime'], speedMul: 1.12, callPriority: 1.3, idleFx: '☀️', rainBehavior: 'normal', wolfBehavior: 'guard',
+        lines: ['我走前面，大家跟紧啦！', '谁还没回来？我去接它。', '木栏边交给我来巡逻。', '害怕就喊我，我跑得可快了！'] }
+    },
+    PASTURE_DIALOGUES: {
+      weatherLines: {
+        clear: ['晒过的草有饼干味！', '蓝天上飘着一团大羊毛。', '阳光把小路照得亮闪闪。', '今天的影子格外清楚呢。'],
+        rain: ['雨点在屋顶敲小鼓。', '水洼里开了一圈圈小花。', '雨后的青草最鲜嫩啦。', '耳朵尖挂住了一滴雨！'],
+        leaves: ['落叶在脚底沙沙唱歌。', '这片红叶像一颗小爱心。', '我想收集一整篮金叶子。', '叶子转了三圈才落地呢！'],
+        snow: ['我的蹄印排成了一串小花。', '雪地和我的毛谁更白？', '呼一口气，变出一朵小云。', '雪花落在鼻尖就不见啦！']
+      },
+      timeLines: {
+        morning: ['早呀，草尖还挂着露水呢。', '太阳刚探头，我就醒啦！', '先伸个大懒腰，再吃早饭。', '清晨的风把耳朵吹醒了。'],
+        dusk: ['晚霞像一层草莓酱。', '我的影子都伸到木栏外啦。', '再玩一小会儿就回家。', '第一颗星星在哪里呢？'],
+        night: ['月亮给小路镶了银边。', '轻一点，花儿都睡啦。', '听得见草丛里的虫鸣吗？', '今晚想做个甜甜的梦。']
+      },
+      affectionLines: {
+        low: ['你也喜欢这片草地吗？', '我还在记你的脚步声。', '下次也来找我玩吧！', '可以摸摸我的耳朵哦。'],
+        mid: ['一听脚步就知道是你！', '我们又见面啦，咩！', '来，我带你看我的秘密角落。', '今天也给你留了位置。'],
+        high: ['最好的那颗苹果一直给你留着。', '你一笑，我的尾巴就摇个不停。', '跟你在一起，去哪儿都像回家。', '明天也一起看日出，好吗？']
+      },
+      conversations: [
+        { id: 'starlight_friends', speakers: ['cloud', 'night'], time: 'night', wolfPresent: false, turns: [
+          { speaker: 0, text: '今晚的星星好多呀！' }, { speaker: 1, text: '那是我的朋友们哦！' }, { speaker: 0, text: '那你也会飞到天上去吗？' }] },
+        { id: 'play_or_nap', personalities: ['lively', 'sleepy'], turns: [
+          { speaker: 0, text: '起来玩捉迷藏吧！' }, { speaker: 1, text: '好，我藏在梦里，你来找我。' }] },
+        { id: 'stand_by_me', personalities: ['brave', 'timid'], wolfPresent: true, turns: [
+          { speaker: 0, text: '躲到我身后，我盯着大灰狼！' }, { speaker: 1, text: '嗯……我也帮你看着后面。' }] },
+        { id: 'warm_rain', personalities: ['clingy', 'timid'], weather: 'rain', turns: [
+          { speaker: 0, text: '挤一挤，咱们一起挡雨。' }, { speaker: 1, text: '好暖呀，耳朵都不抖了。' }] },
+        { id: 'puddle', personalities: ['lively', 'elegant'], weather: 'rain', turns: [
+          { speaker: 0, text: '看我的水花跳！' }, { speaker: 1, text: '等等，我的卷毛才刚吹干呀！' }] },
+        { id: 'night_watch', personalities: ['mystic', 'brave'], wolfPresent: true, turns: [
+          { speaker: 0, text: '狼的耳朵动了一下。' }, { speaker: 1, text: '你看左边，我守右边！' }] },
+        { id: 'butterflies', personalities: ['clingy', 'lively'], weather: 'clear', turns: [
+          { speaker: 0, text: '小蝴蝶飞走啦，等等我！' }, { speaker: 1, text: '别动！它落在你头上啦！' }] },
+        { id: 'snow_catch', personalities: ['sleepy', 'lively'], weather: 'snow', turns: [
+          { speaker: 0, text: '张开嘴就能接到雪花吗？' }, { speaker: 1, text: '能呀！我已经吃了七片！' }] },
+        { id: 'sunset', personalities: ['elegant', 'mystic'], time: 'dusk', turns: [
+          { speaker: 0, text: '晚霞这颜色，做发带真好看。' }, { speaker: 1, text: '等星星出来，再缀几颗亮钻。' }] },
+        { id: 'promise', personalities: ['brave', 'clingy'], wolfPresent: false, turns: [
+          { speaker: 0, text: '我会一直守护这片牧场！' }, { speaker: 1, text: '那我就负责守护你。' }] }
+      ]
     },
     AFFECTION_LEVELS: [
       { level: 1, min: 0, name: '初次见面', icon: '🌱', aura: null },
@@ -108,10 +157,10 @@
         personality: 'lively', quotes: ['鼻尖上有草莓汁吗？','第一颗红果子留给你！','树下的野餐垫铺好啦。','跟我去找最大的草莓！','今天的风是果酱味的。','偷偷尝一口，嘘！'],
         tags: ['orchard','meadow'], skill: { type: 'boost_goal_tile', name: '果香呼唤', desc: '目标图块掉率 ×1.20；非收集关加泥潭分/狼伤', params: { factor: 1.2, maxFactor: 1.55, fallbackMudBonus: 12, fallbackWolfRatio: 0.06 } } },
       { id: 'clover', name: '四叶草羊', icon: '🍀🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '把好运分你一半！', avatarUrl: 'assets/sheep/clover.png',
-        personality: 'clingy', quotes: ['第四片叶子在你手心！','一起许愿吧，咩。','你一来，好运就跟来啦。','这片嫩叶给你当书签。','风把我的刘海吹歪啦！','再陪我走一小段嘛。'],
+        personality: 'timid', quotes: ['第四片叶子在你手心！','一起许愿吧，咩。','你一来，好运就跟来啦。','这片嫩叶给你当书签。','风把我的刘海吹歪啦！','再陪我走一小段嘛。'],
         tags: ['meadow','orchard'], skill: { type: 'clear_line', name: '风拂草浪', desc: '每消 19 格充能，点击清 1 列（限 2 次）', params: { charge: 19, axis: 'col', maxUses: 2 } } },
       { id: 'sun', name: '暖阳羊', icon: '☀️🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '晒暖毛毛，心情放晴！', avatarUrl: 'assets/sheep/sun.png',
-        personality: 'elegant', quotes: ['耳朵尖藏了一束光。','给你晒了条小毯子。','朝霞把苹果染红啦。','来暖暖手吧！','花瓣上的露珠亮晶晶。','把今天的阳光装进口袋。'],
+        personality: 'brave', quotes: ['耳朵尖藏了一束光。','给你晒了条小毯子。','朝霞把苹果染红啦。','来暖暖手吧！','花瓣上的露珠亮晶晶。','把今天的阳光装进口袋。'],
         tags: ['orchard','treasure'], skill: { type: 'score_boost', name: '晨曦耀斑', desc: '闯关得分 +12%，狼战伤害 +12%', params: { ratio: 0.12, wolfDamageRatio: 0.12 } } }
     ],
     PASTURE_CONFIG: {

@@ -133,7 +133,7 @@ for name, methods in {
                   "addCoins addWool addAffection collectAllWool petSheep collectWool markAllWoolReady buyDecoration placeDecoration removeDecoration",
     "shop.js": "isRotationExpired generateRegularRotation isShepherdActive shouldTriggerShepherd generateShepherdVisit formatCountdown",
     "pasture-view.js": "createPastureView",
-    "pasture.js": "resolveSheepMood formatMoodLine triggerRescueCelebration isInWolfZone avoidWolfPoint enterReturningActor createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
+    "pasture.js": "pickNonRepeatingLine buildDialoguePool pickConversation resolveSheepMood formatMoodLine triggerRescueCelebration isInWolfZone avoidWolfPoint enterReturningActor createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
     "sheep.js": "pickStarterSheep getOnboardingStep getGrazingSheep getActiveCompanion computePastureBonus createSkillRuntime chargeSkill "
                 "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
                 "getMudBonusAddon pickSkillTarget",
@@ -210,16 +210,28 @@ check(set(moods) == {"excited", "scared", "missing", "sleepy", "affectionate", "
           for key, m in moods.items()), "M20 six sheep moods and dialogue")
 personalities = data["PERSONALITIES"]
 expected_traits = {
-    "clingy": ("温柔黏人", ["picnic"], 1, 2, "💕"),
-    "sleepy": ("慵懒贪吃", ["hay"], .78, .85, "💤"),
-    "lively": ("活泼好奇", ["chime","picnic"], 1.28, 1.4, "♪"),
-    "elegant": ("爱美优雅", ["flower","chime"], .92, 1, "✨"),
-    "mystic": ("安静神秘", ["house","chime"], .86, .95, "⭐")
+    "clingy": ("温柔黏人", ["picnic"], 1, 2, "💕", "comfort", "comfort"),
+    "sleepy": ("慵懒贪吃", ["hay"], .78, .85, "💤", "nap", "startled"),
+    "lively": ("活泼好奇", ["chime","picnic"], 1.28, 1.4, "♪", "splash", "dart"),
+    "elegant": ("爱美优雅", ["flower","chime"], .92, 1, "✨", "shelter", "huddle"),
+    "mystic": ("安静神秘", ["house","chime"], .86, .95, "⭐", "observe", "watch"),
+    "timid": ("胆小害羞", ["house"], .9, .9, "🍀", "shelter", "hide"),
+    "brave": ("勇敢热心", ["picnic","chime"], 1.12, 1.3, "☀️", "normal", "guard")
 }
-check({key: (p["name"],p["preferredDecor"],p["speedMul"],p["callPriority"],p["idleFx"])
+check({key: (p["name"],p["preferredDecor"],p["speedMul"],p["callPriority"],p["idleFx"],p["rainBehavior"],p["wolfBehavior"])
        for key,p in personalities.items()} == expected_traits and
+      all(len(p["lines"]) >= 3 for p in personalities.values()) and
       all(s["personality"] in personalities and len(set(s["quotes"])) >= 6 and
           set(s["tags"]) <= data["TAG_LABELS"].keys() for s in catalog), "personality archetypes and quotes")
+dialogues = data["PASTURE_DIALOGUES"]
+groups = {"weatherLines": {"clear","rain","leaves","snow"}, "timeLines": {"morning","dusk","night"},
+          "affectionLines": {"low","mid","high"}}
+scripts_by_id = {c["id"]: c for c in dialogues["conversations"]}
+check(all(set(dialogues[key]) == keys and all(len(lines) == 4 for lines in dialogues[key].values())
+          for key,keys in groups.items()) and len(scripts_by_id) >= 8 and
+      scripts_by_id["starlight_friends"]["speakers"] == ["cloud","night"] and
+      all({t["speaker"] for t in c["turns"]} == {0,1} for c in scripts_by_id.values()),
+      "M21 contextual dialogue pools and two-speaker scripts")
 check(data["AFFECTION_CONFIG"] == dict(petPoints=2,petCooldownMs=30000,levelWinPoints=6,
       rescueWinPoints=15,woolHarvestPoints=1) and
       [(t["level"],t["min"],t["name"],t["icon"],t["aura"]) for t in data["AFFECTION_LEVELS"]] == [
@@ -440,9 +452,14 @@ check(all(t in app for t in ("returningSheepId", "store.advanceWolfTrack(", "wol
           "P.isInWolfZone(", "P.avoidWolfPoint(", "P.enterReturningActor(")), "M19 rescue return, safe zone and tracking")
 check(all(t in files["style.css"] for t in (".mood-chatter", ".mood-pill", "chatterFloat", "sheepScared")) and
       all(t in view for t in ("showAmbientChatter(", "clearChatter(", "Pasture.triggerRescueCelebration(",
-          "Pasture.formatMoodLine(", "capturedNames:", "rescuedName:", "el.dataset.mood")) and
+          "Pasture.buildDialoguePool(", "capturedNames:", "rescuedName:", "el.dataset.mood")) and
       all(t in selftest for t in ("M20", "P.resolveSheepMood(", "P.formatMoodLine(", "P.triggerRescueCelebration(",
           "celebrate_gather", "butterfly_hop", "chatterCooldown")), "M20 pasture celebrations and ambient chatter")
+check(".mood-chatter.mood-convo" in files["style.css"] and
+      all(t in view for t in ("DATA.PASTURE_DIALOGUES", "mood-convo", "Pasture.pickNonRepeatingLine(",
+          "sim.conversation = null", "puddle_hop", "nervous_dart", "alert_look")) and
+      all(t in selftest for t in ("M21", "P.pickNonRepeatingLine(", "P.buildDialoguePool(", "P.pickConversation(",
+          "starlight_friends", "nervous_dart", "puddle_hop")), "M21 personality reactions and conversation regression cases")
 check(all(t in selftest for t in ("P.createWolfActor(", "P.stepWolf(", "hasWolf: true",
       "JSON.stringify(wolf)", "visitor.tx-wolf.x", "D.ART.wolfPasture", "C.defendBonusRescueChances === 5",
       "a.state === 'sit'", "5 → 0 → 5 → 5 → 4 → 0")), "M18 stationary wolf, separation and rescue refresh cases")

@@ -36,8 +36,13 @@
     if (context.celebrating) return 'excited';
     if (context.hasWolf) return 'scared';
     if (context.hasCaptives) return 'missing';
-    if (context.pastureTime === nightTime || context.pastureWeather === 'rain' ||
-        (context.personality === 'sleepy' && actor?.state === 'nap')) return 'sleepy';
+    if (context.pastureTime === nightTime) return 'sleepy';
+    if (context.pastureWeather === 'rain') {
+      const behavior = game.DATA.PERSONALITIES[context.personality]?.rainBehavior;
+      if (['splash', 'normal', 'observe'].includes(behavior)) return 'happy';
+      return behavior === 'comfort' ? 'affectionate' : 'sleepy';
+    }
+    if (context.personality === 'sleepy' && actor?.state === 'nap') return 'sleepy';
     if (context.recentlyPetted || actor?.petBoostTimer > 0 || context.affection >= 60) return 'affectionate';
     return 'happy';
   }
@@ -45,6 +50,50 @@
     const lines = moods?.[moodId]?.lines;
     if (!lines?.length) return '';
     return lines[Math.floor(rng() * lines.length)].replaceAll('{name}', () => targetName || '伙伴');
+  }
+  function pickNonRepeatingLine(candidates, recentLines = [], rng = Math.random) {
+    const unique = [...new Set(candidates.filter(line => typeof line === 'string' && line.trim()))];
+    if (!unique.length) return '';
+    const fresh = unique.filter(line => !recentLines.includes(line));
+    const pool = fresh.length ? fresh : unique.filter(line => unique.length === 1 || line !== recentLines.at(-1));
+    const chosen = pool[Math.floor(rng() * pool.length)];
+    recentLines.push(chosen);
+    recentLines.splice(0, Math.max(0, recentLines.length - 8));
+    return chosen;
+  }
+  function buildDialoguePool(actor, options = {}) {
+    const { mood = actor.mood, targetName, sheepMeta, pastureTime, pastureWeather, affection = 0,
+      moodDefs = game.DATA.SHEEP_MOODS, personalityDefs = game.DATA.PERSONALITIES,
+      dialogueDefs = game.DATA.PASTURE_DIALOGUES } = options;
+    const lines = (moodDefs?.[mood]?.lines || []).map(line => line.replaceAll('{name}', () => targetName || '伙伴'));
+    if (['excited', 'scared', 'missing'].includes(mood)) return lines;
+    const sheep = sheepMeta?.[actor.id];
+    const tier = affection >= 150 ? 'high' : affection >= 60 ? 'mid' : 'low';
+    return lines.concat(personalityDefs[sheep?.personality]?.lines || [],
+      dialogueDefs.weatherLines?.[pastureWeather] || [], dialogueDefs.timeLines?.[pastureTime] || [],
+      dialogueDefs.affectionLines?.[tier] || [], sheep?.quotes || []);
+  }
+  function pickConversation(actors, options = {}) {
+    const { sheepMeta, pastureTime, pastureWeather, hasWolf = false,
+      dialogueDefs = game.DATA.PASTURE_DIALOGUES, recentConvIds = [], rng = Math.random } = options;
+    const awake = actors.filter(a => a.state !== 'house_rest');
+    const matches = [];
+    for (const def of dialogueDefs.conversations || []) {
+      if ((def.time && def.time !== pastureTime) || (def.weather && def.weather !== pastureWeather) ||
+          (typeof def.wolfPresent === 'boolean' && def.wolfPresent !== hasWolf) || !def.turns?.length) continue;
+      const roles = def.speakers || def.personalities;
+      if (!roles) continue;
+      const key = a => def.speakers ? a.id : sheepMeta?.[a.id]?.personality;
+      const first = awake.find(a => key(a) === roles[0]);
+      const second = awake.find(a => a !== first && key(a) === roles[1]);
+      if (first && second) matches.push({ def, pair: [first, second] });
+    }
+    if (!matches.length) return null;
+    const fresh = matches.filter(m => !recentConvIds.includes(m.def.id));
+    const pool = fresh.length ? fresh : matches;
+    const exact = pool.filter(m => m.def.speakers);
+    const choices = exact.length ? exact : pool;
+    return choices[Math.floor(rng() * choices.length)];
   }
   function triggerRescueCelebration(sim, rescuedSheepId, durationSec = 8) {
     sim.celebration = { sheepId: rescuedSheepId, timer: durationSec };
@@ -214,6 +263,7 @@
     });
     const shepherd = hasShepherd ? createShepherdActor(bounds, rng) : null;
     return { actors, shepherd, wolf, celebration: null, chatterCooldown: 3.5 + rng() * 2.5,
+      recentLines: [], recentConvIds: [], conversation: null,
       sheepMeta, placedDecorations, bounds, rng, nowMs, woolReadyAt };
   }
   function enterReturningActor(sim, sheepId) {
@@ -267,6 +317,7 @@
       placedDecorations = sim.placedDecorations, woolReadyAt = sim.woolReadyAt, pastureTime = 'morning',
       pastureId = 'meadow', pastureWeather = 'clear', wolf = sim.wolf,
       capturedNames = [], rescuedName = '', sheepAffection = {}, moodDefs = game.DATA.SHEEP_MOODS,
+      dialogueDefs = game.DATA.PASTURE_DIALOGUES,
       socialDistance = config.socialDistance, socialCooldownMs = config.socialCooldownMs } = options;
     const { actors } = sim, fx = [];
     const timerStep = reducedMotion ? Math.max(0, (nowMs - sim.nowMs)/1000) : elapsed;
@@ -281,10 +332,67 @@
       Object.assign(a, { state: 'graze', decorId: null, chaseTargetId: null, timer: 2 + rng()*3, fxCooldown: 0.8 + rng() });
     }
     const worried = a => a.mood === 'scared' || a.mood === 'missing';
+    function approachPeer(a, hiding, preferred = []) {
+      const peers = actors.filter(b => b !== a && b.state !== 'house_rest');
+      const favorites = peers.filter(b => preferred.includes(sheepMeta[b.id]?.personality));
+      const distance = b => Math.hypot(a.x-b.x, a.y-b.y);
+      const peer = (favorites.length ? favorites : peers).sort((b,c) => distance(b)-distance(c))[0];
+      if (!peer) return false;
+      const offset = hiding ? -0.08 : a.x <= peer.x ? -0.09 : 0.09;
+      direct(a, peer.x + offset, peer.y + (hiding ? 0.02 : 0), bounds, wolf);
+      a.facing = offset < 0 ? -1 : 1;
+      emit(a, hiding ? '💦' : '💕');
+      return true;
+    }
+    function rainActivity(a, behavior) {
+      switch (behavior) {
+        case 'splash':
+          Object.assign(a, { state: 'puddle_hop', timer: 1.6, phase: 0 });
+          emit(a, '💧');
+          break;
+        case 'shelter': {
+          const house = placedDecorations.find(d => d.id === 'house');
+          if (house) inspect(a, house, bounds, wolf);
+          else rest(a);
+          break;
+        }
+        case 'comfort': return approachPeer(a, false);
+        case 'nap':
+          if (rng() >= 0.85) return false;
+          Object.assign(a, { state: 'nap', timer: 3.4 + rng()*2 });
+          emit(a, '💤');
+          break;
+        case 'observe':
+          rest(a);
+          emit(a, rng() < 0.5 ? '✨' : '💧');
+          break;
+        default: return false;
+      }
+      return true;
+    }
+    function wolfActivity(a, behavior) {
+      const width = bounds.maxX - bounds.minX, height = bounds.maxY - bounds.minY;
+      if (behavior === 'hide' && approachPeer(a, true, ['brave', 'clingy'])) return;
+      if (behavior === 'comfort' && approachPeer(a, false, ['timid'])) return;
+      if (behavior === 'guard' || behavior === 'watch') {
+        const guard = behavior === 'guard';
+        direct(a, bounds.minX + width * (guard ? 0.44 : 0.24),
+          bounds.minY + height * (guard ? 0.54 : 0.52), bounds, wolf);
+        a.facing = -1;
+        emit(a, guard ? '🛡️' : '⭐');
+        return;
+      }
+      direct(a, bounds.minX + rng() * width * 0.44,
+        bounds.minY + (0.45 + rng() * 0.50) * height, bounds, wolf);
+      if (behavior === 'dart') {
+        a.state = 'nervous_dart';
+        emit(a, '💦');
+      }
+    }
     function grazeActivity(a) {
       const personalityId = sheepMeta?.[a.id]?.personality;
       const nap = 0.12 + (a.mood === 'sleepy' ? 0.22 : 0) + (personalityId === 'sleepy' ? 0.22 : 0) +
-        (pastureTime === nightTime || pastureWeather === 'rain' ? 0.16 : 0);
+        (pastureTime === nightTime || (pastureWeather === 'rain' && a.mood === 'sleepy') ? 0.16 : 0);
       const playful = ['lively', 'clingy'].includes(personalityId) && pastureWeather === 'clear';
       const roll = rng();
       if (roll < nap) {
@@ -342,6 +450,7 @@
     }
     for (const a of actors) {
       a.petBoostTimer = Math.max(0, (a.petBoostTimer || 0) - timerStep);
+      const wasScared = a.mood === 'scared';
       a.mood = resolveSheepMood(a, { hasWolf: Boolean(wolf), hasCaptives: capturedNames.length > 0,
         celebrating: Boolean(sim.celebration), pastureTime, pastureWeather, affection: sheepAffection?.[a.id],
         recentlyPetted: a.petBoostTimer > 0, personality: sheepMeta?.[a.id]?.personality });
@@ -359,6 +468,21 @@
           rest(a);
           emit(a, '✨');
         }
+        continue;
+      }
+      if (a.mood === 'scared' && traits?.wolfBehavior === 'startled' && a.state === 'nap') {
+        Object.assign(a, { state: 'alert_look', timer: 2, phase: 0 });
+        emit(a, '❗');
+        continue;
+      }
+      if (a.state === 'alert_look') {
+        a.phase += elapsed * 8;
+        a.facing = Math.floor(a.timer * 3) % 2 ? 1 : -1;
+        if (!a.timer || !wolf) rest(a);
+        continue;
+      }
+      if (a.mood === 'scared' && !wasScared && traits?.wolfBehavior && calm(a) && !reducedMotion) {
+        wolfActivity(a, traits.wolfBehavior);
         continue;
       }
       const gathering = a.state === 'celebrate_gather';
@@ -389,12 +513,18 @@
         aim(a, runner.x, runner.y);
       }
       const returning = a.state === 'returning';
-      if (gathering || returning || a.state === 'walk' || a.state === 'to_decor' || paired || chasing) {
+      const darting = a.state === 'nervous_dart';
+      if (darting && !wolf) {
+        rest(a);
+        continue;
+      }
+      if (darting || gathering || returning || a.state === 'walk' || a.state === 'to_decor' || paired || chasing) {
         if (decor) inspect(a, decor, bounds, wolf);
         const dx = a.tx - a.x, dy = a.ty - a.y, distance = Math.hypot(dx,dy);
-        const speed = gathering ? 0.17 : returning ? 0.24 : paired ? 0.12 : chasing ? (a.chaseTargetId ? 0.19 : 0.16) : a.speed;
+        const speed = gathering || darting ? 0.17 : returning ? 0.24 : paired ? 0.12 : chasing ? (a.chaseTargetId ? 0.19 : 0.16) : a.speed;
         const stride = reducedMotion ? distance : elapsed * speed;
-        if (Math.abs(dx) > 0.001) a.facing = dx > 0 ? -1 : 1;
+        if (a.mood === 'scared' && ['guard', 'watch'].includes(traits?.wolfBehavior)) a.facing = -1;
+        else if (Math.abs(dx) > 0.001) a.facing = dx > 0 ? -1 : 1;
         a.phase += elapsed * (chasing ? 17 : paired ? 13 : 10);
         // A friend may already occupy the destination. Finish the approach
         // beside them instead of continually walking against separation.
@@ -432,7 +562,7 @@
           a.y += dy * stride / distance;
         }
       } else {
-        a.phase += elapsed * (a.state === 'excited' || a.state === 'butterfly_hop' ? 13 : 2);
+        a.phase += elapsed * (a.state === 'excited' || a.state === 'butterfly_hop' || a.state === 'puddle_hop' ? 13 : 2);
         if (!reducedMotion && a.state === 'graze' && a.fxCooldown <= 0) {
           const local = pastureId === 'orchard' ? (rng() < 0.5 ? '🍎' : '🐝') : '🍀';
           if (a.mood === 'missing' && rng() < 0.5) a.facing = -1;
@@ -441,11 +571,10 @@
           a.fxCooldown = nightActive ? 2 + rng() * 1.5 : 3 + rng()*2;
         }
         if (a.timer <= 0) {
-          if (reducedMotion || ['excited','social','nap','roll','butterfly_hop'].includes(a.state)) rest(a);
-          else if (a.mood === 'scared') {
-            direct(a, bounds.minX + rng() * (bounds.maxX - bounds.minX) * 0.44,
-              bounds.minY + (0.45 + rng() * 0.50) * (bounds.maxY - bounds.minY), bounds, wolf);
-          }
+          if (reducedMotion || ['excited','social','nap','roll','butterfly_hop','puddle_hop'].includes(a.state)) rest(a);
+          else if (a.mood === 'scared') wolfActivity(a, traits?.wolfBehavior);
+          else if (a.state === 'graze' && pastureWeather === 'rain' && !wolf && !sim.celebration &&
+              rainActivity(a, traits?.rainBehavior)) continue;
           else if (a.state === 'graze' && placedDecorations.length && rng() < 0.4) {
             const favorites = placedDecorations.filter(d => traits?.preferredDecor?.includes(d.id));
             const others = placedDecorations.filter(d => !favorites.includes(d));
@@ -463,7 +592,7 @@
         const a = actors[i], b = actors[j];
         if (a.state === 'house_rest' || b.state === 'house_rest') continue;
         const dx = b.x - a.x, dy = b.y - a.y, distance = Math.hypot(dx,dy);
-        if (!reducedMotion && distance <= socialDistance && calm(a) && calm(b) && nowMs >= Math.max(a.socialAt,b.socialAt)) {
+        if (!reducedMotion && !wolf && distance <= socialDistance && calm(a) && calm(b) && nowMs >= Math.max(a.socialAt,b.socialAt)) {
           meet(a, b);
         }
         const push = Math.max(0, 0.145 - distance) * (reducedMotion ? 0.5 : elapsed * 2);
@@ -478,22 +607,59 @@
       { bounds, rng, actors, placedDecorations, reducedMotion, wolf }));
     if (wolf) fx.push(...stepWolf(wolf, elapsed, { bounds, rng, actors, reducedMotion }));
     let chatter = null;
-    if (!reducedMotion && actors.length && sim.chatterCooldown <= 0) {
-      const awake = actors.filter(a => a.state !== 'house_rest');
-      const peers = sim.celebration ? awake.filter(a => a.id !== sim.celebration.sheepId) : awake;
-      const speakers = peers.length ? peers : awake;
-      if (speakers.length) {
-        const speaker = speakers[Math.floor(rng() * speakers.length)];
-        const targetName = sim.celebration ? rescuedName : capturedNames[0] || '';
-        chatter = { actorId: speaker.id, x: speaker.x, y: speaker.y, mood: speaker.mood,
-          icon: moodDefs?.[speaker.mood]?.icon || '😊',
-          text: formatMoodLine(speaker.mood, targetName, rng, moodDefs) };
-        sim.chatterCooldown = sim.celebration ? 3.2 : 6.5 + rng() * 3.5;
+    function speak(a, text, isConversation) {
+      chatter = { actorId: a.id, speakerName: sheepMeta?.[a.id]?.name || '', x: a.x, y: a.y,
+        mood: a.mood, icon: moodDefs?.[a.mood]?.icon || '😊', text, isConversation };
+    }
+    function nextTurn() {
+      const scene = sim.conversation;
+      const turn = scene.def.turns[scene.index++];
+      scene.pair.forEach((a, i) => {
+        if (wolf && ['guard', 'watch'].includes(personality(sheepMeta, a.id)?.wolfBehavior)) return;
+        a.facing = scene.pair[1-i].x > a.x ? -1 : 1;
+      });
+      speak(scene.pair[turn.speaker], turn.text, true);
+      if (scene.index < scene.def.turns.length) scene.timer = 2.8;
+      else {
+        sim.conversation = null;
+        sim.chatterCooldown = 7 + rng() * 3;
+      }
+    }
+    if (sim.conversation) {
+      const scene = sim.conversation;
+      if (reducedMotion || sim.celebration || scene.pair.some(a => !actors.includes(a) || a.state === 'house_rest')) {
+        sim.conversation = null;
+      } else {
+        scene.timer -= timerStep;
+        if (scene.timer <= 1e-9) nextTurn();
+      }
+    } else if (!reducedMotion && actors.length && sim.chatterCooldown <= 0) {
+      const match = !sim.celebration && actors.length >= 2 && rng() < 0.42 &&
+        pickConversation(actors, { sheepMeta, pastureTime, pastureWeather, hasWolf: Boolean(wolf),
+          dialogueDefs, recentConvIds: sim.recentConvIds, rng });
+      if (match) {
+        sim.recentConvIds.push(match.def.id);
+        if (sim.recentConvIds.length > 3) sim.recentConvIds.shift();
+        sim.conversation = { ...match, index: 0, timer: 0 };
+        nextTurn();
+      } else {
+        const awake = actors.filter(a => a.state !== 'house_rest');
+        const peers = sim.celebration ? awake.filter(a => a.id !== sim.celebration.sheepId) : awake;
+        const speakers = peers.length ? peers : awake;
+        if (speakers.length) {
+          const speaker = speakers[Math.floor(rng() * speakers.length)];
+          const targetName = sim.celebration ? rescuedName : capturedNames[0] || '';
+          const pool = buildDialoguePool(speaker, { targetName, sheepMeta, pastureTime, pastureWeather,
+            affection: sheepAffection?.[speaker.id], moodDefs, dialogueDefs });
+          speak(speaker, pickNonRepeatingLine(pool, sim.recentLines, rng), false);
+          sim.chatterCooldown = sim.celebration ? 3.2 : 6.5 + rng() * 3.5;
+        }
       }
     }
     return { actors, fx, chatter };
   }
-  game.Pasture = { resolveSheepMood, formatMoodLine, triggerRescueCelebration,
+  game.Pasture = { pickNonRepeatingLine, buildDialoguePool, pickConversation,
+    resolveSheepMood, formatMoodLine, triggerRescueCelebration,
     isInWolfZone, avoidWolfPoint, enterReturningActor, createWolfActor, stepWolf, createShepherdActor, greetShepherd, stepShepherd,
     getAffectionTier, perspectiveScale, checkDecorOverlap, findOpenDecorSpot,
     clampPoint, sortByDepth, createSimulation, stepSimulation, petActor, callActorsTo, attractToDecor };

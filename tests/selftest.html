@@ -1444,6 +1444,88 @@ addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  test('M21 七种性格和雨天反应', () => {
+    check(Object.keys(D.PERSONALITIES).length === 7);
+    for (const p of Object.values(D.PERSONALITIES)) check(p.rainBehavior && p.wolfBehavior && p.lines.length === 4);
+    check(catalog.find(s=>s.id==='clover').personality === 'timid');
+    check(catalog.find(s=>s.id==='sun').personality === 'brave');
+    function rain(personality) {
+      const sim = P.createSimulation({sheepIds:['a','b'],sheepMeta:{a:{personality}},
+        placedDecorations:[{id:'house',x:.4,y:.8}],rng:()=>.3});
+      const a = sim.actors[0];
+      a.timer = 0;
+      P.stepSimulation(sim,.05,{pastureWeather:'rain'});
+      return a;
+    }
+    const lively = rain('lively'), shy = rain('timid');
+    check(lively.state === 'puddle_hop' && lively.mood === 'happy');
+    check(shy.state === 'to_decor' && shy.decorId === 'house' && shy.mood === 'sleepy');
+    check(rain('sleepy').state === 'nap' && rain('clingy').mood === 'affectionate');
+    check(rain('brave').mood === 'happy' && rain('mystic').state === 'graze');
+    check(P.resolveSheepMood({}, {pastureWeather:'rain'}) === 'sleepy');
+    check(P.resolveSheepMood({}, {pastureWeather:'rain',pastureTime:'night',personality:'lively'}) === 'sleepy');
+  });
+  test('M21 遇狼时躲藏、守护、警觉和安慰', () => {
+    function alarm(personality, other = 'brave') {
+      const sim = P.createSimulation({sheepIds:['a','b'],hasWolf:true,rng:()=>.5,
+        sheepMeta:{a:{personality},b:{personality:other}}});
+      const [a,b] = sim.actors;
+      Object.assign(b,{x:.38,y:.8});
+      if (personality === 'sleepy') a.state = 'nap';
+      const {fx} = P.stepSimulation(sim,.05);
+      check(!P.isInWolfZone(a.tx,a.ty,sim.wolf));
+      return {a,b,symbol:fx[0].symbol};
+    }
+    check(alarm('lively').a.state === 'nervous_dart');
+    const shy = alarm('timid'), guard = alarm('brave','timid'), sleepy = alarm('sleepy');
+    check(shy.a.tx < shy.b.x && shy.symbol === '💦');
+    check(guard.a.facing === -1 && guard.symbol === '🛡️');
+    check(sleepy.a.state === 'alert_look' && sleepy.a.timer === 2 && sleepy.symbol === '❗');
+    const friend = alarm('clingy','timid'), watcher = alarm('mystic');
+    check(friend.symbol === '💕' && friend.a.state === 'walk' && friend.a.ty === friend.b.y);
+    check(watcher.symbol === '⭐' && watcher.a.facing === -1 && watcher.a.tx < guard.a.tx);
+  });
+  test('M21 台词去重、记忆上限与情境台词池', () => {
+    const recent = [];
+    const pick = () => P.pickNonRepeatingLine(['甲','甲','乙',''],recent,()=>0);
+    check(pick() === '甲' && pick() === '乙' && pick() === '甲');
+    for (let i=0; i<12; i++) pick();
+    check(recent.length === 8 && P.pickNonRepeatingLine([],recent) === '');
+    const sheep = catalog[0], actor = {id:sheep.id,mood:'happy'}, d = D.PASTURE_DIALOGUES;
+    const opts = {sheepMeta:{[sheep.id]:sheep},pastureTime:'dusk',pastureWeather:'snow'};
+    for (const [affection,tier] of [[59,'low'],[60,'mid'],[150,'high']]) {
+      const pool = P.buildDialoguePool(actor,{...opts,affection});
+      for (const lines of [D.PERSONALITIES[sheep.personality].lines,d.weatherLines.snow,d.timeLines.dusk,
+        d.affectionLines[tier],sheep.quotes,D.SHEEP_MOODS.happy.lines]) check(lines.every(line=>pool.includes(line)));
+    }
+    const urgent = P.buildDialoguePool(actor,{...opts,mood:'missing',targetName:'小花'});
+    check(urgent.length === 3 && urgent.every(line=>line.includes('小花')));
+  });
+  test('M21 星空彩蛋按角色顺序轮流发言，每次只出现一句', () => {
+    const sheepMeta = Object.fromEntries(catalog.map(s=>[s.id,s]));
+    const sim = P.createSimulation({sheepIds:['night','cloud'],sheepMeta,rng:()=>0});
+    const options = {sheepMeta,pastureTime:'night',pastureWeather:'clear',rng:()=>0};
+    const match = P.pickConversation(sim.actors,options);
+    check(match.def.id === 'starlight_friends' && match.pair[0].id === 'cloud');
+    check(!P.pickConversation(sim.actors,{...options,hasWolf:true}));
+    sim.chatterCooldown = 0;
+    const turns = [];
+    for (let frame=0; frame<=112; frame++) {
+      const {chatter} = P.stepSimulation(sim,.05,options);
+      if (chatter) {
+        check(chatter.isConversation && chatter.speakerName === sheepMeta[chatter.actorId].name);
+        turns.push([frame,chatter.actorId,chatter.text]);
+      }
+    }
+    check(JSON.stringify(turns) === JSON.stringify([[0,'cloud','今晚的星星好多呀！'],
+      [56,'night','那是我的朋友们哦！'],[112,'cloud','那你也会飞到天上去吗？']]));
+    check(!sim.conversation && sim.chatterCooldown >= 7 && sim.recentConvIds[0] === 'starlight_friends');
+    sim.chatterCooldown = 0;
+    check(P.stepSimulation(sim,.05,options).chatter.isConversation);
+    sim.actors.pop();
+    check(!P.stepSimulation(sim,.05,options).chatter && !sim.conversation);
+  });
+
   function strategyPriority(plan, goals) {
     let useful = 0;
     for (const g of goals) {

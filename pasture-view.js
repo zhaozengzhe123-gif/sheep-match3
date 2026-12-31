@@ -15,7 +15,6 @@
     let wolfView = null;
     let chatterEl = null, chatterTimer = null, celebrationRescuedName = '';
     const sheepMeta = Object.fromEntries(SHEEP_CATALOG.map(s => [s.id, s]));
-    const quoteIndex = new Map();
     const { AFFECTION_CONFIG, TAG_LABELS, PERSONALITIES, PASTURES, PASTURE_TIMES, PASTURE_WEATHERS, SHEEP_EXCHANGE_COST } = DATA;
     const activePasture = () => session.save.activePasture === 'orchard' ? 'orchard' : 'meadow';
     const slotsKey = () => activePasture() === 'orchard' ? 'orchardSlots' : 'pastureSlots';
@@ -78,12 +77,14 @@
       if (talking || !chatter?.text) return;
       clearChatter();
       const speakerHeight = actorViews.get(chatter.actorId).el.offsetHeight * Pasture.perspectiveScale(chatter.y);
-      chatterEl = node('div', chatter.icon + ' ' + chatter.text, 'mood-chatter mood-' + chatter.mood);
+      const prefix = chatter.isConversation && chatter.speakerName ? chatter.speakerName + '：' : '';
+      chatterEl = node('div', chatter.icon + ' ' + prefix + chatter.text, 'mood-chatter mood-' + chatter.mood);
+      if (chatter.isConversation) chatterEl.classList.add('mood-convo');
       chatterEl.setAttribute('aria-hidden', 'true');
       chatterEl.style.left = 'clamp(84px,' + chatter.x * 100 + '%,calc(100% - 84px))';
       chatterEl.style.top = Math.max(46, chatter.y * stage.clientHeight - speakerHeight - 8) + 'px';
       stage.append(chatterEl);
-      chatterTimer = setTimeout(clearChatter, 3200);
+      chatterTimer = setTimeout(clearChatter, chatter.isConversation ? 2650 : 3200);
     }
     function hideBubble() {
       clearTimeout(bubbleTimer);
@@ -92,6 +93,7 @@
     }
     function pet(sheep, a, keyboard) {
       clearChatter();
+      if (sim) sim.conversation = null;
       hideBubble();
       const result = store.petSheep(a.id);
       session.save = result.save;
@@ -114,13 +116,10 @@
       const targetName = moodId === 'excited' ? celebrationRescuedName :
         game.Wolf.getCapturedSheep(SHEEP_CATALOG, session.save.sheepInventory)[0]?.name || '';
       const pill = node('small', moodDef.icon + ' ' + moodDef.label, 'mood-pill mood-' + moodId);
-      const lines = sheep.quotes?.length ? sheep.quotes : [sheep.quote];
-      const index = quoteIndex.get(a.id) ?? 0;
-      const urgent = ['excited', 'scared', 'missing'].includes(moodId);
-      const quote = urgent || index % 2 === 0
-        ? Pasture.formatMoodLine(moodId, targetName, Math.random, DATA.SHEEP_MOODS)
-        : lines[Math.floor(index / 2)];
-      if (!urgent) quoteIndex.set(a.id, (index + 1) % (2 * lines.length));
+      const quote = Pasture.pickNonRepeatingLine(Pasture.buildDialoguePool(a, {
+        mood: moodId, targetName, sheepMeta, pastureTime: session.save.pastureTime,
+        pastureWeather: session.save.pastureWeather, affection: session.save.sheepAffection?.[a.id] || 0
+      }), sim.recentLines);
       const status = result.gained ? '好感 +' + result.gained : '摸头冷却中 · ' + Math.ceil(result.remainingMs/1000) + 's';
       bubble.replaceChildren(node('b', sheep.name + '　❤️ ' + status), pill, node('span', quote),
         profile(sheep), details, pop);
@@ -348,14 +347,16 @@
         el.style.zIndex = a === sim.wolf ? 20 : i + 1;
         if (!view) return;
         const excited = a.state === 'excited' || a.state === 'wave' ||
-          a.state === 'celebrate' || a.state === 'butterfly_hop';
+          a.state === 'celebrate' || a.state === 'butterfly_hop' || a.state === 'puddle_hop';
         const walking = a.state === 'walk' || a.state === 'to_decor' || a.state === 'stroll';
         const bob = motion.matches ? 0 : Math.sin(a.phase);
-        const trot = a.state === 'celebrate_gather' || a.state === 'returning' || a.state === 'pair_walk' || a.state === 'chase';
+        const trot = a.state === 'nervous_dart' || a.state === 'celebrate_gather' || a.state === 'returning' || a.state === 'pair_walk' || a.state === 'chase';
         const lift = Math.abs(bob) * (excited ? 15 : trot ? 7 : walking ? 5 : 1.4);
         if (a.state === 'sit') {
           view.sprite.style.transform = motion.matches ? 'scaleX(' + a.facing + ')' :
             'scaleX(' + a.facing + ') scaleY(' + (1 + bob * 0.025) + ')';
+        } else if (a.state === 'alert_look') {
+          view.sprite.style.transform = 'scaleX(' + a.facing + ') rotate(' + bob * 7 + 'deg)';
         } else if (a.state === 'nap') {
           view.sprite.style.transform = 'translateY(3px) scaleX(' + a.facing * 1.06 + ') scaleY(0.84)';
         } else if (a.state === 'roll' && !motion.matches) {
@@ -388,6 +389,7 @@
       const { fx, chatter } = Pasture.stepSimulation(sim, dt,
         { ...settings, nowMs: Date.now(), woolReadyAt: session.save.woolReadyAt,
           capturedNames: game.Wolf.getCapturedSheep(SHEEP_CATALOG, session.save.sheepInventory).map(s => s.name),
+          dialogueDefs: DATA.PASTURE_DIALOGUES,
           rescuedName: celebrationRescuedName, sheepAffection: session.save.sheepAffection,
           pastureId: activePasture(), pastureWeather: session.save.pastureWeather,
           pastureTime: session.save.pastureTime, reducedMotion: motion.matches });
