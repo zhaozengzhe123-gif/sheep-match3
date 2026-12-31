@@ -1711,7 +1711,7 @@ addEventListener('DOMContentLoaded', () => {
     const legacy = store.save({version:1, sheepInventory:{[a.id]:{status:'owned',unlockedAt:100}},
       decorOwned:[D.DECORATIONS[0].id],levelStars:{1:3,2:1}});
     const stats = H.computePastureStats(catalog,D.DECORATIONS,D.LEVELS,legacy);
-    check(stats.sheepOwned === 1 && stats.sheepTotal === 8 && stats.decorOwned === 1 && stats.decorTotal === 8);
+    check(stats.sheepOwned === 1 && stats.sheepTotal === 12 && stats.decorOwned === 1 && stats.decorTotal === 8);
     check(stats.totalStars === 4 && stats.maxStars === 36 && !Object.keys(legacy.sheepRecords).length);
     check(Object.values(legacy.stats).length === 4 && Object.values(legacy.stats).every(n=>n===0));
     const clean = store.save({...legacy, stats:{maxCombo:-1,levelsCleared:'2',wolfDefends:3},
@@ -1774,10 +1774,57 @@ addEventListener('DOMContentLoaded', () => {
       document.getElementById('stats').append(tr);
     });
   }
-  test('M9 两章 12 关、8 只小羊与果园丰收羁绊', () => {
+  test('M25 十二只小羊均分三档稀有度，好友互认，首通仍送云朵羊', () => {
+    check(catalog.length === 12 && H.pickStarterSheep(catalog).id === 'cloud');
+    for (const tier of ['normal','rare','hidden']) check(catalog.filter(s => s.rarity === tier).length === 4);
+    for (const s of catalog) {
+      const friend = catalog.find(f => f.id === s.bestFriendId);
+      check(friend !== s && friend?.bestFriendId === s.id && s.favoriteFood.trim());
+      check(s.stories.map(entry => entry.level).join() === '1,3,5');
+    }
+  });
+  test('M25 金羊毛与甜点羊触发珍宝闪耀，额外加分 6%', () => {
+    const store = memoryStore();
+    for (const [i,id] of ['golden','ribbon'].entries()) {
+      store.unlockSheep(id);
+      store.placeOnPasture(id,i);
+      const bonus = H.computePastureBonus(catalog,store.load(),D.PASTURE_CONFIG);
+      check(bonus.activeSynergies.some(b => b.id === 'treasure_spark') === (i === 1));
+      check(almostEqual(bonus.scoreRatio,(i+1)*D.PASTURE_CONFIG.scoreBonusPerSheep + i*.06));
+    }
+  });
+  test('M25 常驻商店邀请新伙伴，甜点羊由神秘牧羊人带来', () => {
+    for (const id of ['wheat','garland','scarf']) {
+      const store = memoryStore();
+      catalog.filter(s => s.id !== id && s.rarity !== 'hidden').forEach(s => store.unlockSheep(s.id));
+      const rotation = store.ensureShopRotation(() => 0).save.shopRotation;
+      check(rotation.sheepIds.includes(id) && !rotation.sheepIds.includes('ribbon'));
+    }
+    const store = memoryStore();
+    catalog.filter(s => s.rarity === 'hidden' && s.id !== 'ribbon').forEach(s => store.unlockSheep(s.id));
+    const visit = store.spawnShepherdVisit(() => 0).shepherdVisit;
+    check(visit.offers.some(o => o.kind === 'sheep' && o.itemId === 'ribbon'));
+  });
+  test('M25 新伙伴的档案、日记和小名随 SHEEP1 存档恢复', () => {
+    const store = memoryStore(), ids = ['wheat','garland','scarf','ribbon'];
+    for (const id of ids) {
+      store.unlockSheep(id);
+      store.setSheepNickname(id,'小团子');
+      store.addAffection(id,60);
+    }
+    const restored = memoryStore().importSaveCode(store.exportSaveCode());
+    check(restored.ok);
+    for (const s of catalog.filter(s => ids.includes(s.id))) {
+      const tier = P.getAffectionTier(restored.save.sheepAffection[s.id]);
+      const profile = H.buildSheepProfile(s,catalog,restored.save,tier);
+      check(profile.nickname === '小团子' && profile.bestFriend.owned && profile.favoriteFood === s.favoriteFood);
+      check(profile.stories.map(entry => entry.unlocked).join() === 'true,true,false');
+    }
+  });
+  test('M9 两章 12 关、12 只小羊与果园丰收羁绊', () => {
     check(D.CHAPTERS.length === 2 && D.LEVELS.length === 12);
     check(D.CHAPTERS[0].range.join() === '1,6' && D.CHAPTERS[1].range.join() === '7,12');
-    check(catalog.length === 8 && new Set(catalog.map(s => s.id)).size === 8);
+    check(catalog.length === 12 && new Set(catalog.map(s => s.id)).size === 12);
     const store = memoryStore();
     store.unlockSheep('berry');
     store.unlockSheep('clover');

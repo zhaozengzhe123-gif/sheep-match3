@@ -97,11 +97,11 @@ catalog = data["SHEEP_CATALOG"]
 check(data["PROFILE_CONFIG"] == dict(maxNicknameLength=8, bestFriendBadgeLevel=5,
       bestFriendBadgeIcon="👑", bestFriendBadgeLabel="挚友纪念徽章"), "M24 profile settings")
 by_id = {s["id"]: s for s in catalog}
-check(len(by_id) == 8 and all(s.get("favoriteFood", "").strip() and
+check(len(by_id) == 12 and all(s.get("favoriteFood", "").strip() and
       s.get("bestFriendId") != s["id"] and by_id.get(s.get("bestFriendId"), {}).get("bestFriendId") == s["id"] and
       [entry["level"] for entry in s.get("stories", [])] == [1,3,5] and
       all(entry["title"].strip() and entry["text"].strip() for entry in s["stories"])
-      for s in catalog), "M24 mutual friends, favorite foods and 24 diary entries")
+      for s in catalog), "M24 mutual friends, favorite foods and 36 diary entries")
 check({(s["id"], s["rarity"], s["wolfWeight"]) for s in catalog} >= {
     ("cloud", "normal", 1), ("wool", "normal", 1), ("bell", "rare", 2.5),
     ("golden", "hidden", 5), ("night", "hidden", 5)} and
@@ -119,7 +119,7 @@ for name in ("sheep.js", "engine.js", "wolf.js", "pasture.js", "shop.js", "pastu
     code = files[name]
     if name not in ("pasture.js", "pasture-view.js", "app.js"):
         code = re.sub(r"""(?:chosen|kind)\s*[:=]+\s*'wool'|\[\s*'wool',""", "kind: 'fiber'", code)
-    check(not re.search(r"""['"](?:cloud|wool|bell|golden|night|berry|clover|sun)['"]""", code), name + " independent of sheep IDs")
+    check(not re.search(r"""['"](?:cloud|wool|bell|golden|night|berry|clover|sun|wheat|garland|scarf|ribbon)['"]""", code), name + " independent of sheep IDs")
 scoring = data["SCORING"]
 check(scoring == dict(perTile=15, fourBonus=45, lineBonus=70, mudBonus=35, comboStep=0.35, bonusPoints=300, moveBonus=150, repeatThreeStarBonus=150),
       "scoring")
@@ -256,8 +256,17 @@ check(data["AFFECTION_CONFIG"] == dict(petPoints=2,petCooldownMs=30000,levelWinP
           (1,0,"初次见面","🌱",None),(2,20,"渐渐熟悉","🍀",None),(3,60,"亲密伙伴","🌸","petals"),
           (4,150,"心有灵犀","✨","glow"),(5,300,"最好的朋友","👑","starlight")], "five affection tiers and gains")
 check(len(data["CHAPTERS"]) == 2 and data["CHAPTERS"][0]["range"] == [1,6] and data["CHAPTERS"][1]["range"] == [7,12], "two adventure chapters")
-check(len(catalog) == 8 and {s["id"] for s in catalog} == {"cloud","wool","bell","golden","night","berry","clover","sun"} and
-      any(b["id"] == "orchard_feast" for b in pasture["synergies"]), "eight sheep and orchard synergy")
+check(len(catalog) == 12 and set(by_id) == {"cloud","wool","bell","golden","night","berry","clover","sun",
+      "wheat","garland","scarf","ribbon"} and all(sum(s["rarity"] == tier for s in catalog) == 4
+      for tier in ("normal","rare","hidden")) and next((s["id"] for s in catalog if s["rarity"] == "normal"
+      and s["skill"]["type"] == "extra_moves"), None) == "cloud", "M25 twelve sheep, balanced rarities and original starter")
+check(any(b["id"] == "orchard_feast" for b in pasture["synergies"]) and
+      any(b["id"] == "treasure_spark" and b["tag"] == "treasure" and b["minCount"] == 2 and
+          b["effect"] == {"scoreBonus": .06} for b in pasture["synergies"]), "M25 orchard and treasure synergies")
+check(all(scripts_by_id.get(key, {}).get("speakers") == pair and scripts_by_id[key].get("weather") == weather
+          and len(scripts_by_id[key]["turns"]) == 3 for key, pair, weather in [
+              ("wheat_and_garland", ["wheat","garland"], "clear"),
+              ("scarf_and_ribbon", ["scarf","ribbon"], "snow")]), "M25 clear and snowy friendship conversations")
 check(data["ECONOMY"] == dict(levelWinCoins=[0,30,50,80], repeatThreeStarCoins=25,fullAlbumCoins=60,
       defenseWinCoins=60,rescueWinCoins=80,woolCooldownMs=45000,woolPerHarvest=1),
       "currency rewards and wool timing")
@@ -271,12 +280,13 @@ check([(d["id"], d["cost"]["coins"], d["cost"]["wool"]) for d in decor] ==
       "eight decorative props and prices")
 check({d["id"] for d in decor if d.get("ground")} == {"picnic","flower"}, "ground decoration layer")
 urls = dict.fromkeys([*art.values(), *portraits.values(), *icons.values(), *(d["imageUrl"] for d in decor)])
-check(len(urls) == 36 and all(urls), "36 distinct illustration paths")
+check(len(urls) == 40 and all(urls), "40 distinct illustration paths")
 dimensions = {art["mapMeadow"]: (960, 720), art["mapOrchard"]: (960, 720),
               art["wolfPaw"]: (384, 384), art["wolfLoom"]: (512, 512),
               art["wolfSmug"]: (512, 512), art["wolfPalms"]: (448, 448),
               art["wolfFlee"]: (512, 512), art["wolfWalkaway"]: (512, 512),
-              art["wolfPasture"]: (256, 256)}
+              art["wolfPasture"]: (256, 256),
+              **{portraits[key]: (256, 256) for key in ("wheat","garland","scarf","ribbon")}}
 for url in urls:
     if url is not None:
         size = dimensions.get(url)

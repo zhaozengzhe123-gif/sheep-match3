@@ -137,7 +137,15 @@
         { id: 'sunset', personalities: ['elegant', 'mystic'], time: 'dusk', turns: [
           { speaker: 0, text: '晚霞这颜色，做发带真好看。' }, { speaker: 1, text: '等星星出来，再缀几颗亮钻。' }] },
         { id: 'promise', personalities: ['brave', 'clingy'], wolfPresent: false, turns: [
-          { speaker: 0, text: '我会一直守护这片牧场！' }, { speaker: 1, text: '那我就负责守护你。' }] }
+          { speaker: 0, text: '我会一直守护这片牧场！' }, { speaker: 1, text: '那我就负责守护你。' }] },
+        { id: 'wheat_and_garland', speakers: ['wheat', 'garland'], weather: 'clear', turns: [
+          { speaker: 0, text: '我的草帽上，怎么开出小白花啦？' },
+          { speaker: 1, text: '嘘，是我趁你午睡时种的。' },
+          { speaker: 0, text: '那我得常常低头，让你也闻一闻！' }] },
+        { id: 'scarf_and_ribbon', speakers: ['scarf', 'ribbon'], weather: 'snow', turns: [
+          { speaker: 0, text: '快钻进围巾里，耳朵都落满雪了。' },
+          { speaker: 1, text: '等一下，我在给雪人撒糖霜呢！' },
+          { speaker: 0, text: '那就一起围吧，正好还够绕它一圈。' }] }
       ]
     },
     AFFECTION_LEVELS: [
@@ -212,14 +220,47 @@
           { level: 5, title: '换我守夜', text: '你靠着我睡着了。我一动也没动，直到晚霞把我们的影子缝在了一起。' }
         ],
         personality: 'brave', quotes: ['耳朵尖藏了一束光。','给你晒了条小毯子。','朝霞把苹果染红啦。','来暖暖手吧！','花瓣上的露珠亮晶晶。','把今天的阳光装进口袋。'],
-        tags: ['orchard','treasure'], skill: { type: 'score_boost', name: '晨曦耀斑', desc: '闯关得分 +12%，狼战伤害 +12%', params: { ratio: 0.12, wolfDamageRatio: 0.12 } } }
+        tags: ['orchard','treasure'], skill: { type: 'score_boost', name: '晨曦耀斑', desc: '闯关得分 +12%，狼战伤害 +12%', params: { ratio: 0.12, wolfDamageRatio: 0.12 } } },
+      { id: 'wheat', name: '麦田羊', icon: '👒🐑', rarity: 'normal', rarityLabel: '普通', wolfWeight: 1, quote: '来呀，帽檐下还藏着一小片阴凉。', avatarUrl: 'assets/sheep/wheat.png',
+        favoriteFood: '蜂蜜麦香面包', bestFriendId: 'garland', stories: [
+          { level: 1, title: '风送来的草帽', text: '草帽滚过麦田，停在你的雨靴旁。你把它扣回我头上，还替我系了个蝴蝶结。' },
+          { level: 3, title: '麦浪里的小路', text: '麦子长得比花冠羊还高。我把草帽举在头顶，领她一步一步走回家。' },
+          { level: 5, title: '第一炉面包', text: '今年收的麦子烤成了面包。掰开的那一刻，去年的风也热乎乎地跑了出来，吹到了你脸上。' }
+        ],
+        personality: 'brave', quotes: ['踩着我的脚印走吧。','麦穗在向你点头呢。','今天的风够放风筝啦！','帽檐上停了只小蜻蜓。','面包最脆的那头留给你。','我来替你守着晒谷场。'],
+        tags: ['meadow', 'orchard'], skill: { type: 'extra_moves', name: '麦浪顺风', desc: '开局额外 +1 步', params: { moves: 1 } } },
+      { id: 'garland', name: '花冠羊', icon: '🌼🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '弯一弯腰吧，今天的花冠是给你的。', avatarUrl: 'assets/sheep/garland.png',
+        favoriteFood: '野花蜜糖松饼', bestFriendId: 'wheat', stories: [
+          { level: 1, title: '缺口', text: '第一顶花冠总差一小截。你从口袋里摸出一段黄丝带，刚好把两头连在一起。' },
+          { level: 3, title: '留给蜜蜂', text: '麦田羊问我为什么只捡落花。我指了指花丛，蜜蜂一家还在吃早饭呢。' },
+          { level: 5, title: '冬天的花冠', text: '下雪那天，我们翻开夏天的书。夹在里面的花瓣一片片落在你膝头，又围成了一个圈。' }
+        ],
+        personality: 'elegant', quotes: ['这朵小花正衬你的笑。','露珠比珍珠还亮呢。','请听，花瓣落在松饼上了。','雏菊也有自己的小伞。','把这枝花插在窗边吧。','慢慢走，裙边沾了花香。'],
+        tags: ['meadow', 'starlight'], skill: { type: 'clear_line', name: '花瓣轻风', desc: '每消 18 格充能，点击清 1 列（限 2 次）', params: { charge: 18, axis: 'col', maxUses: 2 } } },
+      { id: 'scarf', name: '雪绒羊', icon: '🧣🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '我的围巾很长，分你一半暖和吧。', avatarUrl: 'assets/sheep/scarf.png',
+        favoriteFood: '热可可棉花糖', bestFriendId: 'ribbon', stories: [
+          { level: 1, title: '松松的一针', text: '围巾上有一针织得松松的。你的小指勾住它，牵着我走过了陌生的木桥。' },
+          { level: 3, title: '两团白云', text: '甜点羊往热可可里放了两团棉花糖。我们各吹一口气，两朵云就碰了碰鼻尖。' },
+          { level: 5, title: '春天也要牵着', text: '雪化了，你把围巾洗净晾在院子里。我靠着你的肩，原来不围围巾也能这么暖。' }
+        ],
+        personality: 'clingy', quotes: ['手冷吗？藏进我的毛毛里吧。','围巾晒出了太阳味。','再挨近一点点嘛。','雪地上有两排小脚印。','可可还烫，我帮你吹吹。','你一来，风就小了。'],
+        tags: ['starlight', 'meadow'], skill: { type: 'score_boost', name: '暖绒相伴', desc: '闯关得分 +10%，狼战伤害 +10%', params: { ratio: 0.1, wolfDamageRatio: 0.1 } } },
+      { id: 'ribbon', name: '甜点羊', icon: '🎀🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '听，舒芙蕾在烤箱里轻轻唱歌呢！', avatarUrl: 'assets/sheep/ribbon.png',
+        favoriteFood: '奶油舒芙蕾', bestFriendId: 'scarf', stories: [
+          { level: 1, title: '面粉胡子', text: '我踮起脚搅面糊，扑哧一声，你和我都长出了白胡子。第一张合照就这样拍好啦。' },
+          { level: 3, title: '糖霜邮差', text: '雪绒羊替我捧着纸盒，我挨家挨户送饼干。回家一看，盒底还有你留给我的一颗星。' },
+          { level: 5, title: '不用等蜡烛', text: '今天谁也不过生日。我们还是系上缎带，烤了个大蛋糕，庆祝又一起度过了平常的一天。' }
+        ],
+        personality: 'lively', quotes: ['猜猜蝴蝶结里藏了几颗糖？','奶油山上插面小旗吧！','烤箱叮了一声，开饭啦！','你的鼻尖沾了点糖霜。','来给饼干画个笑脸吧。','舒芙蕾又长高一寸啦！'],
+        tags: ['orchard', 'treasure'], skill: { type: 'clear_color', name: '糖霜星雨', desc: '每消 23 格充能，点击清 1 种颜色（限 1 次）', params: { charge: 23, maxUses: 1 } } }
     ],
     PASTURE_CONFIG: {
       scoreBonusPerSheep: 0.04, battlePointsPerSheep: 0.03, maxBonusSheep: 5,
       synergies: [
         { id: 'meadow_chorus', name: '青草合唱', tag: 'meadow', minCount: 2, desc: '闯关得分额外 +5%', effect: { scoreBonus: 0.05 } },
         { id: 'starlight_guard', name: '星夜共鸣', tag: 'starlight', minCount: 2, desc: '狼战额外 +1 步', effect: { wolfExtraMoves: 1 } },
-        { id: 'orchard_feast', name: '果园丰收', tag: 'orchard', minCount: 2, desc: '闯关得分额外 +5%', effect: { scoreBonus: 0.05 } }
+        { id: 'orchard_feast', name: '果园丰收', tag: 'orchard', minCount: 2, desc: '闯关得分额外 +5%', effect: { scoreBonus: 0.05 } },
+        { id: 'treasure_spark', name: '珍宝闪耀', tag: 'treasure', minCount: 2, desc: '闯关得分额外 +6%', effect: { scoreBonus: 0.06 } }
       ]
     },
     CHAPTERS: [
