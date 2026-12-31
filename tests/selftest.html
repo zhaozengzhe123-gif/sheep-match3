@@ -1288,7 +1288,86 @@ addEventListener('DOMContentLoaded', () => {
     const both = store.applyRescueOutcome('cloud',true,C);
     check(both.wolfState.rescueChances === 0 && both.bonusPoints === 550);
     check(both.sheepInventory.cloud.rescueBadges === 1 && W.getOwnedSheep(catalog,both.sheepInventory).length === 2);
-    check(both.pastureSlots.every(id => id === null));
+    check(both.pastureSlots[1] === 'wool' && both.pastureSlots[2] === 'cloud');
+  });
+
+  test('M19 抓羊定位兼容旧草地列表及双牧场', () => {
+    const store = memoryStore(), flock = catalog.slice(0,3);
+    flock.forEach(s => store.unlockSheep(s.id));
+    const inv = store.load().sheepInventory;
+    const slots = { pastureSlots:[null,flock[0].id], orchardSlots:[flock[1].id] };
+    const [a,b,c] = W.computeTargetWeights(flock,inv,slots,C);
+    check(a.source === 'meadow' && a.slotIndex === 1 && a.location === 'pasture');
+    check(b.source === 'orchard' && b.slotIndex === 0 && b.location === 'pasture');
+    check(c.source === 'warehouse' && c.slotIndex === null);
+    const pick = W.pickWolfTarget(flock,inv,slots,C,() => (a.weight+b.weight/2)/(a.weight+b.weight+c.weight));
+    check(pick.source === 'orchard' && pick.slotIndex === 0);
+    const legacy = W.pickWolfTarget(flock,inv,slots.pastureSlots,C,()=>0);
+    check(legacy.source === 'meadow' && legacy.slotIndex === 1 && legacy.weight === a.weight);
+  });
+  test('M19 营救后回原位、同场空位、满场和仓库', () => {
+    for (const mode of ['exact','fallback','full','warehouse']) {
+      const store = memoryStore(), id = catalog[0].id;
+      store.unlockAllLevels();
+      catalog.forEach(s => store.unlockSheep(s.id));
+      if (mode !== 'warehouse') store.placeOnPasture(id,3,'orchard');
+      store.applyDefenseOutcome(id,false);
+      if (mode === 'fallback') store.placeOnPasture(catalog[1].id,3,'orchard');
+      if (mode === 'full') catalog.slice(1,6).forEach((s,i)=>store.placeOnPasture(s.id,i,'orchard'));
+      const before = store.load(), origin = before.sheepInventory[id].capturedFrom;
+      check(origin.pastureId === (mode === 'warehouse' ? 'warehouse' : 'orchard'));
+      check(origin.slotIndex === (mode === 'warehouse' ? null : 3));
+      const after = store.applyRescueOutcome(id,true);
+      const ret = W.describeRescueReturn(before,after,id);
+      check(!('capturedFrom' in store.load().sheepInventory[id]));
+      if (mode === 'exact' || mode === 'fallback') {
+        check(ret.placed && ret.pastureId === 'orchard' && ret.exactSlot === (mode === 'exact'));
+        check(ret.slotIndex === (mode === 'exact' ? 3 : 0) && after.orchardSlots[ret.slotIndex] === id);
+        check(after.activeSheepId === (mode === 'exact' ? id : catalog[1].id));
+      } else {
+        check(!ret.placed && ret.reason === mode && ret.originalPastureId === origin.pastureId);
+        check(!after.pastureSlots.includes(id) && !after.orchardSlots.includes(id));
+      }
+    }
+  });
+  test('M19 安全区避让、呼唤与归队冲刺', () => {
+    const sim = P.createSimulation({ sheepIds:['a','b','c'], hasWolf:true, rng:seeded(1901) });
+    const w = sim.wolf;
+    check(P.isInWolfZone(w.x,w.y,w) && !P.isInWolfZone(w.x,w.y,null));
+    const safe = P.avoidWolfPoint(w.x,w.y,w,sim.bounds);
+    check(!P.isInWolfZone(safe.x,safe.y,w) && sim.actors.every(a => !P.isInWolfZone(a.x,a.y,w)));
+    P.callActorsTo(sim,w.x,w.y);
+    check(sim.actors.every(a => !P.isInWolfZone(a.tx,a.ty,w)));
+    const a = sim.actors[0];
+    Object.assign(a,{x:w.x,y:w.y,fxCooldown:0});
+    check(P.stepWolf(w,.05,{actors:[a]}).some(f=>f.symbol === '💦') && !P.isInWolfZone(a.x,a.y,w));
+    check(P.enterReturningActor(sim,a.id).symbol === '✨');
+    check(a.state === 'returning' && a.x === sim.bounds.maxX && a.facing === 1);
+    let fx = [];
+    for (let i=0; i<70 && a.state === 'returning'; i++) {
+      fx = P.stepSimulation(sim,.05).fx;
+      check(!P.isInWolfZone(a.x,a.y,w));
+    }
+    check(a.state === 'excited' && fx.some(f=>f.symbol === '💕') && fx.some(f=>f.symbol === '✨'));
+  });
+  test('M19 三关追踪恢复五次营救，防守刷新进度', () => {
+    const store = memoryStore(), id = catalog[0].id;
+    check(store.advanceWolfTrack().progress === 0);
+    store.unlockSheep(id);
+    store.applyDefenseOutcome(id,false);
+    check(store.advanceWolfTrack().progress === 0);
+    const start = store.setRescueChances(0);
+    check(W.advanceTrackState(start,C).progress === 1 && start.wolfState.trackProgress === 0);
+    for (let i=1; i<=3; i++) {
+      const result = store.advanceWolfTrack();
+      check(result.progress === i && result.found === (i === 3) && result.goal === 3);
+      check(store.load().wolfState.trackProgress === i % 3);
+    }
+    check(store.load().wolfState.rescueChances === 5);
+    store.setRescueChances(0);
+    store.advanceWolfTrack();
+    const defense = store.applyDefenseOutcome(null,true);
+    check(defense.wolfState.trackProgress === 0 && defense.wolfState.rescueChances === 5);
   });
 
   function strategyPriority(plan, goals) {

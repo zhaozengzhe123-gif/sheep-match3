@@ -9,7 +9,7 @@
     version: 1, unlockedLevel: 1, levelStars: {}, levelFailStreak: {}, bonusPoints: 0, sheepInventory: {},
     pastureSlots: [null, null, null, null, null], orchardSlots: [null, null, null, null, null],
     activeSheepId: null, levelFirstThreeStarClaimed: {}, activeBattle: null,
-    wolfState: { rescueChances: 0, cooldownGames: 0 }
+    wolfState: { rescueChances: 0, cooldownGames: 0, trackProgress: 0 }
   });
   const object = x => x && typeof x === 'object' && !Array.isArray(x);
   const natural = x => Number.isSafeInteger(x) && x >= 0;
@@ -131,7 +131,13 @@
       }
       const item = raw.sheepInventory?.[id];
       if (!object(item) || !['owned', 'captured'].includes(item.status) || !natural(item.unlockedAt)) continue;
+      const origin = item.status === 'captured' && object(item.capturedFrom) ? item.capturedFrom : null;
       out.sheepInventory[id] = {
+        ...(['meadow', 'orchard', 'warehouse'].includes(origin?.pastureId) ? {
+          capturedFrom: { pastureId: origin.pastureId,
+            slotIndex: origin.pastureId !== 'warehouse' && natural(origin.slotIndex) && origin.slotIndex < 5
+              ? origin.slotIndex : null }
+        } : {}),
         status: item.status, unlockedAt: item.unlockedAt,
         capturedAt: item.status === 'captured' && natural(item.capturedAt) ? item.capturedAt : null,
         rescueBadges: natural(item.rescueBadges) ? item.rescueBadges : 0
@@ -163,6 +169,9 @@
     }
     for (const key of Object.keys(out.wolfState)) {
       if (natural(raw.wolfState?.[key])) out.wolfState[key] = raw.wolfState[key];
+    }
+    if (out.wolfState.rescueChances || !Object.values(out.sheepInventory).some(item => item.status === 'captured')) {
+      out.wolfState.trackProgress = 0;
     }
     const allGrazing = [...out.pastureSlots, ...out.orchardSlots];
     // Sheep already grazing in pre-M7 saves can be harvested immediately.
@@ -427,10 +436,15 @@
       data.unlockedLevel = totalLevels;
       return save(data);
     }
+    function advanceWolfTrack(wolfConfig = game.DATA.WOLF_CONFIG) {
+      const res = game.Wolf.advanceTrackState(load(), wolfConfig);
+      return { ...res, save: save(res.save) };
+    }
     function setRescueChances(count) {
       const data = load();
       const captured = Object.values(data.sheepInventory).some(item => item.status === 'captured');
       data.wolfState.rescueChances = captured && natural(count) ? count : 0;
+      if (!captured || data.wolfState.rescueChances) data.wolfState.trackProgress = 0;
       return save(data);
     }
     function rotate(data, rng) {
@@ -501,7 +515,7 @@
       tickShepherdCooldown, buyShepherdOffer,
       setActivePasture, setPastureTime, setPastureWeather, exchangeSheep, claimMilestone,
       placeOnPasture, recallToWarehouse, applyDefenseOutcome, applyRescueOutcome, tickWolfCooldown,
-      unlockAllLevels, setRescueChances, setActiveSheep, claimLevelFirstThreeStar, saveActiveBattle, clearActiveBattle };
+      unlockAllLevels, setRescueChances, advanceWolfTrack, setActiveSheep, claimLevelFirstThreeStar, saveActiveBattle, clearActiveBattle };
   }
   game.Storage = { createStore };
 })();

@@ -167,6 +167,7 @@
     SCORING: { perTile: 15, fourBonus: 45, lineBonus: 70, mudBonus: 35, comboStep: 0.35, bonusPoints: 300, moveBonus: 150, repeatThreeStarBonus: 150 },
     PITY_CONFIG: { failStreakThreshold: 2, goalTileBoost: 1.35 },
     WOLF_CONFIG: {
+      trackGoal: 3,
       locationMultiplier: { pasture: 2.0, warehouse: 0.5 },
       raidChance: { pasture: 0.1, warehouse: 0.04, emptyPasture: 0.4 },
       raidCooldownGames: 1,

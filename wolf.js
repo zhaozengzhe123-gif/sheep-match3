@@ -6,15 +6,26 @@
     catalog.filter(s => inventory[s.id]?.status === 'captured')
       .sort((a, b) => inventory[a.id].capturedAt - inventory[b.id].capturedAt);
 
-  function computeTargetWeights(catalog, inventory, pastureSlots, wolfConfig) {
+  function sheepOrigin(slotsOrMap, id) {
+    const { pastureSlots = [], orchardSlots = [] } = Array.isArray(slotsOrMap)
+      ? { pastureSlots: slotsOrMap } : slotsOrMap;
+    const meadow = pastureSlots.indexOf(id);
+    if (meadow >= 0) return { pastureId: 'meadow', slotIndex: meadow };
+    const orchard = orchardSlots.indexOf(id);
+    return orchard >= 0 ? { pastureId: 'orchard', slotIndex: orchard }
+      : { pastureId: 'warehouse', slotIndex: null };
+  }
+
+  function computeTargetWeights(catalog, inventory, slotsOrMap, wolfConfig) {
     return getOwnedSheep(catalog, inventory).map(sheep => {
-      const location = pastureSlots.includes(sheep.id) ? 'pasture' : 'warehouse';
-      return { sheep, location, weight: sheep.wolfWeight * wolfConfig.locationMultiplier[location] };
+      const { pastureId: source, slotIndex } = sheepOrigin(slotsOrMap, sheep.id);
+      const location = source === 'warehouse' ? 'warehouse' : 'pasture';
+      return { sheep, location, source, slotIndex, weight: sheep.wolfWeight * wolfConfig.locationMultiplier[location] };
     });
   }
 
-  function pickWolfTarget(catalog, inventory, pastureSlots, wolfConfig, rng = Math.random) {
-    const entries = computeTargetWeights(catalog, inventory, pastureSlots, wolfConfig);
+  function pickWolfTarget(catalog, inventory, slotsOrMap, wolfConfig, rng = Math.random) {
+    const entries = computeTargetWeights(catalog, inventory, slotsOrMap, wolfConfig);
     if (!entries.length) return null;
     let roll = rng() * entries.reduce((sum, e) => sum + e.weight, 0);
     for (const entry of entries) {
@@ -79,6 +90,7 @@
     const next = copyState(save);
     const { wolfState, sheepInventory } = next;
     wolfState.cooldownGames = wolfConfig.raidCooldownGames;
+    wolfState.trackProgress = 0;
     if (won) {
       next.bonusPoints += wolfConfig.defenseRewardPoints;
       if (hasCaptives(next)) {
@@ -89,6 +101,8 @@
       if (target?.status === 'owned') {
         target.status = 'captured';
         target.capturedAt = nowMs;
+        target.capturedFrom = sheepOrigin(next, capturedSheepId);
+        if (next.activeSheepId === capturedSheepId) next.activeSheepId = null;
         next.pastureSlots = next.pastureSlots.map(id => id === capturedSheepId ? null : id);
         next.orchardSlots = next.orchardSlots.map(id => id === capturedSheepId ? null : id);
       }
@@ -102,16 +116,55 @@
     const target = next.sheepInventory[targetSheepId];
     next.wolfState.rescueChances = Math.max(0, next.wolfState.rescueChances - 1);
     if (won && target?.status === 'captured') {
+      const origin = target.capturedFrom;
+      delete target.capturedFrom;
       target.status = 'owned';
       target.capturedAt = null;
       target.rescueBadges++;
       next.bonusPoints += wolfConfig.rescueRewardPoints;
-      if (!hasCaptives(next)) next.wolfState.rescueChances = 0;
+      if (origin?.pastureId === 'meadow' || origin?.pastureId === 'orchard') {
+        const slots = origin.pastureId === 'orchard' ? next.orchardSlots : next.pastureSlots;
+        const index = Number.isInteger(origin.slotIndex) && slots[origin.slotIndex] === null
+          ? origin.slotIndex : slots.indexOf(null);
+        if (index >= 0) {
+          slots[index] = targetSheepId;
+          if (!next.activeSheepId) next.activeSheepId = targetSheepId;
+        }
+      }
+      if (!hasCaptives(next)) {
+        next.wolfState.rescueChances = 0;
+        next.wolfState.trackProgress = 0;
+      }
     }
     return next;
   }
 
+  function describeRescueReturn(beforeSave, afterSave, targetSheepId) {
+    const origin = beforeSave.sheepInventory[targetSheepId]?.capturedFrom;
+    const originalPastureId = origin?.pastureId ?? 'warehouse';
+    const { pastureId, slotIndex } = sheepOrigin(afterSave, targetSheepId);
+    if (pastureId === 'warehouse') return { placed: false, pastureId, originalPastureId,
+      reason: originalPastureId === 'warehouse' ? 'warehouse' : 'full' };
+    return { placed: true, pastureId, slotIndex,
+      exactSlot: originalPastureId === pastureId && origin.slotIndex === slotIndex };
+  }
+
+  function advanceTrackState(save, wolfConfig) {
+    const next = copyState(save);
+    const goal = wolfConfig.trackGoal || 3;
+    const state = next.wolfState;
+    if (!hasCaptives(next) || state.rescueChances > 0) {
+      state.trackProgress = 0;
+      return { save: next, found: false, progress: 0, goal };
+    }
+    const progress = (state.trackProgress || 0) + 1;
+    const found = progress >= goal;
+    state.trackProgress = found ? 0 : progress;
+    if (found) state.rescueChances = wolfConfig.captureRescueChances;
+    return { save: next, found, progress: found ? goal : progress, goal };
+  }
+
   game.Wolf = { getOwnedSheep, getCapturedSheep, computeTargetWeights, pickWolfTarget,
     shouldTriggerRaid, getDefenseTier, buildDefenseBattle, buildRescueBattle, computeStepDamage,
-    resolveDefenseState, resolveRescueState };
+    resolveDefenseState, resolveRescueState, describeRescueReturn, advanceTrackState };
 })();

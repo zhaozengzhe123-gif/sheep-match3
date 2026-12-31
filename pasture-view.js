@@ -317,12 +317,12 @@
       }
       Pasture.sortByDepth(depthItems).forEach(({ item: a, view, el }, i) => {
         el.style.transform = 'translate3d(' + a.x*w + 'px,' + a.y*h + 'px,0) translate(-50%,-100%) scale(' + Pasture.perspectiveScale(a.y) + ')';
-        el.style.zIndex = i + 1;
+        el.style.zIndex = a === sim.wolf ? 20 : i + 1;
         if (!view) return;
         const excited = a.state === 'excited' || a.state === 'wave';
         const walking = a.state === 'walk' || a.state === 'to_decor' || a.state === 'stroll';
         const bob = motion.matches ? 0 : Math.sin(a.phase);
-        const trot = a.state === 'pair_walk' || a.state === 'chase';
+        const trot = a.state === 'returning' || a.state === 'pair_walk' || a.state === 'chase';
         const lift = Math.abs(bob) * (excited ? 15 : trot ? 7 : walking ? 5 : 1.4);
         if (a.state === 'sit') {
           view.sprite.style.transform = motion.matches ? 'scaleX(' + a.facing + ')' :
@@ -396,7 +396,7 @@
         return btn;
       }));
     }
-    function renderStage() {
+    function renderStage(opts = {}) {
       stopStage();
       applyThemeAndBg();
       stage.replaceChildren();
@@ -418,7 +418,7 @@
       const sheepIds = activeSlots().filter(Boolean);
       const placedDecorations = activeDecor().map(d => ({ ...d }));
       if (!sim || currentPastureId !== pId || sim.actors.length !== sheepIds.length || sim.actors.some((a,i) => a.id !== sheepIds[i])) {
-        sim = Pasture.createSimulation({ sheepIds, sheepMeta, placedDecorations, woolReadyAt: session.save.woolReadyAt,
+        sim = Pasture.createSimulation({ sheepIds, sheepMeta, hasWolf: wolfPresent, placedDecorations, woolReadyAt: session.save.woolReadyAt,
           nowMs: Date.now(), bounds: settings.bounds });
         currentPastureId = pId;
       } else sim.placedDecorations = placedDecorations;
@@ -435,8 +435,26 @@
       }))];
       sim.shepherd = hasShepherd ? visitor || Pasture.createShepherdActor(settings.bounds) : null;
       if (sim.shepherd) mountShepherd(sim.shepherd);
-      sim.wolf = wolfPresent ? (existingWolf || Pasture.createWolfActor(settings.bounds)) : null;
+      sim.wolf = wolfPresent ? (existingWolf || sim.wolf || Pasture.createWolfActor(settings.bounds)) : null;
+      if (sim.wolf && !existingWolf) {
+        for (const a of sim.actors) {
+          if (a.state === 'house_rest') continue;
+          if (Pasture.isInWolfZone(a.x, a.y, sim.wolf)) {
+            Object.assign(a, Pasture.avoidWolfPoint(a.x, a.y, sim.wolf, sim.bounds));
+          }
+          const target = Pasture.avoidWolfPoint(a.tx, a.ty, sim.wolf, sim.bounds);
+          a.tx = target.x;
+          a.ty = target.y;
+        }
+      }
       if (sim.wolf) mountWolf(sim.wolf, lost, chances);
+      if (opts.returningSheepId) {
+        const fx = Pasture.enterReturningActor(sim, opts.returningSheepId);
+        if (fx) {
+          pastureFx(fx);
+          toast('🎉 ' + (sheepMeta[opts.returningSheepId]?.name || '小羊') + '开心地跑回牧场啦！');
+        }
+      }
       resumeStage();
     }
     stage.onclick = e => {

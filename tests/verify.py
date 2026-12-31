@@ -117,30 +117,30 @@ check(scoring == dict(perTile=15, fourBonus=45, lineBonus=70, mudBonus=35, combo
       "scoring")
 wolf = data["WOLF_CONFIG"]
 check(wolf["raidChance"] == {"pasture": 0.1, "warehouse": 0.04, "emptyPasture": 0.4}, "M15 raid probabilities")
-check(wolf["captureRescueChances"] == 5 and wolf["defendBonusRescueChances"] == 5 and
+check(wolf["trackGoal"] == 3 and wolf["captureRescueChances"] == 5 and wolf["defendBonusRescueChances"] == 5 and
       set(wolf["defenseByRarity"]) == {"normal", "rare", "hidden", "empty"} and
       set(wolf["rescueByRarity"]) == {"normal", "rare", "hidden"}, "wolf battles and chances")
 check(data.get("ONBOARDING_CONFIG") == dict(starterLevelId=1, starterSkillType="extra_moves",
       rewardCoins=60, rewardWool=3), "M12 starter and onboarding rewards")
 fields = """starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
-            rescueBadges pastureSlots activeSheepId levelFirstThreeStarClaimed activeBattle wolfState rescueChances cooldownGames"""
+            trackProgress capturedFrom rescueBadges pastureSlots activeSheepId levelFirstThreeStarClaimed activeBattle wolfState rescueChances cooldownGames"""
 check(all(re.search(r"\b" + field + r"\s*:", files["storage.js"]) for field in fields.split()),
       "legacy save fields and per-level streaks")
 for name, methods in {
     "storage.js": "claimStarterSheep updateOnboarding claimOnboardingReward ensureShopRotation refreshShopManual forceRefreshShop spawnShepherdVisit clearShepherdVisit tickShepherdCooldown buyShepherdOffer load save recordLevelResult unlockSheep addBonusPoints placeOnPasture recallToWarehouse "
-                  "applyDefenseOutcome applyRescueOutcome tickWolfCooldown unlockAllLevels setRescueChances "
+                  "applyDefenseOutcome applyRescueOutcome tickWolfCooldown advanceWolfTrack unlockAllLevels setRescueChances "
                   "setActiveSheep claimLevelFirstThreeStar saveActiveBattle clearActiveBattle setActivePasture setPastureTime setPastureWeather exchangeSheep claimMilestone "
                   "addCoins addWool addAffection collectAllWool petSheep collectWool markAllWoolReady buyDecoration placeDecoration removeDecoration",
     "shop.js": "isRotationExpired generateRegularRotation isShepherdActive shouldTriggerShepherd generateShepherdVisit formatCountdown",
     "pasture-view.js": "createPastureView",
-    "pasture.js": "createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
+    "pasture.js": "isInWolfZone avoidWolfPoint enterReturningActor createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
     "sheep.js": "pickStarterSheep getOnboardingStep getGrazingSheep getActiveCompanion computePastureBonus createSkillRuntime chargeSkill "
                 "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
                 "getMudBonusAddon pickSkillTarget",
     "engine.js": "pickHintMove createBoard resolveSwap resolveSkillEffect findMatches findValidMoves reshuffle drawThreeStarReward drawGiftBoxReward calculateStars "
                  "countMudLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias",
     "wolf.js": "getOwnedSheep getCapturedSheep computeTargetWeights pickWolfTarget shouldTriggerRaid getDefenseTier "
-               "buildDefenseBattle buildRescueBattle computeStepDamage resolveDefenseState resolveRescueState"
+               "buildDefenseBattle buildRescueBattle computeStepDamage resolveDefenseState resolveRescueState describeRescueReturn advanceTrackState"
 }.items():
     check(all(re.search(r"\bfunction\s+" + method + r"\s*\(|\bconst\s+" + method + r"\s*=", files[name])
               for method in methods.split()), name + " logic entry points")
@@ -395,7 +395,7 @@ check(len(re.findall(r"\bpickTarget\s*\(", app)) == 1 and
                 result) and "store.applyDefenseOutcome(snatched?.sheep.id ?? null, won, rewards)" in result,
       "only a nonempty defense loss draws a weighted target for capture")
 check("守护 牧场羊群" in app_function("start") and "守护 空牧场" in app_function("start") and
-      "从牧场被抓走了！" in result and "从仓库被抓走了！" in result, "herd HUD and capture location reveal")
+      all(t in app for t in ("晴晴草地", "蜜果果园", "小羊仓库")) and "pastureLabel(snatched.source)" in result, "herd HUD and capture location reveal")
 buttons = set(("gift giftAll devRefreshShop devSpawnShepherd devExpireShepherd devResources devWoolReady unlockAll raid defenseLoss defenseWin clearChances rescueWin rescueLoss reset "
                "levelWin levelLoss battleWin battleLoss chargeSkill").split())
 check(buttons <= set(ids) and buttons == set(re.findall(r"devButton\('([^']+)'", app)),
@@ -428,6 +428,11 @@ check(all(t in selftest for t in ("store.setPastureWeather(", "D.CHAPTERS[0].bgU
 check(all("D.ART." + key in selftest for key in ("wolfSmug", "wolfPalms", "wolfFlee", "wolfWalkaway"))
       and all("audio." + cue + "()" in selftest for cue in ("wolfCapture","wolfFlee","rescueRally","rescueFarewell")),
       "M16 browser art and audio cases")
+check(all(t in app for t in ("returningSheepId", "store.advanceWolfTrack(", "wolf.describeRescueReturn(",
+          "levelCleared: complete", "pasture.render(opts)")) and
+      all(t in view for t in ("opts.returningSheepId", "Pasture.enterReturningActor(", "Pasture.avoidWolfPoint(")) and
+      all(t in selftest for t in ("M19", "W.describeRescueReturn(", "W.advanceTrackState(", "store.advanceWolfTrack(",
+          "P.isInWolfZone(", "P.avoidWolfPoint(", "P.enterReturningActor(")), "M19 rescue return, safe zone and tracking")
 check(all(t in selftest for t in ("P.createWolfActor(", "P.stepWolf(", "hasWolf: true",
       "JSON.stringify(wolf)", "visitor.tx-wolf.x", "D.ART.wolfPasture", "C.defendBonusRescueChances === 5",
       "a.state === 'sit'", "5 → 0 → 5 → 5 → 4 → 0")), "M18 stationary wolf, separation and rescue refresh cases")

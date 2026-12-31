@@ -175,7 +175,7 @@
     if (!modal.open) modal.showModal();
     modal.scrollTop = 0;
   }
-  function home() {
+  function home(opts = {}) {
     if (harvestGreeting) {
       if (save.pastureSlots.some(Boolean)) store.markAllWoolReady();
       harvestGreeting = false;
@@ -206,12 +206,14 @@
     $('grazing').textContent = grazingCount + ' / ' + (save.pastureSlots.length + save.orchardSlots.length) + ' 放牧中';
     const restCount = warehouseSheep().length;
     $('openWarehouse').textContent = restCount ? '📦 仓库 (' + restCount + ')' : '📦 仓库';
-    pasture.render();
+    pasture.render(opts);
     mobileTab('pasture');
     const lost = captured(), left = save.wolfState.rescueChances;
     $('hint').hidden = false;
+    const track = save.wolfState.trackProgress || 0, goal = config.trackGoal || 3;
     $('hint').textContent = lost.length
-      ? (left ? '大灰狼押着小羊蹲在牧场里啦！点击大灰狼发起营救' : '大灰狼已带着小羊躲远了… 闯关击退下次来袭的大灰狼可解锁 5 次营救')
+      ? (left ? '大灰狼押着小羊蹲在牧场里啦！点击大灰狼发起营救' :
+        '🐾 追踪大灰狼足迹：' + track + ' / ' + goal + '（再通关 ' + Math.max(1, goal - track) + ' 关直接开启 5 次营救，或击退下次来袭）')
       : !owned().length ? '摘满三颗星开礼盒，或攒资源邀请第一只小羊！' :
         owned().some(s => !grazing(s)) ? '点击「📦 仓库」，让休息的小羊来晒太阳' : '点点小羊，听听它想说什么';
     updateTimers();
@@ -666,7 +668,11 @@
     ], true);
   }
 
-  const pickTarget = () => wolf.pickWolfTarget(SHEEP_CATALOG, save.sheepInventory, allPastureSlots(), config);
+  function pastureLabel(source) {
+    return source === 'meadow' ? '晴晴草地' : source === 'orchard' ? '蜜果果园' : '小羊仓库';
+  }
+  const pickTarget = () => wolf.pickWolfTarget(SHEEP_CATALOG, save.sheepInventory,
+    { pastureSlots: save.pastureSlots, orchardSlots: save.orchardSlots }, config);
   function openTheater(title, content, actions, themeClass = '') {
     for (const layer of content) {
       if (!layer.classList.contains('raid-panel')) layer.setAttribute('aria-hidden', 'true');
@@ -744,7 +750,7 @@
     const lost = captured();
     if (!lost.length) return home();
     if (!save.wolfState.rescueChances) {
-      show('营救机会已用完', [node('p', '继续挑战普通关卡，击退下次来袭的大灰狼可解锁 5 次营救机会。')], [backHome()]);
+      show('营救机会已用完', [node('p', '通关 ' + config.trackGoal + ' 关追踪大灰狼，或击退下次来袭，即可解锁 5 次营救机会。')], [backHome()]);
       return;
     }
     if (lost.length === 1) return showRescueRally(lost[0]);
@@ -781,14 +787,21 @@
       harvestGreeting = false;
     }
     if (opts.skipEvents) return home();
+    let found = false;
+    if (opts.levelCleared) {
+      const tracked = store.advanceWolfTrack(config);
+      save = tracked.save;
+      found = tracked.found;
+    }
     // The game just completed counts toward the existing cooldown.
-    const trigger = wolf.shouldTriggerRaid(save, SHEEP_CATALOG, config);
+    const trigger = !found && wolf.shouldTriggerRaid(save, SHEEP_CATALOG, config);
     save = store.tickWolfCooldown();
-    const arrives = !trigger && Shop.shouldTriggerShepherd(save, DATA.SHEPHERD_CONFIG, Date.now());
+    const arrives = !found && !trigger && Shop.shouldTriggerShepherd(save, DATA.SHEPHERD_CONFIG, Date.now());
     if (!trigger) save = arrives ? store.spawnShepherdVisit() : store.tickShepherdCooldown();
     pendingRaid = trigger;
     home();
-    if (arrives) pasture.toast('神秘牧羊人走进牧场啦！点点他看看带了什么好东西～');
+    if (found) pasture.toast('🐾 顺着脚印找到大灰狼啦！已刷新 5 次营救机会，点击大灰狼发起营救！');
+    else if (arrives) pasture.toast('神秘牧羊人走进牧场啦！点点他看看带了什么好东西～');
   }
   function levelResult() {
     const complete = engine.areGoalsComplete(goalProgress);
@@ -819,7 +832,7 @@
           (g.type === 'mud' ? ' 层泥潭' : ' 颗 ' + tileIcon(g.tile)), 'missing'));
       }
     }
-    let actions = [button('返回牧场', () => finishLevel(), 'primary')];
+    let actions = [button('返回牧场', () => finishLevel(null, { levelCleared: complete }), 'primary')];
     let claimedStarter = null;
     if (complete && level.id === DATA.ONBOARDING_CONFIG.starterLevelId && !save.starterSheepClaimed) {
       const starter = Sheep.pickStarterSheep(SHEEP_CATALOG, DATA.ONBOARDING_CONFIG);
@@ -832,8 +845,8 @@
           node('b', starter.name), badge(starter), node('p', starter.skill.name + ' · ' + starter.skill.desc));
         content.push(card);
         actions = [
-          button('立即放到牧场（自动出战）', () => finishLevel(starter, { skipEvents: true, immediateWool: true }), 'primary'),
-          button('留在仓库', () => finishLevel(null, { skipEvents: true }))
+          button('立即放到牧场（自动出战）', () => finishLevel(starter, { levelCleared: complete, skipEvents: true, immediateWool: true }), 'primary'),
+          button('留在仓库', () => finishLevel(null, { levelCleared: complete, skipEvents: true }))
         ];
       }
     }
@@ -850,10 +863,10 @@
         }
         if (claimedStarter) {
           content.push(openGiftModal('额外三星惊喜礼盒', reward, (boxSheep, putOnPasture) => {
-            if (putOnPasture) finishLevel([claimedStarter, boxSheep].filter(Boolean), { skipEvents: true, immediateWool: true });
-            else finishLevel(null, { skipEvents: true });
+            if (putOnPasture) finishLevel([claimedStarter, boxSheep].filter(Boolean), { levelCleared: complete, skipEvents: true, immediateWool: true });
+            else finishLevel(null, { levelCleared: complete, skipEvents: true });
           }, claimedStarter));
-        } else content.push(openGiftModal('惊喜三星礼盒', reward, s => finishLevel(s)));
+        } else content.push(openGiftModal('惊喜三星礼盒', reward, s => finishLevel(s, { levelCleared: complete })));
         actions = [];
       } else {
         store.addBonusPoints(SCORING.repeatThreeStarBonus);
@@ -916,6 +929,7 @@
     const sheep = battle.targetSheep;
     // Only herd defense battles carry hasOwnedSheep. Draw after defeat, before changing the save.
     const snatched = !won && battle.hasOwnedSheep ? pickTarget() : null;
+    const beforeSave = save;
     if (defense) save = store.applyDefenseOutcome(snatched?.sheep.id ?? null, won, rewards);
     else save = store.applyRescueOutcome(sheep.id, won, rewards);
     const coins = defense ? points(ECONOMY.defenseWinCoins) : points(ECONOMY.rescueWinCoins);
@@ -929,10 +943,11 @@
     const lost = captured().length;
     if (defense && snatched) {
       audio.wolfCapture();
+      const locName = pastureLabel(snatched.source);
       const panel = briefPanel('😭 ' + snatched.sheep.name + '被抓走了！', '',
-        [['📍 被抓位置', snatched.location === 'pasture' ? '晴晴草地' : '小羊仓库'],
+        [['📍 被抓位置', locName],
           ['🔑 营救机会', left + ' 次'], ['🏅 营救奖励', '好感 +' + AFFECTION_CONFIG.rescueWinPoints]],
-        snatched.sheep.name + (snatched.location === 'pasture' ? '从牧场被抓走了！' : '从仓库被抓走了！') + ' 快去把它救回来吧！');
+        snatched.sheep.name + '从' + locName + '被抓走了！快去把它救回来吧！');
       return openTheater('大灰狼突破了防线', [captureStage(snatched.sheep), panel],
         [button('⚔️ 立刻去营救', () => start(wolf.buildRescueBattle(snatched.sheep, config)), 'primary'),
           button('先回牧场', home)], 'capture-fullscreen');
@@ -953,16 +968,30 @@
     }
     if (won) {
       audio.wolfFlee();
+      const ret = wolf.describeRescueReturn(beforeSave, save, sheep.id);
+      let message;
+      if (ret.placed) {
+        const pName = pastureLabel(ret.pastureId);
+        message = sheep.name + '开心地飞奔回' + pName + (ret.exactSlot ? '原位置' : '') + '，大灰狼灰溜溜跑远啦！';
+      } else if (ret.reason === 'full') {
+        message = pastureLabel(ret.originalPastureId) + '已满，' + sheep.name + '已先平安回到小羊仓库休息！';
+      } else message = sheep.name + '已平安回到小羊仓库！';
       const panel = briefPanel('💕 营救成功！欢迎回家', 'gold',
         [['⭐ 营救积分', '+' + rewards.rescueRewardPoints], ['🪙 金币奖励', '+' + coins], ['❤️ 伙伴好感', '+' + AFFECTION_CONFIG.rescueWinPoints]],
-        sheep.name + '开心地飞奔回羊群，大灰狼灰溜溜跑远啦！' + (left ? ' 剩余 ' + left + ' 次营救机会。' : ''));
-      const actions = left && lost ? [button('⚔️ 继续营救下一只', rescue, 'primary'), backHome()] : [button('带它回牧场', home, 'primary')];
+        message + (left ? ' 剩余 ' + left + ' 次营救机会。' : ''));
+      const canContinue = left && lost;
+      const returnAction = button(ret.placed ? '带它回' + pastureLabel(ret.pastureId) : '回牧场看看', () => {
+        if (!ret.placed) return home();
+        save = store.setActivePasture(ret.pastureId);
+        home({ returningSheepId: sheep.id });
+      }, canContinue ? '' : 'primary');
+      const actions = canContinue ? [button('⚔️ 继续营救下一只', rescue, 'primary'), returnAction] : [returnAction];
       return openTheater('营救成功！', [...makeConfetti(), reunionStage(sheep), panel], actions, 'reunion-fullscreen');
     }
     if (!left) {
       audio.rescueFarewell();
       const panel = briefPanel('🌙 营救机会已用完', 'dusk', [], '我们只能看着大灰狼把' + sheep.name +
-        '一步步带远……继续闯关并击退下次来袭的大灰狼，即可重新解锁 5 次营救机会！');
+        '一步步带远……通关 ' + config.trackGoal + ' 关追踪足迹，或击退下次来袭，即可重新解锁 5 次营救机会！');
       return openTheater('营救失败', [farewellStage(sheep), panel], [backHome()], 'farewell-fullscreen');
     }
     audio.lose();
@@ -1531,6 +1560,7 @@
     const { rescueChances, cooldownGames } = save.wolfState;
     $('devStatus').textContent = '拥有: ' + owned().length + ' | 被抓: ' + captured().length +
       ' | 营救机会: ' + rescueChances + ' | 来袭冷却: ' + cooldownGames +
+      ' | 追踪: ' + (save.wolfState.trackProgress || 0) + '/' + (config.trackGoal || 3) +
       ' | 牧羊人: ' + (Shop.isShepherdActive(save.shepherdVisit, Date.now()) ? '来访中' : '未到访') + ' · 冷却 ' + save.shepherdCooldown;
   }
   let toastTimer;
@@ -1610,7 +1640,7 @@
     devButton('clearChances', () => {
       store.setRescueChances(0);
       home();
-      devToast('营救机会已归零。大灰狼已带着被抓小羊离开牧场，击退下次来袭可解锁 5 次。');
+      devToast('营救机会已归零。追踪足迹或击退下次来袭可解锁 5 次营救。');
     });
     devButton('rescueWin', () => quickRescue(true));
     devButton('rescueLoss', () => quickRescue(false));

@@ -39,6 +39,22 @@
   function sortByDepth(items) {
     return items.slice().sort((a,b) => a.y - b.y || a.id.localeCompare(b.id));
   }
+  function isInWolfZone(x, y, wolf) {
+    return !!wolf && (Math.hypot((x - wolf.x) / 0.28, (y - wolf.y) / 0.24) < 1 ||
+      (x >= wolf.x - 0.24 && y <= wolf.y + 0.16));
+  }
+  function avoidWolfPoint(x, y, wolf, bounds = config.bounds) {
+    const p = clampPoint(x, y, bounds);
+    if (!isInWolfZone(p.x, p.y, wolf)) return p;
+    // Slide to the nearer free edge of the ellipse and its upper-right extension.
+    const arc = t => Math.sqrt(Math.max(0, 1 - t * t));
+    const left = wolf.x - Math.max(0.24, 0.28 * arc((p.y - wolf.y) / 0.24)) - 0.002;
+    const below = wolf.y + Math.max(0.16, 0.24 * arc((p.x - wolf.x) / 0.28)) + 0.002;
+    if (below > bounds.maxY || (left >= bounds.minX && p.x - left <= below - p.y)) {
+      return clampPoint(left, p.y, bounds);
+    }
+    return clampPoint(p.x, below, bounds);
+  }
   function wolfPoint(bounds) {
     return {
       x: bounds.minX + (bounds.maxX - bounds.minX) * 0.74,
@@ -66,7 +82,16 @@
         a.fxCooldown = 3 + rng() * 3;
       }
     }
-    repelSheep(a, actors, bounds, 0.19, elapsed * 3);
+    repelSheep(a, actors, bounds, 0.26, elapsed * 4.2);
+    for (const sheep of actors) {
+      if (sheep.state === 'house_rest') continue;
+      const inside = isInWolfZone(sheep.x, sheep.y, a);
+      if (inside) Object.assign(sheep, avoidWolfPoint(sheep.x, sheep.y, a, bounds));
+      if (!reducedMotion && sheep.fxCooldown <= 0 && (inside || Math.hypot(sheep.x-a.x, sheep.y-a.y) < 0.26)) {
+        fx.push({ x: sheep.x, y: sheep.y, symbol: '💦' });
+        sheep.fxCooldown = 2.5;
+      }
+    }
     return fx;
   }
   function shepherdPoint(bounds, rng) {
@@ -145,9 +170,11 @@
   }
   function createSimulation({ sheepIds, placedDecorations = [], woolReadyAt, nowMs = 0,
     bounds = config.bounds, sheepMeta = {}, hasShepherd = false, hasWolf = false, rng = Math.random }) {
+    const wolf = hasWolf ? createWolfActor(bounds, rng) : null;
     const actors = sheepIds.filter(Boolean).map((id, i, ids) => {
-      const x = bounds.minX + (bounds.maxX - bounds.minX) * (i + 0.5) / ids.length;
-      const y = bounds.minY + (bounds.maxY - bounds.minY) * (i % 2 ? 0.78 : 0.32);
+      const { x, y } = avoidWolfPoint(
+        bounds.minX + (bounds.maxX - bounds.minX) * (i + 0.5) / ids.length,
+        bounds.minY + (bounds.maxY - bounds.minY) * (i % 2 ? 0.78 : 0.32), wolf, bounds);
       const timer = 1 + i * 0.52 + rng(), phase = rng() * 6.28, baseSpeed = 0.075 + rng() * 0.04;
       return { id, x, y, tx: x, ty: y, facing: x < 0.5 ? -1 : 1, state: 'graze',
         timer, phase, baseSpeed, speed: baseSpeed * (personality(sheepMeta,id)?.speedMul ?? 1),
@@ -155,8 +182,16 @@
         fxCooldown: 0.6 + rng() * 2, socialAt: nowMs };
     });
     const shepherd = hasShepherd ? createShepherdActor(bounds, rng) : null;
-    const wolf = hasWolf ? createWolfActor(bounds, rng) : null;
     return { actors, shepherd, wolf, sheepMeta, placedDecorations, bounds, rng, nowMs, woolReadyAt };
+  }
+  function enterReturningActor(sim, sheepId) {
+    const a = sim.actors.find(actor => actor.id === sheepId);
+    if (!a) return null;
+    const { minX, maxX, minY, maxY } = sim.bounds;
+    const y = minY + (maxY - minY) * 0.62;
+    Object.assign(a, { x: maxX, y, tx: minX + (maxX - minX) * 0.44, ty: y, facing: 1,
+      state: 'returning', timer: 3.2, decorId: null, chaseTargetId: null });
+    return { x: a.x, y, symbol: '✨' };
   }
   function petActor(sim, id) {
     const a = sim.actors.find(actor => actor.id === id);
@@ -166,28 +201,28 @@
   }
   function nearest(sim, x, y, meta) {
     const distance = a => Math.hypot(a.x - x, a.y - y) / (personality(meta,a.id)?.callPriority || 1);
-    return sim.actors.filter(a => a.state !== 'excited' && a.state !== 'house_rest').sort((a,b) => distance(a) - distance(b));
+    return sim.actors.filter(a => a.state !== 'returning' && a.state !== 'excited' && a.state !== 'house_rest').sort((a,b) => distance(a) - distance(b));
   }
-  function direct(a, x, y, bounds, decorId = null) {
-    const p = clampPoint(x, y, bounds);
+  function direct(a, x, y, bounds, wolf, decorId = null) {
+    const p = avoidWolfPoint(x, y, wolf, bounds);
     Object.assign(a, { tx: p.x, ty: p.y, decorId, chaseTargetId: null, timer: 0, state: decorId ? 'to_decor' : 'walk' });
   }
-  function callActorsTo(sim, x, y, bounds = sim.bounds, sheepMeta = sim.sheepMeta) {
-    const p = clampPoint(x, y, bounds);
+  function callActorsTo(sim, x, y, bounds = sim.bounds, sheepMeta = sim.sheepMeta, wolf = sim.wolf) {
+    const p = avoidWolfPoint(x, y, wolf, bounds);
     const list = nearest(sim, p.x, p.y, sheepMeta).slice(0, 2);
     const gap = list.length === 2 ? Math.min(0.15, bounds.maxX - bounds.minX) : 0;
     const left = clamp(p.x - gap/2, bounds.minX, bounds.maxX - gap);
-    list.sort((a,b) => a.x-b.x).forEach((a,i) => direct(a, left + i*gap, p.y, bounds));
+    list.sort((a,b) => a.x-b.x).forEach((a,i) => direct(a, left + i*gap, p.y, bounds, wolf));
     return list.map(a => a.id);
   }
-  function inspect(a, d, bounds) {
+  function inspect(a, d, bounds, wolf) {
     const sign = d.x > (bounds.minX + bounds.maxX)/2 ? -1 : 1;
-    direct(a, d.id === 'house' ? d.x : d.x + sign * 0.115, d.y + 0.035, bounds, d.id);
+    direct(a, d.id === 'house' ? d.x : d.x + sign * 0.115, d.y + 0.035, bounds, wolf, d.id);
   }
   function attractToDecor(sim, decor, bounds = sim.bounds) {
     const a = nearest(sim, decor.x, decor.y)[0];
     if (!a) return null;
-    inspect(a, decor, bounds);
+    inspect(a, decor, bounds, sim.wolf);
     return a.id;
   }
   const calm = a => a.state === 'graze' || a.state === 'walk';
@@ -195,7 +230,7 @@
     const elapsed = clamp(dt, 0, 0.05);
     const { bounds = sim.bounds, sheepMeta = sim.sheepMeta, rng = sim.rng, nowMs = sim.nowMs + elapsed * 1000, reducedMotion = false,
       placedDecorations = sim.placedDecorations, woolReadyAt = sim.woolReadyAt, pastureTime = 'morning',
-      pastureId = 'meadow', pastureWeather = 'clear',
+      pastureId = 'meadow', pastureWeather = 'clear', wolf = sim.wolf,
       socialDistance = config.socialDistance, socialCooldownMs = config.socialCooldownMs } = options;
     const { actors } = sim, fx = [];
     const timerStep = reducedMotion ? Math.max(0, (nowMs - sim.nowMs)/1000) : elapsed;
@@ -219,14 +254,18 @@
       } else return false;
       return true;
     }
+    function aim(a, x, y) {
+      const target = avoidWolfPoint(x, y, wolf, bounds);
+      a.tx = target.x;
+      a.ty = target.y;
+    }
     function runTo(a) {
       const angle = rng() * Math.PI * 2;
       const dx = Math.cos(angle)*0.27, dy = Math.sin(angle)*0.27;
       // Turn back into the pasture instead of running in place at a corner.
       const p = clampPoint(a.x + dx, a.y + dy, bounds);
       const target = Math.hypot(p.x-a.x, p.y-a.y) < 0.1 ? clampPoint(a.x-dx, a.y-dy, bounds) : p;
-      a.tx = target.x;
-      a.ty = target.y;
+      aim(a, target.x, target.y);
     }
     function meet(a, b) {
       const roll = rng(), mid = { x: (a.x+b.x)/2, y: (a.y+b.y)/2 };
@@ -236,13 +275,16 @@
         const x = bounds.minX + gap + rng()*(bounds.maxX - bounds.minX - 2*gap);
         const y = bounds.minY + rng()*(bounds.maxY - bounds.minY);
         const offset = a.x <= b.x ? gap : -gap;
-        Object.assign(a, { state: 'pair_walk', tx: x-offset, ty: y, timer: 6 });
-        Object.assign(b, { state: 'pair_walk', tx: x+offset, ty: y, timer: 6 });
+        a.state = b.state = 'pair_walk';
+        a.timer = b.timer = 6;
+        aim(a, x-offset, y);
+        aim(b, x+offset, y);
         emit(mid, '🎶');
       } else if (roll < 0.70) {
         const timer = 2.6 + rng();
         Object.assign(a, { state: 'chase', timer, chaseTargetId: null });
-        Object.assign(b, { state: 'chase', timer, chaseTargetId: a.id, tx: a.x, ty: a.y });
+        Object.assign(b, { state: 'chase', timer, chaseTargetId: a.id });
+        aim(b, a.x, a.y);
         runTo(a);
         emit(mid, '💨');
       } else {
@@ -281,26 +323,31 @@
           rest(a);
           continue;
         }
-        a.tx = runner.x;
-        a.ty = runner.y;
+        aim(a, runner.x, runner.y);
       }
-      if (a.state === 'walk' || a.state === 'to_decor' || paired || chasing) {
-        if (decor) inspect(a, decor, bounds);
+      const returning = a.state === 'returning';
+      if (returning || a.state === 'walk' || a.state === 'to_decor' || paired || chasing) {
+        if (decor) inspect(a, decor, bounds, wolf);
         const dx = a.tx - a.x, dy = a.ty - a.y, distance = Math.hypot(dx,dy);
-        const speed = paired ? 0.12 : chasing ? (a.chaseTargetId ? 0.19 : 0.16) : a.speed;
+        const speed = returning ? 0.24 : paired ? 0.12 : chasing ? (a.chaseTargetId ? 0.19 : 0.16) : a.speed;
         const stride = reducedMotion ? distance : elapsed * speed;
         if (Math.abs(dx) > 0.001) a.facing = dx > 0 ? -1 : 1;
         a.phase += elapsed * (chasing ? 17 : paired ? 13 : 10);
         // A friend may already occupy the destination. Finish the approach
         // beside them instead of continually walking against separation.
-        const crowded = !chasing && !paired && decor?.id !== 'house' && distance < 0.13 && actors.some(b => b !== a &&
+        const crowded = !returning && !chasing && !paired && decor?.id !== 'house' && distance < 0.13 && actors.some(b => b !== a &&
           Math.hypot(b.x-a.tx, b.y-a.ty) < 0.12);
-        if (distance <= stride + 0.001 || crowded) {
+        if (distance <= stride + 0.001 || crowded || (returning && !a.timer)) {
           if (!crowded) {
             a.x = a.tx;
             a.y = a.ty;
           }
-          if (chasing) {
+          if (returning) {
+            a.state = 'excited';
+            a.timer = 1.4;
+            emit(a, '💕');
+            emit(a, '✨');
+          } else if (chasing) {
             if (!a.chaseTargetId) runTo(a);
           } else if (decor?.id === 'house') {
             a.state = 'house_rest';
@@ -329,10 +376,10 @@
             const favorites = placedDecorations.filter(d => traits?.preferredDecor?.includes(d.id));
             const others = placedDecorations.filter(d => !favorites.includes(d));
             const pool = favorites.length && (!others.length || rng() < 0.7) ? favorites : others;
-            inspect(a, pool[Math.floor(rng() * pool.length)], bounds);
+            inspect(a, pool[Math.floor(rng() * pool.length)], bounds, wolf);
           } else if (a.state !== 'graze' || !grazeActivity(a)) {
             direct(a, bounds.minX + rng()*(bounds.maxX-bounds.minX),
-              bounds.minY + rng()*(bounds.maxY-bounds.minY), bounds);
+              bounds.minY + rng()*(bounds.maxY-bounds.minY), bounds, wolf);
           }
         }
       }
@@ -354,11 +401,11 @@
       }
     }
     if (sim.shepherd) fx.push(...stepShepherd(sim.shepherd, elapsed,
-      { bounds, rng, actors, placedDecorations, reducedMotion, wolf: sim.wolf }));
-    if (sim.wolf) fx.push(...stepWolf(sim.wolf, elapsed, { bounds, rng, actors, reducedMotion }));
+      { bounds, rng, actors, placedDecorations, reducedMotion, wolf }));
+    if (wolf) fx.push(...stepWolf(wolf, elapsed, { bounds, rng, actors, reducedMotion }));
     return { actors, fx };
   }
-  game.Pasture = { createWolfActor, stepWolf, createShepherdActor, greetShepherd, stepShepherd,
+  game.Pasture = { isInWolfZone, avoidWolfPoint, enterReturningActor, createWolfActor, stepWolf, createShepherdActor, greetShepherd, stepShepherd,
     getAffectionTier, perspectiveScale, checkDecorOverlap, findOpenDecorSpot,
     clampPoint, sortByDepth, createSimulation, stepSimulation, petActor, callActorsTo, attractToDecor };
 })();

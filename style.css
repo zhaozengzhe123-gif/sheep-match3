@@ -409,7 +409,7 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 .arranging .pasture-actor, .arranging .pasture-shepherd, .arranging .pasture-wolf { pointer-events: none; opacity: .45 }
 .pasture-actor:focus-within, .pasture-shepherd:focus-within, .pasture-wolf:focus-within { z-index: 25 !important }
 #sheepBubble {
-  position: absolute; transform: translate(-50%,-100%); width: 192px; z-index: 5;
+  position: absolute; transform: translate(-50%,-100%); width: 192px; z-index: 30;
   display: grid; justify-items: center; gap: 5px; padding: 9px; border-radius: 18px;
   background: #fffdf2; border: 2px solid #fff; box-shadow: 0 5px 18px #36521a45; font-size: 13px;
 }
@@ -923,6 +923,11 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   .wolf-hostage:nth-child(even) .avatar { animation-delay: -.6s }
   .hostage-tear { animation: hostageTear 1.8s infinite }
   .pasture-wolf .wolf-badge { animation: wolfBadgePulse 1.8s ease-in-out infinite }
+  .hostage-cry { animation: cryAppear 5.5s ease-in-out infinite }
+  @keyframes cryAppear {
+    0%, 46%, 100% { opacity: 0 }
+    56%, 86% { opacity: 1 }
+  }
   @keyframes wolfArrive { from { opacity: 0 } }
   @keyframes hostageShiver { 8%,24% { transform: translateX(-1px) rotate(-3deg) } 16%,32% { transform: translateX(1px) rotate(3deg) } }
   @keyframes hostageTear { 0% { opacity: 0 } 20% { opacity: 1 } 85%,100% { translate: 0 12px; opacity: 0 } }
