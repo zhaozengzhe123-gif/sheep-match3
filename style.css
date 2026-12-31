@@ -721,10 +721,48 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 }
 #pastureSwitch { display: flex; gap: 4px }
 #pastureSwitch button, #timeToggle, #weatherToggle {
-  padding: 4px 8px; font-size: 11px; border-radius: 14px;
+  padding: 4px 5px; font-size: 11px; border-radius: 14px;
   border: 1px solid #fffdf2; background: #fffbede8; color: #365c3f; box-shadow: 0 2px #52743930;
 }
 #pastureSwitch button[aria-pressed="true"] { background: #2d6f49; color: #fff8cf; border-color: #ffe99e }
+#pastureFullscreen {
+  padding: 4px 7px; font-size: 13px; border-radius: 14px; border: 1px solid #fffdf2;
+  background: #fffbede8; color: #365c3f; box-shadow: 0 2px #52743930; line-height: 1.2;
+}
+body.pasture-fullscreen { overflow: hidden }
+body.pasture-fullscreen :is(.home-header, .selector, #mobileNav, #quickPlay, #devHome) { display: none !important }
+.meadow.is-fullscreen {
+  position: fixed; inset: 0; z-index: 35; width: 100vw; height: 100dvh; min-height: 100dvh;
+  border: 0; border-radius: 0; margin: 0; box-shadow: none;
+}
+.meadow.is-fullscreen :is(h2, #pastureTopBar, #pastureBonus, #pastureActions, #onboardingCard, .meadow-foot) {
+  display: none !important;
+}
+#fullscreenBar {
+  position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right));
+  z-index: 26; display: flex; align-items: center; gap: 6px;
+}
+#fullscreenBar button {
+  width: 36px; height: 36px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  font-size: 16px; background: #fffdf5cc; backdrop-filter: blur(6px); border: 1.5px solid #ffffffdd;
+  color: #31533a; box-shadow: 0 3px 10px #1c321a30;
+}
+#fullscreenBar button[aria-pressed="true"] { background: #2d6f49e6; color: #fff8cf; border-color: #ffe99e }
+.meadow.clean-view :is(.name-pill, .wool-bubble, .shepherd-pill, .pack-bubble, .wolf-badge, .wolf-pill, .hostage-cry) {
+  opacity: 0; visibility: hidden; pointer-events: none;
+}
+.photo-frame { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center }
+.photo-preview {
+  display: block; max-width: 100%; max-height: 54dvh; width: auto; height: auto; margin: 4px auto;
+  border-radius: 16px; border: 4px solid #fffdf5; box-shadow: 0 8px 24px #2c472738;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meadow.photo-flash::before {
+    content: ""; position: absolute; inset: 0; z-index: 45; background: white;
+    pointer-events: none; animation: photoFlash .32s ease-out forwards;
+  }
+  @keyframes photoFlash { from { opacity: .82 } to { opacity: 0 } }
+}
 #pastureSwitch button.locked { background: #ecece3d9; color: #6c7268 }
 .meadow.time-dusk::after, .meadow.time-night::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
@@ -795,9 +833,10 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 @media (max-width: 1000px) {
   .meadow h2 { top: 2.5%; left: 3.5%; font-size: 16px }
   #grazing { font-size: 11px; padding: 3px 7px; margin-left: 4px }
-  #pastureTopBar { top: 10%; left: 3.5%; right: 3.5%; justify-content: space-between; gap: 3px; white-space: nowrap }
-  #pastureSwitch { gap: 3px }
-  #pastureSwitch button, #timeToggle, #weatherToggle { padding: 3px 5px; font-size: 10px; line-height: 1.4 }
+  #pastureTopBar { top: 10%; left: 3.5%; right: 3.5%; justify-content: space-between; gap: 2px; white-space: nowrap }
+  #pastureSwitch { gap: 2px }
+  #pastureFullscreen { padding: 3px 5px; font-size: 12px }
+  #pastureSwitch button, #timeToggle, #weatherToggle { padding: 3px 4px; font-size: 10px; line-height: 1.4 }
   #pastureBonus { top: 16.5%; left: 3.5%; font-size: 11px; padding: 3px 8px }
   #pastureActions { top: 27.5% !important }
 }

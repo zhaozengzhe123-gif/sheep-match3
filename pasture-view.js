@@ -13,6 +13,7 @@
     let sim, frame, wakeTimer, lastTime, bubbleTimer, talking, drag, arranging = false;
     let depthItems = [], shepherdVisitId = null, shepherdView = null;
     let wolfView = null;
+    let fullscreen = false, cleanView = false;
     let chatterEl = null, chatterTimer = null, celebrationRescuedName = '';
     const sheepMeta = Object.fromEntries(SHEEP_CATALOG.map(s => [s.id, s]));
     const { AFFECTION_CONFIG, TAG_LABELS, PERSONALITIES, PASTURES, PASTURE_TIMES, PASTURE_WEATHERS, SHEEP_EXCHANGE_COST } = DATA;
@@ -404,6 +405,177 @@
       stopStage();
       pastureTick(performance.now());
     }
+    function setCleanView(on) {
+      cleanView = Boolean(on);
+      $('meadowPanel').classList.toggle('clean-view', cleanView);
+      $('fsClean').setAttribute('aria-pressed', String(cleanView));
+      $('fsClean').title = cleanView ? '显示名字与气泡' : '隐藏名字与气泡';
+    }
+    function setFullscreen(on) {
+      if (fullscreen === Boolean(on)) return;
+      fullscreen = Boolean(on);
+      document.body.classList.toggle('pasture-fullscreen', fullscreen);
+      $('meadowPanel').classList.toggle('is-fullscreen', fullscreen);
+      $('fullscreenBar').hidden = !fullscreen;
+      $('pastureFullscreen').setAttribute('aria-pressed', String(fullscreen));
+      if (!fullscreen) setCleanView(false);
+      if (arranging) setArrange(false);
+      hideBubble();
+      clearChatter();
+      stopStage();
+      paintStage();
+      frame = requestAnimationFrame(() => resumeStage());
+      $(fullscreen ? 'fsTime' : 'pastureFullscreen').focus({ preventScroll: true });
+    }
+
+    function capturePasturePhoto() {
+      const width = stage.clientWidth || 360, height = stage.clientHeight || 480;
+      const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1), 1440 / Math.max(width, height));
+      const canvas = document.createElement('canvas');
+      const w = canvas.width = Math.max(1, Math.round(width * scale));
+      const h = canvas.height = Math.max(1, Math.round(height * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return toast('当前浏览器无法生成牧场明信片');
+      const { pastureTime, pastureWeather } = session.save;
+      const afterDark = pastureTime === PASTURE_TIMES.at(-1).id;
+      const dusk = pastureTime === 'dusk';
+      const ready = img => img?.complete && img.naturalWidth > 0;
+      function wash(top, middle, bottom) {
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, top);
+        sky.addColorStop(0.55, middle);
+        sky.addColorStop(1, bottom);
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+      }
+      function oval(x, y, rx, ry, color, angle = 0) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      function glow(x, y, radius, color) {
+        const light = ctx.createRadialGradient(x, y, 0, x, y, radius);
+        light.addColorStop(0, color);
+        light.addColorStop(1, 'transparent');
+        oval(x, y, radius, radius, light);
+      }
+      function pill(text, x, y, size, alignRight = false) {
+        ctx.font = 'bold ' + size + 'px system-ui, sans-serif';
+        const pw = ctx.measureText(text).width + size * 1.5, ph = size * 1.8;
+        const left = Math.max(1, Math.min(w - pw - 1, x - (alignRight ? pw : pw / 2)));
+        ctx.beginPath();
+        ctx.roundRect(left, y, pw, ph, ph / 2);
+        ctx.fillStyle = 'rgba(255, 253, 245, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = '#dce6ca';
+        ctx.lineWidth = scale;
+        ctx.stroke();
+        ctx.fillStyle = '#365338';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, left + pw / 2, y + ph / 2);
+      }
+
+      const bgImg = $('pastureBg');
+      if (ready(bgImg)) {
+        const { sx, sy, sw, sh } = Pasture.computeCoverRect(bgImg.naturalWidth, bgImg.naturalHeight, w, h);
+        ctx.drawImage(bgImg, sx, sy, sw, sh, 0, 0, w, h);
+      } else wash('#b7e5f6', '#edf5cf', '#8fca78');
+      if (dusk) wash('#ff946047', '#ffc47829', '#70445e2e');
+      if (afterDark) {
+        wash('#14224e94', '#2232606b', '#1626427a');
+        for (let i = 0; i < 52; i++) {
+          const star = i < 36, x = Math.random() * w;
+          const y = h * (star ? Math.random() * 0.39 : 0.55 + Math.random() * 0.41);
+          const r = scale * (star ? 0.6 + Math.random() : 1.6);
+          glow(x, y, r * 6, star ? '#fffde764' : '#ffdb64a8');
+          oval(x, y, r, r, star ? '#fffbe5' : '#ffe983');
+        }
+      }
+      if (pastureWeather !== 'clear') {
+        ctx.lineWidth = scale;
+        ctx.strokeStyle = '#e6f7ff91';
+        for (let i = 0; i < 42; i++) {
+          const x = Math.random() * w, y = Math.random() * h, r = scale * (1 + Math.random());
+          if (pastureWeather === 'rain') {
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x - r * 3, y + r * 8);
+            ctx.stroke();
+          } else if (pastureWeather === 'leaves') {
+            oval(x, y, 3*r, 1.3*r, i % 2 ? '#eba13ab5' : '#e67c50ab', Math.random() * Math.PI);
+          } else if (pastureWeather === 'snow') oval(x, y, r, r, '#ffffffcc');
+        }
+      }
+
+      for (const { item: a, el } of Pasture.sortByDepth(depthItems)) {
+        const ax = a.x * w, ay = a.y * h, pScale = Pasture.perspectiveScale(a.y);
+        const dw = el.offsetWidth / width * w * pScale, dh = el.offsetHeight / height * h * pScale;
+        const isWolf = a === sim.wolf;
+        if (!el.classList.contains('ground-decor')) {
+          oval(ax, ay - dh * 0.06, dw * 0.41, dh * 0.08, '#254e2e36');
+        }
+        if (isWolf) {
+          glow(ax, ay - dh * 0.08, dw * 0.58, '#bf352acc');
+          const hostages = [...el.querySelectorAll('.wolf-hostage img')].slice(0, 3);
+          const size = dw * 0.66;
+          const gap = Math.min(dw * 0.36, (w - ax - size - dw * 0.26) / Math.max(1, hostages.length - 1));
+          hostages.forEach((img, i) => {
+            if (ready(img)) ctx.drawImage(img, ax + dw * 0.26 + i * gap, ay - size - dh * 0.08, size, size);
+          });
+        }
+        if ((dusk || afterDark) && el.classList.contains('glow-night')) {
+          glow(ax, ay - dh / 2, dw * 0.9, '#ffdf65dc');
+        }
+        const img = el.querySelector(isWolf ? '.wolf-sprite img' : 'img');
+        if (!ready(img)) continue;
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.scale(a.facing || 1, 1);
+        if (a.state === 'nap') ctx.scale(1.06, 0.84);
+        if (a.state === 'house_rest') {
+          ctx.scale(0.55, 0.55);
+          ctx.globalAlpha = 0.14;
+        }
+        ctx.drawImage(img, -dw / 2, -dh, dw, dh);
+        ctx.restore();
+        if (!cleanView && actorViews.has(a.id)) pill(sheepMeta[a.id].name, ax, ay, 11 * scale);
+      }
+      const pastureName = PASTURES.find(p => p.id === activePasture())?.name || '晴晴牧场';
+      pill('🐑 小羊三消 · ' + pastureName, w - 12 * scale, h - 34 * scale, 12 * scale, true);
+
+      let dataUrl;
+      try {
+        dataUrl = canvas.toDataURL('image/png');
+      } catch {
+        toast('当前本地文件模式受浏览器安全限制，请在在线链接下使用拍照保存');
+        return;
+      }
+      audio.select();
+      if (!motion.matches) {
+        $('meadowPanel').classList.add('photo-flash');
+        setTimeout(() => $('meadowPanel').classList.remove('photo-flash'), 320);
+      }
+      const previewWrap = node('div', '', 'photo-frame');
+      const preview = node('img', '', 'photo-preview');
+      preview.src = dataUrl;
+      preview.alt = '牧场纪念照片';
+      previewWrap.append(preview);
+      const tip = node('small', '手机端可长按图片直接保存到相册，或点击下方按钮下载高清 PNG');
+      const downloadBtn = button('💾 保存高清图片', () => {
+        const a = document.createElement('a');
+        a.download = 'sunny-pasture-' + Date.now() + '.png';
+        a.href = dataUrl;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        toast('已开始保存牧场明信片！');
+      }, 'primary');
+      const continueBtn = button('继续观赏', () => { modal.close(); resumeStage(); });
+      show('📷 牧场明信片', [previewWrap, tip], [downloadBtn, continueBtn], true);
+    }
+
     function applyThemeAndBg() {
       const pId = activePasture();
       const def = PASTURES.find(p => p.id === pId) || PASTURES[0];
@@ -420,6 +592,10 @@
       for (const t of PASTURE_TIMES) panel.classList.toggle('time-' + t.id, t.id === session.save.pastureTime);
       const tDef = PASTURE_TIMES.find(t => t.id === session.save.pastureTime) || PASTURE_TIMES[0];
       $('timeToggle').textContent = tDef.icon + ' ' + tDef.name;
+      $('fsTime').textContent = tDef.icon;
+      $('fsTime').title = '昼夜：' + tDef.name;
+      $('fsWeather').textContent = wDef.icon;
+      $('fsWeather').title = '天气：' + wDef.name;
       $('pastureSwitch').replaceChildren(...PASTURES.map(p => {
         const unlocked = session.save.unlockedLevel >= p.unlockLevel;
         const btn = button(unlocked ? p.icon + ' ' + p.name : '🔒 ' + p.name, () => {
@@ -506,6 +682,19 @@
     document.addEventListener('visibilitychange', resumeStage);
     modal.addEventListener('close', resumeStage);
     window.addEventListener('resize', resumeStage);
+    $('pastureFullscreen').onclick = () => { setFullscreen(!fullscreen); audio.select(); };
+    $('fsExit').onclick = () => { setFullscreen(false); audio.select(); };
+    $('fsClean').onclick = () => {
+      setCleanView(!cleanView);
+      audio.select();
+      toast(cleanView ? '已隐藏名牌与羊毛气泡' : '已恢复显示名牌与气泡');
+    };
+    $('fsTime').onclick = () => $('timeToggle').click();
+    $('fsWeather').onclick = () => $('weatherToggle').click();
+    $('fsPhoto').onclick = () => capturePasturePhoto();
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && fullscreen && !modal.open && !$('homeView').hidden) setFullscreen(false);
+    });
     $('arrangeDecor').onclick = () => setArrange(!arranging);
     $('weatherToggle').onclick = () => {
       const index = PASTURE_WEATHERS.findIndex(w => w.id === session.save.pastureWeather);
@@ -632,7 +821,8 @@
       stopStage();
       hideBubble();
     }
-    return { render: renderStage, syncShepherdTimer, resume: resumeStage, pause, wallet, shop, profile, placed, toast, woolVisual };
+    return { render: renderStage, syncShepherdTimer, resume: resumeStage, pause, exitFullscreen: () => setFullscreen(false),
+      wallet, shop, profile, placed, toast, woolVisual };
   }
   game.PastureView = { createPastureView };
 })();

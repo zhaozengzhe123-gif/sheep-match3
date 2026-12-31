@@ -3,6 +3,18 @@
   const config = game.DATA.PASTURE_STAGE;
   const nightTime = game.DATA.PASTURE_TIMES.at(-1).id;
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+  function computeCoverRect(srcW, srcH, dstW, dstH) {
+    if (![srcW, srcH, dstW, dstH].every(n => Number.isFinite(n) && n > 0)) {
+      return { sx: 0, sy: 0, sw: Math.max(0, srcW || 0), sh: Math.max(0, srcH || 0) };
+    }
+    const srcRatio = srcW / srcH, dstRatio = dstW / dstH;
+    if (srcRatio > dstRatio) {
+      const sw = srcH * dstRatio;
+      return { sx: (srcW - sw) / 2, sy: 0, sw, sh: srcH };
+    }
+    const sh = srcW / dstRatio;
+    return { sx: 0, sy: (srcH - sh) / 2, sw: srcW, sh };
+  }
   function clampPoint(x, y, bounds = config.bounds) {
     return { x: clamp(x, bounds.minX, bounds.maxX), y: clamp(y, bounds.minY, bounds.maxY) };
   }
@@ -658,7 +670,7 @@
     }
     return { actors, fx, chatter };
   }
-  game.Pasture = { pickNonRepeatingLine, buildDialoguePool, pickConversation,
+  game.Pasture = { computeCoverRect, pickNonRepeatingLine, buildDialoguePool, pickConversation,
     resolveSheepMood, formatMoodLine, triggerRescueCelebration,
     isInWolfZone, avoidWolfPoint, enterReturningActor, createWolfActor, stepWolf, createShepherdActor, greetShepherd, stepShepherd,
     getAffectionTier, perspectiveScale, checkDecorOverlap, findOpenDecorSpot,

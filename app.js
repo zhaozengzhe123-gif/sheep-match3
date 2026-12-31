@@ -145,6 +145,7 @@
   });
   const mobile = window.matchMedia('(max-width: 740px)');
   function mobileTab(tab) {
+    if (tab !== 'pasture') pasture.exitFullscreen?.();
     $('homeView').dataset.mobileTab = $('dashboard').dataset.mobileTab = tab;
     $('tabPasture').setAttribute('aria-current', tab === 'pasture' ? 'page' : 'false');
     $('tabLevels').setAttribute('aria-current', tab === 'levels' ? 'page' : 'false');
@@ -1230,6 +1231,7 @@
     $('devLevel').hidden = !normal;
     $('devBattle').hidden = normal || demo;
     $('devPlay').hidden = !DATA.DEV_MODE || demo;
+    pasture.exitFullscreen?.();
     $('homeView').hidden = true;
     $('playView').hidden = false;
     $('lessons').hidden = !demo;
@@ -1539,6 +1541,10 @@
   };
 
   modal.oncancel = e => e.preventDefault();
+  // A postcard can close directly, without rebuilding the home view.
+  modal.addEventListener('close', () => {
+    if (!modal.open && !level && state === 'modal') state = 'idle';
+  });
   $('back').onclick = () => {
     if (state !== 'idle') return;
     clearHint();

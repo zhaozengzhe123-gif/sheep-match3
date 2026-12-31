@@ -133,7 +133,7 @@ for name, methods in {
                   "addCoins addWool addAffection collectAllWool petSheep collectWool markAllWoolReady buyDecoration placeDecoration removeDecoration",
     "shop.js": "isRotationExpired generateRegularRotation isShepherdActive shouldTriggerShepherd generateShepherdVisit formatCountdown",
     "pasture-view.js": "createPastureView",
-    "pasture.js": "pickNonRepeatingLine buildDialoguePool pickConversation resolveSheepMood formatMoodLine triggerRescueCelebration isInWolfZone avoidWolfPoint enterReturningActor createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
+    "pasture.js": "computeCoverRect pickNonRepeatingLine buildDialoguePool pickConversation resolveSheepMood formatMoodLine triggerRescueCelebration isInWolfZone avoidWolfPoint enterReturningActor createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
     "sheep.js": "pickStarterSheep getOnboardingStep getGrazingSheep getActiveCompanion computePastureBonus createSkillRuntime chargeSkill "
                 "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
                 "getMudBonusAddon pickSkillTarget",
@@ -455,6 +455,13 @@ check(all(t in files["style.css"] for t in (".mood-chatter", ".mood-pill", "chat
           "Pasture.buildDialoguePool(", "capturedNames:", "rescuedName:", "el.dataset.mood")) and
       all(t in selftest for t in ("M20", "P.resolveSheepMood(", "P.formatMoodLine(", "P.triggerRescueCelebration(",
           "celebrate_gather", "butterfly_hop", "chatterCooldown")), "M20 pasture celebrations and ambient chatter")
+fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
+check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
+      all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and
+      all(t in view for t in ("capturePasturePhoto(", "exitFullscreen", "toDataURL('image/png')",
+          "Pasture.computeCoverRect(", "getContext('2d')", "sunny-pasture-")) and
+      "pasture.exitFullscreen" in app and "P.computeCoverRect(" in selftest,
+      "M22 fullscreen controls, clean view and canvas postcard export")
 check(".mood-chatter.mood-convo" in files["style.css"] and
       all(t in view for t in ("DATA.PASTURE_DIALOGUES", "mood-convo", "Pasture.pickNonRepeatingLine(",
           "sim.conversation = null", "puddle_hop", "nervous_dart", "alert_look")) and

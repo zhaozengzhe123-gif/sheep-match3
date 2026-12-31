@@ -1526,6 +1526,21 @@ addEventListener('DOMContentLoaded', () => {
     check(!P.stepSimulation(sim,.05,options).chatter && !sim.conversation);
   });
 
+  test('M22 明信片居中裁切与无效尺寸回退', () => {
+    const wide = P.computeCoverRect(960,720,360,640);
+    check(wide.sx === 277.5 && wide.sy === 0 && wide.sw === 405 && wide.sh === 720);
+    const tall = P.computeCoverRect(720,960,640,360);
+    check(tall.sx === 0 && tall.sy === 277.5 && tall.sw === 720 && tall.sh === 405);
+    const square = P.computeCoverRect(512,512,240,240);
+    check(square.sx === 0 && square.sy === 0 && square.sw === 512 && square.sh === 512);
+    const empty = P.computeCoverRect(-1,NaN,360,640);
+    check(empty.sx === 0 && empty.sy === 0 && empty.sw === 0 && empty.sh === 0);
+    for (const invalid of [0,-1,Infinity,NaN,'360']) {
+      const rect = P.computeCoverRect(960,720,invalid,640);
+      check(rect.sx === 0 && rect.sy === 0 && rect.sw === 960 && rect.sh === 720);
+    }
+  });
+
   function strategyPriority(plan, goals) {
     let useful = 0;
     for (const g of goals) {
