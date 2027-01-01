@@ -14,11 +14,12 @@
     sheepRecords: {}, stats: { wolfDefends: 0, wolfRescues: 0, maxCombo: 0, levelsCleared: 0 },
     soundMuted: false, bgmEnabled: true, shopRotation: null, shepherdVisit: null, shepherdCooldown: 0,
     coins: 0, wool: 0, sheepAffection: {}, petCooldownAt: {}, woolReadyAt: {}, decorOwned: [], decorPlaced: [],
-    decorPlacedByPasture: { meadow: [], orchard: [] }, activePasture: 'meadow', pastureTime: 'morning', pastureWeather: 'clear',
+    decorPlacedByPasture: { meadow: [], orchard: [], forest: [] }, activePasture: 'meadow', pastureTime: 'morning', pastureWeather: 'clear',
     claimedMilestones: [], starterSheepClaimed: false,
     onboarding: { dismissed: false, rewardClaimed: false, petted: false, harvested: false, battledWithCompanion: false },
     version: 1, unlockedLevel: 1, levelStars: {}, levelFailStreak: {}, bonusPoints: 0, sheepInventory: {},
     pastureSlots: [null, null, null, null, null], orchardSlots: [null, null, null, null, null],
+    forestSlots: [null, null, null, null, null],
     activeSheepId: null, levelFirstThreeStarClaimed: {}, activeBattle: null,
     wolfState: { rescueChances: 0, cooldownGames: 0, trackProgress: 0 }
   });
@@ -73,9 +74,12 @@
     const ids = new Set(), colors = new Set(game.DATA.TILES.map(t => t.id));
     function validCell(t) {
       if (!object(t) || ![0,1,2].includes(t.mud)) return false;
+      if (t.ice !== undefined && ![0,1,2].includes(t.ice)) return false;
+      if (t.crate !== undefined && ![0,1,2].includes(t.crate)) return false;
       if (t.blocked === true) return t.uid === -1 && t.type === null && t.special === null && t.mud === 0;
       if (t.blocked || !natural(t.uid) || ids.has(t.uid)) return false;
       ids.add(t.uid);
+      if (t.crate > 0) return t.type === null && t.special === null;
       if (t.type === 'rainbow') return t.special === 'rainbow';
       return colors.has(t.type) && [null,'row','col','bomb','bigBomb'].includes(t.special);
     }
@@ -171,9 +175,10 @@
     const rawByPasture = object(raw.decorPlacedByPasture) ? raw.decorPlacedByPasture : null;
     out.decorPlacedByPasture.meadow = normalizePlacedList(rawByPasture ? rawByPasture.meadow : raw.decorPlaced);
     out.decorPlacedByPasture.orchard = normalizePlacedList(rawByPasture?.orchard);
+    out.decorPlacedByPasture.forest = normalizePlacedList(rawByPasture?.forest);
     out.decorPlaced = out.decorPlacedByPasture.meadow.map(p => ({ ...p }));
-    const orchardUnlock = game.DATA.PASTURES.find(p => p.id === 'orchard')?.unlockLevel ?? 7;
-    out.activePasture = raw.activePasture === 'orchard' && out.unlockedLevel >= orchardUnlock ? 'orchard' : 'meadow';
+    const activeDef = game.DATA.PASTURES.find(p => p.id === raw.activePasture);
+    out.activePasture = activeDef && out.unlockedLevel >= activeDef.unlockLevel ? activeDef.id : 'meadow';
     if (game.DATA.PASTURE_WEATHERS.some(w => w.id === raw.pastureWeather)) out.pastureWeather = raw.pastureWeather;
     out.pastureTime = game.DATA.PASTURE_TIMES.some(t => t.id === raw.pastureTime) ? raw.pastureTime : 'morning';
     if (Array.isArray(raw.claimedMilestones)) {
@@ -189,6 +194,10 @@
       const streak = raw.levelFailStreak?.[id];
       if (object(raw.levelFailStreak) && natural(streak)) out.levelFailStreak[id] = streak;
     }
+    // Pre-M27 saves that already cleared L12 advance to L13 (unlocking Chapter 3 & Snow Pasture).
+    if ((out.levelStars[12] || 0) >= 1 && out.unlockedLevel === 12 && max >= 13) out.unlockedLevel = 13;
+    const recheckDef = game.DATA.PASTURES.find(p => p.id === raw.activePasture);
+    out.activePasture = recheckDef && out.unlockedLevel >= recheckDef.unlockLevel ? recheckDef.id : 'meadow';
     for (const { id } of game.DATA.SHEEP_CATALOG) {
       for (const key of ['sheepAffection', 'petCooldownAt', 'woolReadyAt']) {
         if (object(raw[key]) && natural(raw[key][id])) out[key][id] = raw[key][id];
@@ -202,7 +211,7 @@
       }
       const origin = item.status === 'captured' && object(item.capturedFrom) ? item.capturedFrom : null;
       out.sheepInventory[id] = {
-        ...(['meadow', 'orchard', 'warehouse'].includes(origin?.pastureId) ? {
+        ...(['meadow', 'orchard', 'forest', 'warehouse'].includes(origin?.pastureId) ? {
           capturedFrom: { pastureId: origin.pastureId,
             slotIndex: origin.pastureId !== 'warehouse' && natural(origin.slotIndex) && origin.slotIndex < 5
               ? origin.slotIndex : null }
@@ -236,13 +245,21 @@
         }
       });
     }
+    if (Array.isArray(raw.forestSlots)) {
+      raw.forestSlots.slice(0, out.forestSlots.length).forEach((id, i) => {
+        if (typeof id === 'string' && out.sheepInventory[id]?.status === 'owned' && !seenGrazing.has(id)) {
+          out.forestSlots[i] = id;
+          seenGrazing.add(id);
+        }
+      });
+    }
     for (const key of Object.keys(out.wolfState)) {
       if (natural(raw.wolfState?.[key])) out.wolfState[key] = raw.wolfState[key];
     }
     if (out.wolfState.rescueChances || !Object.values(out.sheepInventory).some(item => item.status === 'captured')) {
       out.wolfState.trackProgress = 0;
     }
-    const allGrazing = [...out.pastureSlots, ...out.orchardSlots];
+    const allGrazing = [...out.pastureSlots, ...out.orchardSlots, ...out.forestSlots];
     // Sheep already grazing in pre-M7 saves can be harvested immediately.
     for (const id of allGrazing) if (id) out.woolReadyAt[id] ??= 0;
     out.activeSheepId = typeof raw.activeSheepId === 'string' && allGrazing.includes(raw.activeSheepId)
@@ -428,7 +445,7 @@
     }
     function collectAllWool(amountPerSheep, nextReadyAt) {
       const data = load(), time = now();
-      const allSlots = [...data.pastureSlots, ...data.orchardSlots];
+      const allSlots = [...data.pastureSlots, ...data.orchardSlots, ...data.forestSlots];
       const harvestedIds = allSlots.filter(id => id && data.woolReadyAt[id] <= time);
       const count = harvestedIds.length;
       if (!count || !natural(amountPerSheep) || !amountPerSheep || !natural(nextReadyAt) ||
@@ -443,7 +460,7 @@
     }
     function collectWool(id, amount, nextReadyAt) {
       const data = load();
-      const allSlots = [...data.pastureSlots, ...data.orchardSlots];
+      const allSlots = [...data.pastureSlots, ...data.orchardSlots, ...data.forestSlots];
       if (!allSlots.includes(id) || data.sheepInventory[id]?.status !== 'owned' ||
           data.woolReadyAt[id] > now() || !amount || !natural(amount) || !natural(data.wool + amount) ||
           !natural(nextReadyAt)) return data;
@@ -454,7 +471,7 @@
     }
     function markAllWoolReady() {
       const data = load(), time = now();
-      for (const id of [...data.pastureSlots, ...data.orchardSlots]) if (id) data.woolReadyAt[id] = time;
+      for (const id of [...data.pastureSlots, ...data.orchardSlots, ...data.forestSlots]) if (id) data.woolReadyAt[id] = time;
       return save(data);
     }
     function buyDecoration(id, opts = {}) {
@@ -471,7 +488,7 @@
     }
     function placeDecoration(id, x, y, pastureId = 'meadow') {
       const data = load();
-      const key = pastureId === 'orchard' ? 'orchard' : 'meadow';
+      const key = ['orchard', 'forest'].includes(pastureId) ? pastureId : 'meadow';
       if (!data.decorOwned.includes(id) || !Number.isFinite(x) || !Number.isFinite(y)) return data;
       const list = data.decorPlacedByPasture[key];
       const point = list.find(p => p.id === id);
@@ -482,7 +499,7 @@
     }
     function removeDecoration(id, pastureId = 'meadow') {
       const data = load();
-      const key = pastureId === 'orchard' ? 'orchard' : 'meadow';
+      const key = ['orchard', 'forest'].includes(pastureId) ? pastureId : 'meadow';
       data.decorPlacedByPasture[key] = data.decorPlacedByPasture[key].filter(p => p.id !== id);
       if (key === 'meadow') data.decorPlaced = data.decorPlacedByPasture.meadow.map(p => ({ ...p }));
       return save(data);
@@ -531,12 +548,15 @@
     }
     function placeOnPasture(sheepId, slotIndex, pastureId = 'meadow') {
       const data = load();
-      const orchardUnlock = game.DATA.PASTURES.find(p => p.id === 'orchard')?.unlockLevel ?? 7;
-      const targetKey = pastureId === 'orchard' && data.unlockedLevel >= orchardUnlock ? 'orchardSlots' : 'pastureSlots';
+      const def = game.DATA.PASTURES.find(p => p.id === pastureId);
+      const unlocked = def && data.unlockedLevel >= def.unlockLevel;
+      const targetKey = unlocked && pastureId === 'orchard' ? 'orchardSlots' :
+        unlocked && pastureId === 'forest' ? 'forestSlots' : 'pastureSlots';
       if (typeof sheepId !== 'string' || data.sheepInventory[sheepId]?.status !== 'owned' ||
           !natural(slotIndex) || slotIndex >= data[targetKey].length) return data;
       data.pastureSlots = data.pastureSlots.map(id => id === sheepId ? null : id);
       data.orchardSlots = data.orchardSlots.map(id => id === sheepId ? null : id);
+      data.forestSlots = data.forestSlots.map(id => id === sheepId ? null : id);
       data[targetKey][slotIndex] = sheepId;
       data.woolReadyAt[sheepId] ??= now() + game.DATA.ECONOMY.woolCooldownMs;
       return save(data);
@@ -545,12 +565,13 @@
       const data = load();
       data.pastureSlots = data.pastureSlots.map(id => id === sheepId ? null : id);
       data.orchardSlots = data.orchardSlots.map(id => id === sheepId ? null : id);
+      data.forestSlots = data.forestSlots.map(id => id === sheepId ? null : id);
       data.activeBattle = null;
       return save(data);
     }
     function setActiveSheep(sheepId) {
       const data = load();
-      const allSlots = [...data.pastureSlots, ...data.orchardSlots];
+      const allSlots = [...data.pastureSlots, ...data.orchardSlots, ...data.forestSlots];
       if (typeof sheepId !== 'string' || !allSlots.includes(sheepId)) return data;
       data.activeSheepId = sheepId;
       return save(data);

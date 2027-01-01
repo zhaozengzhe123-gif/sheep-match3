@@ -447,8 +447,8 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 .yarn { background: #ffe5db; color: #864836 }
 .meadow h2, #pastureBonus, #pastureActions { z-index: 2 }
 .meadow h2 { top: 3%; left: 4%; font-size: 19px; pointer-events: none }
-#pastureBonus { top: 10%; left: 4%; max-width: 92%; padding: 4px 9px; font-size: 12px; pointer-events: none }
-#pastureActions { position: absolute; top: 20%; left: 4%; display: flex; gap: 7px }
+#pastureBonus { top: 16.5%; left: 4%; max-width: 92%; padding: 4px 9px; font-size: 12px; pointer-events: none }
+#pastureActions { position: absolute; top: 27%; left: 4%; display: flex; gap: 7px }
 #pastureActions button, #sheepBubble button { padding: 7px 11px; font-size: 13px; box-shadow: 0 2px #6c88494a }
 #pastureActions button { border-color: #fffaeb; background: #fffbedf2 }
 #pastureActions [aria-pressed=true], #sheepBubble button { background: #336649; color: white }
@@ -699,10 +699,11 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   .name-pill { max-width: 78px }
 }
 
-/* M9: Watercolor 2-Chapter Adventure Map & Mystery Gift Box */
-#chapterTabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
-.chapter-tab { padding: 8px 6px; font-size: 12px; border-radius: 14px; background: #f2f5e8; border: 2px solid transparent; box-shadow: none; color: #4c6448 }
+/* M9/M27: Watercolor 4-Chapter Adventure Map, Tiers & New Obstacles */
+#chapterTabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+.chapter-tab { padding: 7px 5px; font-size: 11px; border-radius: 13px; background: #f2f5e8; border: 2px solid transparent; box-shadow: none; color: #4c6448; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .chapter-tab.active { background: #fff9df; border-color: #82b56c; color: #285a3a; box-shadow: 0 2px #d7e3c5 }
+.chapter-tab.locked { opacity: .72; color: #6c776b }
 .selector { container-type: inline-size }
 #levels.chapter-map {
   position: relative; width: 100%; aspect-ratio: 4 / 3; min-height: min(290px, 75cqw); align-self: center;
@@ -718,6 +719,14 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 .chapter-map.theme-orchard {
   background: radial-gradient(circle at 18% 16%, #ffe6b8 0, #ffe6b8 24px, transparent 60px),
     linear-gradient(#ffebd8 0%, #f5dfb0 44%, #c6dc91 100%);
+}
+.chapter-map.theme-forest {
+  background: radial-gradient(circle at 75% 18%, #e9f7ff 0, #e9f7ff 28px, transparent 68px),
+    linear-gradient(#c6e4f2 0%, #e7f3f7 48%, #d2e4d8 100%);
+}
+.chapter-map.theme-starlight {
+  background: radial-gradient(circle at 24% 18%, #fff3ba 0, #fff3ba 20px, transparent 60px),
+    linear-gradient(#6f79aa 0%, #a3a3ce 42%, #8fa88c 100%);
 }
 .chapter-desc {
   position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
@@ -752,6 +761,55 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   box-shadow: 0 4px #24573a, 0 8px 14px #29492a2e;
 }
 .theme-orchard .map-pin:not(:disabled) { background: #c96a42; box-shadow: 0 4px #8f4324, 0 8px 14px #4d291a2e }
+.theme-forest .map-pin:not(:disabled) { background: #3e7c96; box-shadow: 0 4px #285568, 0 8px 14px #1d3c4a2e }
+.theme-starlight .map-pin:not(:disabled) { background: #67589e; box-shadow: 0 4px #433770, 0 8px 14px #241b4238 }
+.map-pin.is-boss:not(:disabled) { border-color: #ffe075; box-shadow: 0 0 0 3px #ffb73399, 0 4px #6b3f16 }
+.map-pin.is-hard:not(:disabled) { border-color: #ffcdb0 }
+.pin-tier {
+  position: absolute; top: -11px; left: -11px; width: 19px; height: 19px;
+  border-radius: 50%; background: #fff9e6; border: 1.5px solid #ecc662;
+  display: grid; place-items: center; font-size: 10px; line-height: 1;
+}
+.tier-badge {
+  display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; border-radius: 20px;
+  font-size: 11px; font-weight: 800; line-height: 1.3;
+}
+.tier-easy { background: #dff4d6; color: #2f6c34 }
+.tier-normal { background: #e2f0ff; color: #2c5b8c }
+.tier-hard { background: #ffe5d9; color: #a13c1a }
+.tier-boss { background: #f4e2ff; color: #6c2d96; border: 1px solid #d5a8f0 }
+.tile.crate1, .tile.crate2 {
+  position: relative; background: linear-gradient(155deg, #d99f5b, #b37332);
+  border: 2px solid #7d4b1b; box-shadow: inset 0 2px #f2c785, inset 0 -3px #6b3d12, 0 3px #5c330d;
+  font-size: clamp(18px, 5vw, 24px); color: #fff8de;
+}
+.tile.crate2 {
+  background: linear-gradient(155deg, #b87b3a, #8a511e);
+  outline: 2px solid #f7d277; outline-offset: -5px;
+}
+.tile.crate1::after {
+  content: ""; position: absolute; inset: 4px; pointer-events: none;
+  background: linear-gradient(135deg, transparent 46%, #4a280a99 48% 52%, transparent 54%);
+}
+.layer-pip, .ice-pip {
+  position: absolute; right: 2px; bottom: 2px; min-width: 14px; height: 14px; padding: 0 3px;
+  border-radius: 99px; font-size: 9px; font-style: normal; font-weight: 900; line-height: 14px;
+  display: grid; place-items: center; pointer-events: none;
+}
+.layer-pip { background: #fff4d1; color: #6e3d0f; border: 1px solid #965b23 }
+.tile.ice1, .tile.ice2 {
+  position: relative; box-shadow: inset 0 0 0 3px #7dc7f2, inset 0 0 12px #d8f4ff;
+}
+.tile.ice1::after, .tile.ice2::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(135deg, rgba(220,248,255,.52), rgba(145,212,245,.28) 55%, rgba(255,255,255,.45));
+  border: 2px solid rgba(125,204,245,.88);
+}
+.tile.ice2::after {
+  background: linear-gradient(135deg, rgba(210,244,255,.72), rgba(112,193,238,.5) 55%, rgba(255,255,255,.68));
+  border-width: 3px; border-color: #4aaee6;
+}
+.ice-pip { background: #e8f8ff; color: #19608c; border: 1px solid #5eb6e6; z-index: 2 }
 .map-pin:disabled { background: #d9dad0; color: #70756b; box-shadow: 0 3px #b7bab0 }
 .map-pin.selected { outline: 3px solid #ffbe3b; outline-offset: 2px; transform: translate(-50%, -50%) scale(1.04) }
 .map-pin.current:not(.selected) { box-shadow: 0 0 0 3px #ffe27c, 0 4px #24573a }
@@ -813,12 +871,12 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 }
 /* M10: Second Orchard Pasture, Day/Night Fireflies, Milestones & Sheep Exchange */
 #pastureTopBar {
-  position: absolute; top: 3%; right: 4%; z-index: 3;
-  display: flex; align-items: center; gap: 5px;
+  position: absolute; top: 9.5%; left: 4%; right: 4%; z-index: 3;
+  display: flex; align-items: center; justify-content: space-between; gap: 5px;
 }
-#pastureSwitch { display: flex; gap: 4px }
+#pastureSwitch { display: flex; gap: 4px; flex-wrap: nowrap; min-width: 0 }
 #pastureSwitch button, #timeToggle, #weatherToggle {
-  padding: 4px 5px; font-size: 11px; border-radius: 14px;
+  padding: 4px 7px; font-size: 11px; border-radius: 14px; white-space: nowrap;
   border: 1px solid #fffdf2; background: #fffbede8; color: #365c3f; box-shadow: 0 2px #52743930;
 }
 #pastureSwitch button[aria-pressed="true"] { background: #2d6f49; color: #fff8cf; border-color: #ffe99e }
@@ -930,10 +988,10 @@ body.pasture-fullscreen :is(.home-header, .selector, #mobileNav, #quickPlay, #de
 @media (max-width: 1000px) {
   .meadow h2 { top: 2.5%; left: 3.5%; font-size: 16px }
   #grazing { font-size: 11px; padding: 3px 7px; margin-left: 4px }
-  #pastureTopBar { top: 10%; left: 3.5%; right: 3.5%; justify-content: space-between; gap: 2px; white-space: nowrap }
-  #pastureSwitch { gap: 2px }
+  #pastureTopBar { top: 9.2%; left: 3.5%; right: 3.5%; justify-content: space-between; gap: 2px; flex-wrap: nowrap; white-space: nowrap }
+  #pastureSwitch { gap: 2px; flex-wrap: nowrap }
   #pastureFullscreen { padding: 3px 5px; font-size: 12px }
-  #pastureSwitch button, #timeToggle, #weatherToggle { padding: 3px 4px; font-size: 10px; line-height: 1.4 }
+  #pastureSwitch button, #timeToggle, #weatherToggle { padding: 3px 4px; font-size: 9.5px; line-height: 1.4 }
   #pastureBonus { top: 16.5%; left: 3.5%; font-size: 11px; padding: 3px 8px }
   #pastureActions { top: 27.5% !important }
 }
@@ -1438,6 +1496,13 @@ dialog.raid-fullscreen.raid-skip, .raid-skip *, .raid-skip *::before { animation
   @keyframes weatherDrift { from { top: -5% } 35% { translate: 13px 0 } 70% { translate: -10px 0 } to { top: 105% } }
   @keyframes drizzle { from { top: -5%; translate: 70px 0 } to { top: 105%; translate: -70px 0 } }
   @keyframes tumble { to { rotate: 360deg } }
+}
+
+.meadow.pasture-forest { filter: saturate(.96) }
+@media (max-width: 740px) {
+  #pastureSwitch { gap: 2px; flex-wrap: nowrap }
+  #pastureSwitch button { padding: 3px 3px; font-size: 9px }
+  #timeToggle, #weatherToggle { padding: 3px 4px; font-size: 9px }
 }
 
 /* M26: Music-box BGM toggle, tile burst particles and staged victory banner */

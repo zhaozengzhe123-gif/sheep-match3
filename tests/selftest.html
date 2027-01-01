@@ -179,7 +179,7 @@ addEventListener('DOMContentLoaded', () => {
     fallback.addBonusPoints(300);
     check(fallback.load().bonusPoints === 300);
   });
-  const fence = () => ({ uid: -1, blocked: true, type: null, special: null, mud: 0 });
+  const fence = () => ({ uid: -1, blocked: true, type: null, special: null, mud: 0, ice: 0, crate: 0 });
 
   // Use the sixth color to build shapes without extending any run of the Latin square.
   function withBerries(cells) {
@@ -350,7 +350,7 @@ addEventListener('DOMContentLoaded', () => {
     checkArea(s,(r,c) => r === 3 || (r>=2 && r<=4 && c<=2) || s.before[r][c].type === most);
   });
 
-  const terrain = b => JSON.stringify(b.map(row => row.map(t => t.blocked ? '#' : t.mud)));
+  const terrain = b => JSON.stringify(b.map(row => row.map(t => t.blocked ? '#' : t.crate ? 'C'+t.crate : t.ice ? 'I'+t.ice : t.mud)));
   test('关卡和战斗的地形开局、洗牌、固定随机数回退', () => {
     const rng = seeded(851);
     const layouts = [...D.LEVELS, W.buildDefenseBattle([],C),
@@ -1752,7 +1752,7 @@ addEventListener('DOMContentLoaded', () => {
       decorOwned:[D.DECORATIONS[0].id],levelStars:{1:3,2:1}});
     const stats = H.computePastureStats(catalog,D.DECORATIONS,D.LEVELS,legacy);
     check(stats.sheepOwned === 1 && stats.sheepTotal === 12 && stats.decorOwned === 1 && stats.decorTotal === 8);
-    check(stats.totalStars === 4 && stats.maxStars === 36 && !Object.keys(legacy.sheepRecords).length);
+    check(stats.totalStars === 4 && stats.maxStars === 72 && !Object.keys(legacy.sheepRecords).length);
     check(Object.values(legacy.stats).length === 4 && Object.values(legacy.stats).every(n=>n===0));
     const clean = store.save({...legacy, stats:{maxCombo:-1,levelsCleared:'2',wolfDefends:3},
       sheepRecords:{[a.id]:{nickname:'  小羊  ',battles:1.5,pets:-1},[b.id]:{},unknown:{}}});
@@ -1766,7 +1766,12 @@ addEventListener('DOMContentLoaded', () => {
     for (const g of goals) {
       if (g.type === 'collect') useful += Math.min(g.target - g.current, plan.clearedTypes[g.tile] || 0);
     }
-    return 1000*plan.mudCleared.length + 180*plan.spawned.length + 65*useful +
+    const needMud = goals.some(g => g.type === 'mud');
+    const needIce = goals.some(g => g.type === 'ice');
+    const needCrate = goals.some(g => g.type === 'crate');
+    const ih = plan.iceCleared?.length || 0, ch = plan.crateCleared?.length || 0;
+    return 1000*(needMud ? plan.mudCleared.length : 0) + 950*(needIce ? ih : ih*0.4) +
+      950*(needCrate ? ch : ch*0.4) + 180*plan.spawned.length + 65*useful +
       70*plan.lines.length + 10*plan.cleared.length;
   }
   function levelGame(level, seed, novice) {
@@ -1861,9 +1866,10 @@ addEventListener('DOMContentLoaded', () => {
       check(profile.stories.map(entry => entry.unlocked).join() === 'true,true,false');
     }
   });
-  test('M9 两章 12 关、12 只小羊与果园丰收羁绊', () => {
-    check(D.CHAPTERS.length === 2 && D.LEVELS.length === 12);
-    check(D.CHAPTERS[0].range.join() === '1,6' && D.CHAPTERS[1].range.join() === '7,12');
+  test('M9/M27 四章 24 关、12 只小羊与果园丰收羁绊', () => {
+    check(D.CHAPTERS.length === 4 && D.LEVELS.length === 24);
+    check(D.CHAPTERS[0].range.join() === '1,6' && D.CHAPTERS[1].range.join() === '7,12' &&
+      D.CHAPTERS[2].range.join() === '13,18' && D.CHAPTERS[3].range.join() === '19,24');
     check(catalog.length === 12 && new Set(catalog.map(s => s.id)).size === 12);
     const store = memoryStore();
     store.unlockSheep('berry');
@@ -1872,8 +1878,8 @@ addEventListener('DOMContentLoaded', () => {
     store.placeOnPasture('clover',1);
     const bonus = H.computePastureBonus(catalog,store.load(),D.PASTURE_CONFIG);
     check(bonus.activeSynergies.some(s => s.id === 'orchard_feast'), bonus.activeSynergies.map(s => s.id).join());
-    check(store.unlockAllLevels().unlockedLevel === 12);
-    check(store.save({...store.load(), unlockedLevel: 99}).unlockedLevel === 12);
+    check(store.unlockAllLevels().unlockedLevel === 24);
+    check(store.save({...store.load(), unlockedLevel: 99}).unlockedLevel === 24);
   });
   test('M12 按技能选择普通首通伙伴，缺少该技能时按稀有度回退', () => {
     const starter = H.pickStarterSheep(catalog);
@@ -2069,20 +2075,59 @@ addEventListener('DOMContentLoaded', () => {
     P.stepSimulation(mysticSim, 0.05, { pastureTime: 'morning', sheepMeta: { night: { personality: 'mystic' } } });
     check(nightSpeed > mysticSim.actors[0].speed);
   });
-  test('入门关易上手，策略胜率逐步下降，后三关策略优势达标', () => {
-    const rates = dualBotStats.map(s => s.strategyPass);
-    check(rates.length === 12 && rates[0] >= .90 && dualBotStats[0].novicePass >= .60);
-    check(rates[4] >= .35 && rates[4] <= .78 && rates[0] > rates[4]);
-    check(rates.slice(1,5).every((rate,i) => rate <= rates[i]+.03), rates.slice(0,5).join());
-    check(dualBotStats.slice(2,5).every(s => s.gap >= (s.levelId === 5 ? .25 : .18)));
-    check(dualBotStats.slice(5).every(s => s.strategyPass >= .42 && s.strategyPass <= .92 && s.gap >= .18));
+  test('M27 蜜果筐旁消破障、小木锤击碎、重力锚点与不可交换', () => {
+    const b = fixture();
+    b[0][3] = { uid: 99, type: null, special: null, mud: 0, ice: 0, crate: 2 };
+    check(!E.resolveSwap(b, pos(0,2), pos(0,3), types, D.SCORING, seeded(7)).valid);
+    // Match at row 0 cols 0,1,2 splashes orthogonally into crate at (0,3)
+    const out = E.resolveSwap(b, pos(1,1), pos(0,1), types, D.SCORING, seeded(7));
+    check(out.valid && out.steps[0].crateCleared.length === 1 && out.steps[0].crateCleared[0].remaining === 1);
+    check(out.steps[0].board[0][3].crate === 1);
+    const hit = E.resolveSkillEffect(out.steps[0].board, { type: 'hammer', row: 0, col: 3 }, types, D.SCORING, seeded(7));
+    check(hit.valid && hit.steps[0].crateCleared[0].remaining === 0 && !hit.steps[0].board[0][3].crate);
+    check(hit.steps[0].board[0][3].type !== null);
   });
-  test('策略机器人三星率前五关严格递减，果园章整体递减', () => {
-    const threeStars = dualBotStats.map(s => s.strategyThreeStarRate);
-    check(threeStars.length === 12 && threeStars.slice(1,5).every((rate,i) => threeStars[i] > rate),
-      threeStars.slice(0,5).map(percent).join(' → '));
-    check(threeStars[6] > threeStars[11] && threeStars[11] >= .15 && threeStars[11] <= .35,
-      percent(threeStars[6]) + ' → ' + percent(threeStars[11]));
+  test('M27 霜雪冰封不可交换、可借色破冰、重力锚点与小木锤', () => {
+    const b = fixture();
+    b[0][0] = { ...b[0][0], ice: 2 };
+    check(!E.resolveSwap(b, pos(0,0), pos(0,1), types, D.SCORING, seeded(8)).valid);
+    const out = E.resolveSwap(b, pos(1,1), pos(0,1), types, D.SCORING, seeded(8));
+    check(out.valid && out.steps[0].iceCleared.length === 1 && out.steps[0].iceCleared[0].remaining === 1);
+    check(out.steps[0].board[0][0].ice === 1 && out.steps[0].board[0][0].type === b[0][0].type);
+    const thaw = E.resolveSkillEffect(out.steps[0].board, { type: 'hammer', row: 0, col: 0 }, types, D.SCORING, seeded(8));
+    check(thaw.valid && thaw.steps[0].iceCleared[0].remaining === 0 && thaw.steps[0].board[0][0].ice === 0);
+    check(thaw.steps[0].board[0][0].type === b[0][0].type);
+  });
+  test('M27 四章 24 关、第三牧场雪绒林地与 L12 老存档升级解锁 L13', () => {
+    check(D.CHAPTERS.length === 4 && D.LEVELS.length === 24 && D.STAR_MILESTONES.at(-1).stars === 72);
+    const store = memoryStore();
+    const migrated = store.save({ version: 1, unlockedLevel: 12, levelStars: { 12: 2 } });
+    check(migrated.unlockedLevel === 13);
+    check(store.setActivePasture('forest').activePasture === 'forest');
+    store.unlockSheep('scarf');
+    store.placeOnPasture('scarf', 2, 'forest');
+    check(store.load().forestSlots[2] === 'scarf');
+    store.addCoins(120);
+    store.buyDecoration('picnic');
+    store.placeDecoration('picnic', 0.4, 0.72, 'forest');
+    check(store.load().decorPlacedByPasture.forest[0].id === 'picnic');
+    const loss = store.applyDefenseOutcome('scarf', false, C);
+    check(loss.sheepInventory.scarf.capturedFrom.pastureId === 'forest' && loss.sheepInventory.scarf.capturedFrom.slotIndex === 2);
+    const won = store.applyRescueOutcome('scarf', true, C);
+    check(won.forestSlots[2] === 'scarf');
+  });
+  test('M27 锯齿曲线：跨章平均与章末递减，章内首尾拉开，策略区分度达标', () => {
+    const rates = dualBotStats.map(s => s.strategyPass);
+    check(rates.length === 24 && rates[0] >= .92 && dualBotStats[0].novicePass >= .65);
+    const chAvgs = [0,1,2,3].map(c => rates.slice(c*6,(c+1)*6).reduce((a,b)=>a+b,0)/6);
+    const bosses = [5,11,17,23].map(i => rates[i]);
+    check(chAvgs.every((v,i) => !i || chAvgs[i-1] > v), chAvgs.map(percent).join(' > '));
+    check(bosses.every((v,i) => !i || bosses[i-1] > v), bosses.map(percent).join(' > '));
+    for (let c = 0; c < 4; c++) {
+      const s = rates.slice(c*6,(c+1)*6);
+      check(s[0] - s[5] >= .18 && s[5] < Math.min(...s.slice(0,5)) && s[4] > s[3], 'Ch'+(c+1));
+    }
+    check(dualBotStats.slice(2).every(s => s.gap >= .18));
   });
   const wolfStats = [];
   const bounds = {

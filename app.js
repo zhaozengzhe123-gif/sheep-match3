@@ -63,9 +63,10 @@
   };
   const owned = () => wolf.getOwnedSheep(SHEEP_CATALOG, save.sheepInventory);
   const captured = () => wolf.getCapturedSheep(SHEEP_CATALOG, save.sheepInventory);
-  const allPastureSlots = () => [...save.pastureSlots, ...(save.orchardSlots || [])];
-  const currentPasture = () => save.activePasture === 'orchard' ? 'orchard' : 'meadow';
-  const currentPastureSlots = () => currentPasture() === 'orchard' ? save.orchardSlots : save.pastureSlots;
+  const allPastureSlots = () => [...save.pastureSlots, ...(save.orchardSlots || []), ...(save.forestSlots || [])];
+  const currentPasture = () => ['orchard', 'forest'].includes(save.activePasture) ? save.activePasture : 'meadow';
+  const currentPastureSlots = () => currentPasture() === 'orchard' ? save.orchardSlots :
+    currentPasture() === 'forest' ? save.forestSlots : save.pastureSlots;
   const grazing = sheep => allPastureSlots().includes(sheep.id);
   const warehouseSheep = () => owned().filter(s => !grazing(s));
   const cell = p => grid.children[p.row * level.cols + p.col];
@@ -73,12 +74,20 @@
   const tileIcon = id => TILES.find(t => t.id === id).icon;
   function goalSummary(item) {
     const parts = [];
-    if (item.mud.length) {
+    if (item.mud?.length) {
       const layers = item.mud.reduce((sum, [,,n = 1]) => sum + n, 0);
       parts.push(item.goals.length > 1 ? '清泥' : '清除 ' + layers + (layers > item.mud.length ? ' 层厚泥' : ' 层泥潭'));
     }
+    if (item.crate?.length) {
+      const layers = item.crate.reduce((sum, [,,n = 1]) => sum + n, 0);
+      parts.push(item.goals.length > 1 ? '🍯果筐' : '打破 ' + layers + ' 层果筐');
+    }
+    if (item.ice?.length) {
+      const layers = item.ice.reduce((sum, [,,n = 1]) => sum + n, 0);
+      parts.push(item.goals.length > 1 ? '🧊冰块' : '解冻 ' + layers + ' 层冰封');
+    }
     const collect = item.goals.filter(g => g.type === 'collect');
-    const summary = node('small', parts.join(''), 'summary');
+    const summary = node('small', parts.join(' + '), 'summary');
     collect.forEach((goal, i) => {
       summary.append(i ? ' + ' : parts.length ? ' + 收集 ' : '收集 ',
         tileVisual(TILES.find(t => t.id === goal.tile)), '×' + goal.count);
@@ -225,7 +234,7 @@
     $('count').textContent = owned().length + '/' + SHEEP_CATALOG.length;
     pasture.wallet();
     syncDailyBadge();
-    $('grazing').textContent = grazingCount + ' / ' + (save.pastureSlots.length + save.orchardSlots.length) + ' 放牧中';
+    $('grazing').textContent = grazingCount + ' / ' + (save.pastureSlots.length + save.orchardSlots.length + save.forestSlots.length) + ' 放牧中';
     const restCount = warehouseSheep().length;
     $('openWarehouse').textContent = restCount ? '📦 仓库 (' + restCount + ')' : '📦 仓库';
     pasture.render(opts);
@@ -373,17 +382,19 @@
     return LEVELS.find(l => l.id === levelId)?.chapter || 1;
   }
   function renderAdventureMap() {
-    const chapters = DATA.CHAPTERS || [{ id: 1, name: '第一章 · 晴晴牧场', theme: 'meadow', range: [1, LEVELS.length], desc: '' }];
+    const chapters = DATA.CHAPTERS || [{ id: 1, name: '一 · 晴晴牧场', theme: 'meadow', range: [1, LEVELS.length], desc: '' }];
     const activeChapter = chapters.find(c => c.id === selectedChapter) || chapters[0];
     $('chapterTabs').replaceChildren(...chapters.map(ch => {
-      const btn = button(ch.name, () => {
+      const locked = save.unlockedLevel < ch.range[0];
+      const label = (locked ? '🔒 ' : '') + ch.name;
+      const btn = button(label, () => {
         selectedChapter = ch.id;
         const chLevels = LEVELS.filter(l => l.chapter === ch.id);
         const target = chLevels.find(l => l.id === save.unlockedLevel) ||
           chLevels.filter(l => l.id <= save.unlockedLevel).slice(-1)[0] || chLevels[0];
         selectedLevelId = target.id;
         renderAdventureMap();
-      }, ch.id === activeChapter.id ? 'chapter-tab active' : 'chapter-tab');
+      }, ch.id === activeChapter.id ? 'chapter-tab active' : locked ? 'chapter-tab locked' : 'chapter-tab');
       btn.setAttribute('aria-pressed', String(ch.id === activeChapter.id));
       return btn;
     }));
@@ -421,7 +432,8 @@
         if (selectedLevelId === item.id) return startLevel(item);
         selectedLevelId = item.id;
         renderAdventureMap();
-      }, 'map-pin' + (isSelected ? ' selected' : '') + (isCurrent ? ' current' : ''));
+      }, 'map-pin' + (isSelected ? ' selected' : '') + (isCurrent ? ' current' : '') +
+        (item.tier === 'boss' ? ' is-boss' : item.tier === 'hard' ? ' is-hard' : ''));
       pin.disabled = !unlocked;
       pin.style.left = item.mapPos[0] + '%';
       pin.style.top = item.mapPos[1] + '%';
@@ -435,6 +447,10 @@
       pin.setAttribute('aria-label', '第 ' + item.id + ' 关 ' + item.name + (unlocked ? '' : '（未解锁）'));
       pin.setAttribute('aria-current', String(isSelected));
       pin.append(node('span', unlocked ? String(item.id) : '🔒', 'pin-num'));
+      if (unlocked && (item.tier === 'boss' || item.tier === 'hard')) {
+        const tierIcon = DATA.DIFFICULTY_TIERS[item.tier]?.icon;
+        if (tierIcon) pin.append(node('span', tierIcon, 'pin-tier'));
+      }
       if (unlocked && !save.levelFirstThreeStarClaimed[item.id]) {
         const prize = node('span', '🐑', 'pin-prize');
         prize.title = '首三星奖励待领取';
@@ -463,6 +479,8 @@
     const head = node('div', '', 'card-head');
     head.append(node('b', '第 ' + item.id + ' 关 · ' + item.name), stars(save.levelStars[item.id] || 0));
     const meta = node('div', '', 'card-meta');
+    const tierDef = DATA.DIFFICULTY_TIERS[item.tier];
+    if (tierDef) meta.append(node('span', tierDef.icon + ' ' + tierDef.label, 'tier-badge tier-' + item.tier));
     meta.append(node('small', item.difficultyLabel), goalSummary(item));
     if (!save.levelFirstThreeStarClaimed[item.id]) {
       const badgeEl = node('span', '🎁 首三星可开礼盒', 'first-prize');
@@ -480,6 +498,8 @@
     if (idx !== -1) return { text: '晴晴草地', pastureId: 'meadow', index: idx };
     idx = (save.orchardSlots || []).indexOf(s.id);
     if (idx !== -1) return { text: '蜜果果园', pastureId: 'orchard', index: idx };
+    idx = (save.forestSlots || []).indexOf(s.id);
+    if (idx !== -1) return { text: '雪绒林地', pastureId: 'forest', index: idx };
     return { text: '仓库', pastureId: null, index: -1 };
   }
   function syncDailyBadge() {
@@ -603,7 +623,7 @@
     if (!save.onboarding?.dismissed && !save.onboarding?.harvested) save = store.markAllWoolReady();
   }
   function swapIntoPasture(sheep, pastureId = currentPasture()) {
-    const slots = pastureId === 'orchard' ? save.orchardSlots : save.pastureSlots;
+    const slots = pastureId === 'orchard' ? save.orchardSlots : pastureId === 'forest' ? save.forestSlots : save.pastureSlots;
     const pName = DATA.PASTURES.find(p => p.id === pastureId)?.name || '牧场';
     const rows = slots.map((id, i) => {
       const cur = SHEEP_CATALOG.find(s => s.id === id);
@@ -876,10 +896,10 @@
   }
 
   function pastureLabel(source) {
-    return source === 'meadow' ? '晴晴草地' : source === 'orchard' ? '蜜果果园' : '小羊仓库';
+    return source === 'meadow' ? '晴晴草地' : source === 'orchard' ? '蜜果果园' : source === 'forest' ? '雪绒林地' : '小羊仓库';
   }
   const pickTarget = () => wolf.pickWolfTarget(SHEEP_CATALOG, save.sheepInventory,
-    { pastureSlots: save.pastureSlots, orchardSlots: save.orchardSlots }, config);
+    { pastureSlots: save.pastureSlots, orchardSlots: save.orchardSlots, forestSlots: save.forestSlots }, config);
   function openTheater(title, content, actions, themeClass = '') {
     for (const layer of content) {
       if (!layer.classList.contains('raid-panel')) layer.setAttribute('aria-hidden', 'true');
@@ -1055,9 +1075,10 @@
           }
         }, 28);
       }
-      const coins = ECONOMY.levelWinCoins[n];
+      const bossBonus = DATA.DIFFICULTY_TIERS[level.tier]?.bonusCoins || 0;
+      const coins = ECONOMY.levelWinCoins[n] + bossBonus;
       save = store.addCoins(coins);
-      content.push(node('p', '获得 🪙 +' + coins, 'reward'));
+      content.push(node('p', '获得 🪙 +' + coins + (bossBonus ? '（含章末 +' + bossBonus + '）' : ''), 'reward'));
       if (companion) {
         save = store.addAffection(companion.id, AFFECTION_CONFIG.levelWinPoints);
         content.push(node('small', companion.name + ' · 好感 +' + AFFECTION_CONFIG.levelWinPoints));
@@ -1070,7 +1091,7 @@
       for (const g of goalProgress) {
         const missing = g.target - g.current;
         if (missing > 0) content.push(node('p', '还差 ' + missing +
-          (g.type === 'mud' ? ' 层泥潭' : ' 颗 ' + tileIcon(g.tile)), 'missing'));
+          (g.type === 'mud' ? ' 层泥潭' : g.type === 'crate' ? ' 层果筐' : g.type === 'ice' ? ' 层冰封' : ' 颗 ' + tileIcon(g.tile)), 'missing'));
       }
     }
     let actions = [button('返回牧场', () => finishLevel(null, { levelCleared: complete }), 'primary')];
@@ -1292,7 +1313,7 @@
     $('goalBar').replaceChildren(...goalProgress.map(g => {
       const done = g.current >= g.target;
       const chip = node('span', '', done ? 'goal done' : 'goal');
-      chip.append(g.type === 'mud' ? '泥潭' : tileVisual(TILES.find(t => t.id === g.tile)),
+      chip.append(g.type === 'mud' ? '泥潭' : g.type === 'crate' ? '🍯果筐' : g.type === 'ice' ? '🧊冰封' : tileVisual(TILES.find(t => t.id === g.tile)),
         ' ' + g.current + '/' + g.target + (done ? ' ✓' : ''));
       return chip;
     }));
@@ -1319,13 +1340,24 @@
         el.setAttribute('aria-label', '木栏');
         return el;
       }
+      if (tile.crate > 0) {
+        el.classList.add(tile.crate >= 2 ? 'crate2' : 'crate1');
+        el.textContent = '🍯';
+        el.append(node('i', String(tile.crate), 'layer-pip'));
+        el.setAttribute('aria-label', tile.crate + '层蜜果筐，旁边消除或小木锤击碎');
+        return el;
+      }
       const i = TILES.findIndex(t => t.id === tile.type);
       const icon = node('span', '', 'piece');
       if (TILES[i] && tile.special !== 'rainbow') icon.append(tileVisual(TILES[i]));
       el.style.setProperty('--tint', TILES[i]?.tint || '#fff0c3');
       if (tile.mud) el.classList.add(tile.mud >= 2 ? 'mud2' : 'mud1');
+      if (tile.ice > 0) {
+        el.classList.add(tile.ice >= 2 ? 'ice2' : 'ice1');
+        icon.append(node('i', tile.ice >= 2 ? '2' : '❄', 'ice-pip'));
+      }
       el.setAttribute('aria-label', [labels[i], specialNames[tile.special],
-        tile.mud ? tile.mud + '层泥潭' : ''].filter(Boolean).join(' '));
+        tile.mud ? tile.mud + '层泥潭' : '', tile.ice ? tile.ice + '层冰封' : ''].filter(Boolean).join(' '));
       if (tile.special) icon.dataset.special = tile.special;
       if (tile.special === 'row' || tile.special === 'col') {
         icon.dataset.arrow = tile.special === 'row' ? '↔' : '↕';
@@ -1623,7 +1655,7 @@
       ring.style.width = (2*p.radius + 1)*pitch + 'px';
     }
     for (const p of step.rainbows) place(p, 'burst spectrum');
-    const perCell = step.cleared.length > 16 ? 2 : 4;
+    const perCell = (step.cleared.length + (step.crateCleared?.length || 0) + (step.iceCleared?.length || 0)) > 16 ? 2 : 4;
     for (const p of step.cleared) {
       if (step.rainbows.length) {
         const flare = place(p, 'spark');
@@ -1640,8 +1672,21 @@
         dot.style.setProperty('--rot', ((i * 55) % 180) + 'deg');
         dot.style.setProperty('--p-color', color);
       }
-      piece(p).animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' },
+      piece(p)?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' },
         { transform: 'scale(.3)', opacity: 0 }], { duration: 200, fill: 'forwards' });
+    }
+    for (const [list, color] of [[step.crateCleared || [], '#d9913b'], [step.iceCleared || [], '#79cfff']]) {
+      for (const p of list) {
+        for (let i = 0; i < perCell; i++) {
+          const angle = ((p.row * 29 + p.col * 43 + i * (360 / perCell)) * Math.PI) / 180;
+          const dist = 16 * (pitch / 48 || 1);
+          const dot = place(p, 'tile-particle');
+          dot.style.setProperty('--dx', Math.round(Math.cos(angle) * dist) + 'px');
+          dot.style.setProperty('--dy', Math.round(Math.sin(angle) * dist - 8) + 'px');
+          dot.style.setProperty('--rot', ((i * 65) % 180) + 'deg');
+          dot.style.setProperty('--p-color', color);
+        }
+      }
     }
   }
   function reportStep(step, index, total, combat) {
@@ -1698,10 +1743,10 @@
     const pitch = grid.children[level.cols].offsetTop - grid.children[0].offsetTop;
     const created = new Set(step.spawned.map(p => step.before[p.row][p.col].uid));
     step.board.forEach((line, row) => line.forEach((tile, col) => {
-      if (tile.blocked) return;
+      if (tile.blocked || tile.crate > 0 || tile.ice > 0) return;
       const old = step.before.findIndex(r => r[col].uid === tile.uid);
       const drop = old < 0 ? step.cleared.filter(p => p.col === col).length : row - old;
-      if (drop) piece({ row, col }).animate([
+      if (drop) piece({ row, col })?.animate([
         { transform: 'translateY(-' + drop * pitch + 'px)', opacity: old < 0 ? 0 : 1 },
         { transform: 'none', opacity: 1 }
       ], { duration: 230, easing: 'ease-out' });
@@ -1822,6 +1867,16 @@
       if (!tile || tile.blocked || !spendBooster('hammer')) return;
       return attempt(null, null, { type: 'hammer', row: p.row, col: p.col });
     }
+    if (board[p.row]?.[p.col]?.crate > 0) {
+      $('tip').textContent = '🍯 蜜果筐不能移动，在它旁边消除或用小木锤击碎！';
+      audio.invalid();
+      return;
+    }
+    if (board[p.row]?.[p.col]?.ice > 0) {
+      $('tip').textContent = '🧊 冰封图块不能交换，用旁边同色匹配或特效破冰！';
+      audio.invalid();
+      return;
+    }
     scheduleHint();
     if (selected && engine.areAdjacent(selected, p)) return attempt(selected, p);
     const repeated = selected && cell(selected) === cell(p);
@@ -1938,6 +1993,7 @@
   }
   if (DATA.DEV_MODE) {
     $('giftAll').textContent = '赠送全部 ' + SHEEP_CATALOG.length + ' 只羊';
+    $('unlockAll').textContent = '解锁全部 ' + LEVELS.length + ' 关';
     $('devHome').hidden = $('devPlay').hidden = false;
     devButton('gift', () => {
       const sheep = SHEEP_CATALOG.find(s => !save.sheepInventory[s.id]);

@@ -8,11 +8,16 @@
   const same = (a, b) => a.row === b.row && a.col === b.col;
   const areAdjacent = (a, b) => Math.abs(a.row - b.row) + Math.abs(a.col - b.col) === 1;
   const directions = [[0, 1, 'row'], [1, 0, 'col']];
-  const fence = () => ({ uid: -1, blocked: true, type: null, special: null, mud: 0 });
-  const onCell = (tile, cell) => ({ ...tile, mud: Number(cell.mud || 0) });
+  const fence = () => ({ uid: -1, blocked: true, type: null, special: null, mud: 0, ice: 0, crate: 0 });
+  const crateTile = (uid, layers) => ({ uid, type: null, special: null, mud: 0, ice: 0, crate: layers === 2 ? 2 : 1 });
+  const isCrate = t => Number(t?.crate || 0) > 0;
+  const isIce = t => Number(t?.ice || 0) > 0;
+  const isAnchor = t => Boolean(t && (t.blocked || isCrate(t) || isIce(t)));
+  const isSwappable = t => Boolean(t && !t.blocked && !isCrate(t) && !isIce(t));
+  const onCell = (tile, cell) => ({ ...tile, mud: Number(cell.mud || 0), ice: Number(cell.ice || 0), crate: Number(cell.crate || 0) });
   const isLine = special => special === 'row' || special === 'col';
-  const directSwap = (x, y) => x.special === 'rainbow' || y.special === 'rainbow' ||
-    !!(x.special && y.special);
+  const directSwap = (x, y) => isSwappable(x) && isSwappable(y) && (x.special === 'rainbow' || y.special === 'rainbow' ||
+    !!(x.special && y.special));
 
   function swap(board, a, b) {
     const first = at(board, a), second = at(board, b);
@@ -26,7 +31,7 @@
     for (const [dr, dc, direction] of directions) {
       function scan(row, col) {
         const tile = board[row][col];
-        if (tile.blocked || tile.special === 'rainbow') return;
+        if (tile.blocked || isCrate(tile) || tile.special === 'rainbow') return;
         const type = tile.type;
         if (changed) {
           while (board[row-dr]?.[col-dc]?.type === type) { row -= dr; col -= dc; }
@@ -48,11 +53,11 @@
     const work = copy(board);
     const moves = [];
     work.forEach((line, row) => line.forEach((first, col) => {
-      if (first.blocked) return;
+      if (!isSwappable(first)) return;
       const a = { row, col };
       for (const b of [{ row: row+1, col }, { row, col: col+1 }]) {
         const second = work[b.row]?.[b.col];
-        if (!second || second.blocked) continue;
+        if (!isSwappable(second)) continue;
         const direct = directSwap(first, second);
         if (!direct && first.type === second.type) continue;
         swap(work, a, b);
@@ -78,12 +83,12 @@
       for (let c = 0; c < board[0].length; c++) {
         for (const [dr, dc] of directions) {
           const three = [0, 1, 2].map(i => board[r+i*dr]?.[c+i*dc]);
-          if (three.some(t => !t || t.blocked)) continue;
+          if (three.some(t => !isSwappable(t))) continue;
           for (const i of [1, 0, 2]) {
             for (const [y, x] of [[1,0],[-1,0],[0,1],[0,-1]]) {
               const donor = board[r+i*dr+y]?.[c+i*dc+x];
-              if (!donor || donor.blocked || three.includes(donor)) continue;
-              for (const tile of board.flat()) tile.type = null;
+              if (!isSwappable(donor) || three.includes(donor)) continue;
+              for (const tile of board.flat()) if (!isAnchor(tile)) tile.type = null;
               for (const tile of three) tile.type = types[0];
               three[i].type = types[1];
               donor.type = types[0];
@@ -91,7 +96,7 @@
                 if (index === board.length * board[0].length) return true;
                 const row = Math.floor(index / board[0].length), col = index % board[0].length;
                 const tile = board[row][col];
-                if (tile.blocked || tile.type !== null) return fill(index + 1);
+                if (tile.blocked || isCrate(tile) || tile.type !== null) return fill(index + 1);
                 for (const type of types) {
                   tile.type = type;
                   if (!findMatches(board, [{ row, col }]).length && fill(index + 1)) return true;
@@ -112,23 +117,25 @@
     const types = [...new Set(typesOf(tileTypes))];
     if (types.length < 3 || rows < 2 || cols < 3) throw new RangeError('Need 3 types and a 2×3 board');
     const board = Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) =>
-      ({ uid: r * cols + c + 1, type: null, special: null, mud: 0 })));
+      ({ uid: r * cols + c + 1, type: null, special: null, mud: 0, ice: 0, crate: 0 })));
     for (const [r,c,layers = 1] of layout.mud || []) board[r][c].mud = layers === 2 ? 2 : 1;
+    for (const [r,c,layers = 1] of layout.ice || []) board[r][c].ice = layers === 2 ? 2 : 1;
+    for (const [r,c,layers = 1] of layout.crate || []) board[r][c] = crateTile(board[r][c].uid, layers);
     for (const [r,c] of layout.blocked || []) board[r][c] = fence();
     const minimum = Math.max(1, layout.minInitialMoves || 1);
     for (let attempt = 0; attempt < 24; attempt++) {
       board.forEach((line, r) => line.forEach((tile, c) => {
-        if (tile.blocked) return;
+        if (tile.blocked || isCrate(tile)) return;
         const allowed = types.filter(t =>
           !(c >= 2 && line[c-1].type === t && line[c-2].type === t) &&
           !(r >= 2 && board[r-1][c].type === t && board[r-2][c].type === t));
-        tile.type = pick(allowed, rng);
+        tile.type = pick(allowed.length ? allowed : types, rng);
       }));
-      if (findValidMoves(board).length >= minimum) return board;
+      if (!findMatches(board).length && findValidMoves(board).length >= minimum) return board;
     }
     // A checkerboard supplies many swaps even if the random stream never changes.
     board.forEach((line,r) => line.forEach((tile,c) => {
-      if (!tile.blocked) tile.type = types[(r+c)%2];
+      if (!tile.blocked && !isCrate(tile)) tile.type = types[(r+c)%2];
     }));
     if (findValidMoves(board).length >= minimum) return board;
     plantMove(board, types);
@@ -137,32 +144,35 @@
   }
 
   function reshuffle(board, types, rng = Math.random) {
-    const tiles = board.flat().filter(t => !t.blocked);
+    const tiles = board.flat().filter(t => isSwappable(t));
     for (let n = 0; n < 64; n++) {
       for (let i = tiles.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
         [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
       }
       let k = 0;
-      const candidate = board.map(line => line.map(t => t.blocked ? t : onCell(tiles[k++], t)));
+      const candidate = board.map(line => line.map(t => !isSwappable(t) ? t : onCell(tiles[k++], t)));
       if (!findMatches(candidate).length && findValidMoves(candidate).length) return candidate;
     }
-    const layout = { blocked: [], mud: [] };
+    const layout = { blocked: [], mud: [], ice: [], crate: [] };
     board.forEach((line, r) => line.forEach((t, c) => {
       if (t.blocked) layout.blocked.push([r,c]);
       if (t.mud) layout.mud.push([r,c,t.mud]);
+      if (isIce(t)) layout.ice.push([r,c,t.ice]);
+      if (isCrate(t)) layout.crate.push([r,c,t.crate]);
     }));
     const fresh = createBoard(board.length, board[0].length, types, rng, layout);
     return fresh.map((line, r) => line.map((t, c) => {
       const old = board[r][c];
-      return old.special === 'rainbow' ? old : { ...old, type: t.type };
+      return !isSwappable(old) || old.special === 'rainbow' ? old : { ...old, type: t.type };
     }));
   }
 
   // One reward per connected set of runs. A five takes precedence over a corner.
-  function spawnForMatches(runs, preferred) {
+  function spawnForMatches(runs, preferred, board) {
     const spawned = new Map();
     if (!runs.length || (runs.length === 1 && runs[0].cells.length === 3)) return spawned;
+    const isFree = q => !board || !isIce(board[q.row]?.[q.col]);
     const pending = new Set(runs);
     for (const first of pending) {
       const group = [first], occupied = new Set(), crosses = [];
@@ -185,11 +195,16 @@
       const { cells, direction } = longest;
       let p, special;
       if (crosses.length && cells.length < 5) {
-        p = crosses.sort((a,b) => a.row - b.row || a.col - b.col)[0];
-        const corner = group.every(run => !run.cells.slice(1,-1).some(q => same(p,q)));
+        const sorted = crosses.sort((a,b) => a.row - b.row || a.col - b.col);
+        p = sorted.find(isFree) || cells.find(isFree);
+        if (!p) continue;
+        const corner = group.every(run => !run.cells.slice(1,-1).some(q => same(sorted[0],q)));
         special = corner ? 'bigBomb' : 'bomb';
       } else if (cells.length >= 4) {
-        p = preferred.find(q => cells.some(x => same(x,q))) || cells[Math.floor(cells.length / 2)];
+        p = preferred.find(q => cells.some(x => same(x,q)) && isFree(q)) ||
+          cells.find(q => isFree(q) && same(q, cells[Math.floor(cells.length / 2)])) ||
+          cells.find(isFree);
+        if (!p) continue;
         special = cells.length >= 5 ? 'rainbow' : direction;
       } else continue;
       spawned.set(key(p), { ...p, special });
@@ -200,7 +215,7 @@
   function dominantType(board) {
     const counts = new Map();
     for (const t of board.flat()) {
-      if (!t.blocked && t.special !== 'rainbow') counts.set(t.type, (counts.get(t.type) || 0) + 1);
+      if (!t.blocked && !isCrate(t) && t.special !== 'rainbow') counts.set(t.type, (counts.get(t.type) || 0) + 1);
     }
     let best, max = 0;
     for (const [type,n] of counts) if (n > max) { best = type; max = n; }
@@ -208,12 +223,16 @@
   }
 
   function planClear(board, runs, preferred, direct, effect) {
-    const spawned = spawnForMatches(runs, preferred);
-    const queue = new Map(), activated = [], lines = [], blasts = [], rainbows = [];
+    const spawned = spawnForMatches(runs, preferred, board);
+    const queue = new Map(), iceHits = new Map(), crateHits = new Map();
+    const activated = [], lines = [], blasts = [], rainbows = [];
     let combo = null;
     function enqueue(p) {
       const t = board[p.row]?.[p.col];
-      if (t && !t.blocked && !spawned.has(key(p))) queue.set(key(p), p);
+      if (!t || t.blocked) return;
+      if (isCrate(t)) { crateHits.set(key(p), p); return; }
+      if (isIce(t)) { iceHits.set(key(p), p); return; }
+      if (!spawned.has(key(p))) queue.set(key(p), p);
     }
     function line({ row, col }, special) {
       if (!board[row]?.[col]) return;
@@ -234,10 +253,10 @@
     function colorClear(origin, type, convert) {
       rainbows.push({ ...origin, type });
       board.forEach((row,r) => row.forEach((tile,c) => {
-        if (tile.blocked || (type !== null && tile.type !== type)) return;
+        if (tile.blocked || isCrate(tile) || (type !== null && tile.type !== type)) return;
         const p = { row:r, col:c };
         enqueue(p);
-        if (convert) fire(p, convert);
+        if (convert && !isIce(tile)) fire(p, convert);
       }));
     }
     if (effect) {
@@ -280,20 +299,39 @@
       activated.push({ ...p, special });
       if (!direct || !preferred.some(q => same(p,q))) fire(p, special);
     }
+    // Adjacent crate splash: orthogonal neighbors of any cleared or thawed cell.
+    // Crates only lose 1 layer per step even if touched on multiple sides.
+    if (effect?.type !== 'hammer') {
+      for (const p of [...queue.values(), ...iceHits.values()]) {
+        for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const np = { row: p.row + dr, col: p.col + dc };
+          if (isCrate(board[np.row]?.[np.col])) crateHits.set(key(np), np);
+        }
+      }
+    }
     const cleared = [...queue.values()];
-    const mudCleared = [], clearedTypes = {};
+    const mudCleared = [], iceCleared = [], crateCleared = [], clearedTypes = {};
     for (const { row, col } of cleared) {
       const { type, mud } = board[row][col];
       if (type !== 'rainbow') clearedTypes[type] = (clearedTypes[type] || 0) + 1;
       if (mud > 0) mudCleared.push({ row, col, remaining: mud - 1 });
     }
+    for (const { row, col } of iceHits.values()) {
+      iceCleared.push({ row, col, remaining: Math.max(0, Number(board[row][col].ice || 0) - 1) });
+    }
+    for (const { row, col } of crateHits.values()) {
+      crateCleared.push({ row, col, remaining: Math.max(0, Number(board[row][col].crate || 0) - 1) });
+    }
     return { cleared, spawned: [...spawned.values()], activated, lines, blasts, rainbows, combo,
-      mudCleared, clearedTypes };
+      mudCleared, iceCleared, crateCleared, clearedTypes };
   }
 
   function scorePlan(plan, scoring, index, mudBonusAddon = 0) {
     const base = plan.cleared.length * scoring.perTile + plan.spawned.length * scoring.fourBonus +
-      plan.activated.length * scoring.lineBonus + plan.mudCleared.length * ((scoring.mudBonus || 0) + mudBonusAddon);
+      plan.activated.length * scoring.lineBonus +
+      plan.mudCleared.length * ((scoring.mudBonus || 0) + mudBonusAddon) +
+      (plan.iceCleared?.length || 0) * (scoring.iceBonus || 40) +
+      (plan.crateCleared?.length || 0) * (scoring.crateBonus || 45);
     return Math.round(base * (1 + index * scoring.comboStep));
   }
 
@@ -310,7 +348,7 @@
 
   function resolveSwap(board, a, b, tileTypes, scoring, rng = Math.random, options = {}) {
     const playable = p => p && Number.isInteger(p.row) && Number.isInteger(p.col) &&
-      board[p.row]?.[p.col] && !at(board, p).blocked;
+      board[p.row]?.[p.col] && isSwappable(at(board, p));
     if (!playable(a) || !playable(b) || !areAdjacent(a, b)) return { valid: false };
     const direct = directSwap(at(board,a), at(board,b));
     if (!direct && at(board,a).type === at(board,b).type) return { valid: false };
@@ -328,7 +366,7 @@
       effect?.type === 'clear_color' && typeof effect.color === 'string' && effect.color !== 'rainbow';
     if (!valid) return { valid: false };
     const plan = planClear(board, [], [], false, effect);
-    if (!plan.cleared.length) return { valid: false };
+    if (!plan.cleared.length && !plan.iceCleared.length && !plan.crateCleared.length) return { valid: false };
     return resolvePlans(board, plan, tileTypes, scoring, rng, options);
   }
 
@@ -354,11 +392,18 @@
         next[p.row][p.col] = { ...tile, type: p.special === 'rainbow' ? 'rainbow' : tile.type, special: p.special };
       }
       for (const p of plan.cleared) next[p.row][p.col] = null;
+      for (const p of plan.iceCleared || []) {
+        const tile = at(work, p);
+        next[p.row][p.col] = { ...tile, ice: p.remaining };
+      }
+      for (const p of plan.crateCleared || []) {
+        next[p.row][p.col] = p.remaining > 0 ? crateTile(at(work, p).uid, p.remaining) : null;
+      }
       for (let col = 0; col < next[0].length; col++) {
         const rows = [], survivors = [];
         for (let row = next.length - 1; row >= 0; row--) {
           const tile = next[row][col];
-          if (tile?.blocked) continue;
+          if (isAnchor(tile)) continue;
           rows.push(row);
           if (tile) survivors.push(tile);
         }
@@ -371,9 +416,9 @@
             const pool = steps.length < 24 ? types : types.filter(t =>
               !(next[r+1]?.[col]?.type === t && next[r+2]?.[col]?.type === t) &&
               !(next[r][col-1]?.type === t && next[r][col-2]?.type === t));
-            tile = { uid: ++uid, type: pickRefill(pool, rng, bias), special: null };
+            tile = { uid: ++uid, type: pickRefill(pool, rng, bias), special: null, ice: 0, crate: 0 };
           }
-          next[r][col] = { ...tile, mud };
+          next[r][col] = { ...tile, mud, ice: 0, crate: 0 };
         });
       }
       const score = scorePlan(plan, scoring, steps.length, mudBonus);
@@ -398,16 +443,24 @@
     return { kind: 'sheep', sheep: pick(tier.pool, rng) };
   }
   const calculateStars = (score, level) => level.stars.filter(n => score >= n).length;
-  const countMudLayers = board => board.flat().reduce((sum,t) => sum + (t.blocked ? 0 : Number(t.mud || 0)), 0);
+  const countMudLayers = board => board.flat().reduce((sum,t) => sum + (t.blocked || isCrate(t) ? 0 : Number(t.mud || 0)), 0);
+  const countIceLayers = board => board.flat().reduce((sum,t) => sum + (t.blocked ? 0 : Number(t.ice || 0)), 0);
+  const countCrateLayers = board => board.flat().reduce((sum,t) => sum + (t.blocked ? 0 : Number(t.crate || 0)), 0);
   function createGoalProgress(level, board) {
     return level.goals.map(g => g.type === 'mud'
       ? { type: 'mud', target: countMudLayers(board), current: 0 }
-      : { type: 'collect', tile: g.tile, target: g.count, current: 0 });
+      : g.type === 'ice'
+        ? { type: 'ice', target: countIceLayers(board), current: 0 }
+        : g.type === 'crate'
+          ? { type: 'crate', target: countCrateLayers(board), current: 0 }
+          : { type: 'collect', tile: g.tile, target: g.count, current: 0 });
   }
   function applyStepToGoals(progress, step, board) {
     return progress.map(g => {
       const current = g.type === 'mud' ? g.target - countMudLayers(board) :
-        g.current + (step.clearedTypes?.[g.tile] || 0);
+        g.type === 'ice' ? g.target - countIceLayers(board) :
+          g.type === 'crate' ? g.target - countCrateLayers(board) :
+            g.current + (step.clearedTypes?.[g.tile] || 0);
       return { ...g, current: Math.max(0, Math.min(current, g.target)) };
     });
   }
@@ -428,15 +481,18 @@
         return hit.damage ?? hit;
       }
       const score = scorePlan(plan, scoring, 0);
-      const mud = plan.mudCleared.length, specials = plan.spawned.length;
-      if (movesLeft > 5) return score + specials * 60 + mud * 40;
-      const after = mud ? copy(board) : board;
+      const mud = plan.mudCleared.length, ice = plan.iceCleared?.length || 0, crate = plan.crateCleared?.length || 0;
+      const specials = plan.spawned.length;
+      if (movesLeft > 5) return score + specials * 60 + mud * 40 + ice * 45 + crate * 45;
+      const after = (mud || ice || crate) ? copy(board) : board;
       for (const p of plan.mudCleared) after[p.row][p.col] = { ...after[p.row][p.col], mud: p.remaining };
+      for (const p of plan.iceCleared || []) after[p.row][p.col] = { ...after[p.row][p.col], ice: p.remaining };
+      for (const p of plan.crateCleared || []) after[p.row][p.col] = { ...after[p.row][p.col], crate: p.remaining };
       const progress = applyStepToGoals(goalProgress, plan, after);
       if (movesLeft <= 3 && progress.length && areGoalsComplete(progress)) return Infinity;
       const usefulCollect = progress.reduce((sum, g, i) =>
         sum + (g.type === 'collect' ? g.current - goalProgress[i].current : 0), 0);
-      return mud * 1000 + usefulCollect * (movesLeft <= 3 ? 150 : 120) + specials * 160 + score;
+      return (mud + ice + crate) * 1000 + usefulCollect * (movesLeft <= 3 ? 150 : 120) + specials * 160 + score;
     });
     return moves.reduce((best, move) => !best || move.score > best.score ? move : best, null);
   }
@@ -477,6 +533,6 @@
   }
 
   game.Engine = { pickHintMove, createBoard, findMatches, findValidMoves, areAdjacent, resolveSwap, resolveSkillEffect,
-    countMudLayers, createGoalProgress, applyStepToGoals, areGoalsComplete, computeLevelStars, getSpawnBias,
+    countMudLayers, countIceLayers, countCrateLayers, createGoalProgress, applyStepToGoals, areGoalsComplete, computeLevelStars, getSpawnBias,
     calculateStars, drawThreeStarReward, drawGiftBoxReward, reshuffle };
 })();

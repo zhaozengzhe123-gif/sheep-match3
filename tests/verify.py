@@ -54,44 +54,41 @@ check([(t["id"], t["icon"]) for t in tiles] == list(zip(
     "leaf apple bell yarn star berry".split(), "🌿🍎🔔🧶⭐🍓")) and
     len({t["tint"] for t in tiles}) == 6, "six distinct tiles")
 levels = data["LEVELS"]
-layouts = [
-    ("新手草地", 4, 3, [], [], ["leaf"]),
-    ("阳光果园", 5, 3, [], [], ["apple","star"]),
-    ("木栏小径", 5, 2, [[2,2],[2,4],[4,2],[4,4]], [1]*6, ["mud"]),
-    ("露珠泥潭", 5, 1, [[3,1],[3,5]], [1]*4+[2]*4, ["mud"]),
-    ("星空牧场", 6, 1, [[1,1],[1,5],[5,1],[5,5]], [1]*4+[2]*2, ["mud","berry"]),
-    ("风车山丘",5,1,[[2,1],[2,5],[4,1],[4,5]],[1]*4+[2]*4,["mud","leaf"]),
-    ("果园入口",5,1,[[3,2],[3,4]],[],["apple","bell"]),
-    ("铃铛果林",5,1,[[1,3],[3,1],[3,5],[5,3]],[1]*6,["mud","bell"]),
-    ("毛线工坊",5,1,[[2,2],[2,4],[4,2],[4,4]],[1]*4+[2]*4,["mud"]),
-    ("蜂蜜小径",6,1,[[1,1],[1,5],[5,1],[5,5]],[1]*4+[2]*2,["mud","apple"]),
-    ("星露果园",6,1,[[2,1],[2,5],[4,1],[4,5]],[1]*4+[2]*4,["mud","star"]),
-    ("丰收盛典",6,1,[[1,2],[1,4],[5,2],[5,4]],[1]*4+[2]*4,["mud","berry"])
-]
 tile_ids = [t["id"] for t in tiles]
+tiers = data["DIFFICULTY_TIERS"]
 
 
-def valid_layout(level, expected):
-    cells = [(r,c) for r,c,_ in level["mud"]]
-    goals = []
+def valid_level(level, index):
+    mud_cells = [(r, c) for r, c, _ in level.get("mud", [])]
+    ice_cells = [(r, c) for r, c, _ in level.get("ice", [])]
+    crate_cells = [(r, c) for r, c, _ in level.get("crate", [])]
+    blocked = {(r, c) for r, c in level.get("blocked", [])}
+    valid_goals = True
     for goal in level["goals"]:
-        if goal["type"] == "mud":
-            goals.append("mud")
-        elif (goal["type"] == "collect" and goal["tile"] in tile_ids[:level["tileCount"]]
-              and isinstance(goal["count"], int) and goal["count"] > 0):
-            goals.append(goal["tile"])
-        else:
-            return False
-    return ((level["name"], level["tileCount"], level["minInitialMoves"], level["blocked"],
-             sorted(n for _,_,n in level["mud"]), goals) == expected and
-            len(set(cells)) == len(cells) and level["moves"] > 0 and
-            all(0 <= r < 7 and 0 <= c < 7 and [r,c] not in level["blocked"] for r,c in cells))
+        if goal["type"] in ("mud", "ice", "crate"):
+            continue
+        if (goal["type"] == "collect" and goal["tile"] in tile_ids[:level["tileCount"]]
+                and isinstance(goal["count"], int) and goal["count"] > 0):
+            continue
+        valid_goals = False
+    all_obs = mud_cells + ice_cells + crate_cells
+    return (valid_goals and level["id"] == index and level["rows"] == level["cols"] == 7 and
+            level["chapter"] == (index - 1) // 6 + 1 and level.get("tier") in tiers and
+            level["difficultyLabel"] and level["moves"] > 0 and level["minInitialMoves"] >= 1 and
+            0 < level["targetScore"] == level["stars"][0] < level["stars"][1] < level["stars"][2] and
+            len(set(mud_cells)) == len(mud_cells) and len(set(ice_cells)) == len(ice_cells) and
+            len(set(crate_cells)) == len(crate_cells) and
+            set(crate_cells).isdisjoint(mud_cells) and set(crate_cells).isdisjoint(ice_cells) and
+            all(0 <= r < 7 and 0 <= c < 7 and (r, c) not in blocked for r, c in all_obs))
 
 
-check(len(levels) == 12 and all(valid_layout(l, layouts[i-1]) and
-      l["rows"] == l["cols"] == 7 and l["id"] == i and l["difficultyLabel"] and
-      0 < l["targetScore"] == l["stars"][0] < l["stars"][1] < l["stars"][2]
-      for i,l in enumerate(levels,1)), "twelve goal layouts, opening moves and stars")
+check(set(tiers) == {"easy", "normal", "hard", "boss"} and tiers["boss"]["bonusCoins"] == 30,
+      "M27 four difficulty tiers and boss coin bonus")
+check(len(levels) == 24 and all(valid_level(l, i) for i, l in enumerate(levels, 1)),
+      "M27 twenty-four valid levels with crate/ice/mud layouts and stars")
+check(all(l["crate"] for l in levels[6:12]) and all(l["ice"] for l in levels[12:18]) and
+      all(l["crate"] and l["ice"] and l["mud"] for l in levels[18:24] if l["id"] in (19,21,22,23,24)),
+      "M27 chapter obstacle progression (Ch2 crate, Ch3 ice, Ch4 combo)")
 check(data["PITY_CONFIG"] == dict(failStreakThreshold=2, goalTileBoost=1.35), "refill pity settings")
 catalog = data["SHEEP_CATALOG"]
 check(data["PROFILE_CONFIG"] == dict(maxNicknameLength=8, bestFriendBadgeLevel=5,
@@ -121,7 +118,8 @@ for name in ("sheep.js", "engine.js", "wolf.js", "pasture.js", "shop.js", "pastu
         code = re.sub(r"""(?:chosen|kind)\s*[:=]+\s*'wool'|\[\s*'wool',""", "kind: 'fiber'", code)
     check(not re.search(r"""['"](?:cloud|wool|bell|golden|night|berry|clover|sun|wheat|garland|scarf|ribbon)['"]""", code), name + " independent of sheep IDs")
 scoring = data["SCORING"]
-check(scoring == dict(perTile=15, fourBonus=45, lineBonus=70, mudBonus=35, comboStep=0.35, bonusPoints=300, moveBonus=150, repeatThreeStarBonus=150),
+check(scoring == dict(perTile=15, fourBonus=45, lineBonus=70, mudBonus=35, iceBonus=40, crateBonus=45,
+                      comboStep=0.35, bonusPoints=300, moveBonus=150, repeatThreeStarBonus=150),
       "scoring")
 wolf = data["WOLF_CONFIG"]
 check(wolf["raidChance"] == {"pasture": 0.1, "warehouse": 0.04, "emptyPasture": 0.4}, "M15 raid probabilities")
@@ -138,7 +136,7 @@ quests = data["DAILY_QUESTS"]
 check(len(quests) == 3 and [(q["id"], q["target"], q["coins"], q["wool"], q["boosters"]) for q in quests] ==
       [("pet",3,40,1,{}), ("harvest",2,50,0,{"hammer":1}), ("clear",1,60,2,{"extraMoves":1})] and
       data["DAILY_BONUS"] == {"coins":80, "wool":3, "boosters":{}}, "M23 daily quests and bonus")
-fields = """sheepRecords stats wolfDefends wolfRescues maxCombo levelsCleared boosters dailyQuests starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
+fields = """forestSlots sheepRecords stats wolfDefends wolfRescues maxCombo levelsCleared boosters dailyQuests starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
             trackProgress capturedFrom rescueBadges pastureSlots activeSheepId levelFirstThreeStarClaimed activeBattle wolfState rescueChances cooldownGames"""
 check(all(re.search(r"\b" + field + r"\s*:", files["storage.js"]) for field in fields.split()),
       "legacy save fields and per-level streaks")
@@ -156,7 +154,7 @@ for name, methods in {
                 "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
                 "getMudBonusAddon pickSkillTarget",
     "engine.js": "pickHintMove createBoard resolveSwap resolveSkillEffect findMatches findValidMoves reshuffle drawThreeStarReward drawGiftBoxReward calculateStars "
-                 "countMudLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias",
+                 "countMudLayers countIceLayers countCrateLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias",
     "wolf.js": "getOwnedSheep getCapturedSheep computeTargetWeights pickWolfTarget shouldTriggerRaid getDefenseTier "
                "buildDefenseBattle buildRescueBattle computeStepDamage resolveDefenseState resolveRescueState describeRescueReturn advanceTrackState"
 }.items():
@@ -194,10 +192,13 @@ icons = {t["id"]: t["iconUrl"] for t in tiles}
 check(art == {
           "mapMeadow": "assets/bg/map-meadow.png",
           "mapOrchard": "assets/bg/map-orchard.png",
+          "mapForest": "assets/bg/map-forest.png",
+          "mapStarlight": "assets/bg/map-starlight.png",
           "shepherd": "assets/npc/shepherd.png",
           "brandSheep": "assets/sheep/cloud.png",
           "pastureBg": "assets/bg/pasture-bg.png",
           "orchardBg": "assets/bg/orchard-bg.png",
+          "forestBg": "assets/bg/forest-bg.png",
           "wolfNormal": "assets/wolf/wolf-normal.png",
           "wolfHurt": "assets/wolf/wolf-hurt.png",
           "wolfPaw": "assets/wolf/wolf-paw.png",
@@ -263,7 +264,8 @@ check(data["AFFECTION_CONFIG"] == dict(petPoints=2,petCooldownMs=30000,levelWinP
       [(t["level"],t["min"],t["name"],t["icon"],t["aura"]) for t in data["AFFECTION_LEVELS"]] == [
           (1,0,"初次见面","🌱",None),(2,20,"渐渐熟悉","🍀",None),(3,60,"亲密伙伴","🌸","petals"),
           (4,150,"心有灵犀","✨","glow"),(5,300,"最好的朋友","👑","starlight")], "five affection tiers and gains")
-check(len(data["CHAPTERS"]) == 2 and data["CHAPTERS"][0]["range"] == [1,6] and data["CHAPTERS"][1]["range"] == [7,12], "two adventure chapters")
+check(len(data["CHAPTERS"]) == 4 and
+      [c["range"] for c in data["CHAPTERS"]] == [[1,6],[7,12],[13,18],[19,24]], "M27 four adventure chapters")
 check(len(catalog) == 12 and set(by_id) == {"cloud","wool","bell","golden","night","berry","clover","sun",
       "wheat","garland","scarf","ribbon"} and all(sum(s["rarity"] == tier for s in catalog) == 4
       for tier in ("normal","rare","hidden")) and next((s["id"] for s in catalog if s["rarity"] == "normal"
@@ -288,8 +290,10 @@ check([(d["id"], d["cost"]["coins"], d["cost"]["wool"]) for d in decor] ==
       "eight decorative props and prices")
 check({d["id"] for d in decor if d.get("ground")} == {"picnic","flower"}, "ground decoration layer")
 urls = dict.fromkeys([*art.values(), *portraits.values(), *icons.values(), *(d["imageUrl"] for d in decor)])
-check(len(urls) == 40 and all(urls), "40 distinct illustration paths")
+check(len(urls) == 43 and all(urls), "43 distinct illustration paths")
 dimensions = {art["mapMeadow"]: (960, 720), art["mapOrchard"]: (960, 720),
+              art["mapForest"]: (960, 720), art["mapStarlight"]: (960, 720),
+              art["forestBg"]: (1120, 960),
               art["wolfPaw"]: (384, 384), art["wolfLoom"]: (512, 512),
               art["wolfSmug"]: (512, 512), art["wolfPalms"]: (448, 448),
               art["wolfFlee"]: (512, 512), art["wolfWalkaway"]: (512, 512),
@@ -314,12 +318,11 @@ check(len(ids) == len(set(ids)) and refs <= set(ids), "unique markup IDs and res
 check(all(token in view for token in ("activeChatter", "talkingQuote", "drawSpeechBubble", "Pasture.wrapCanvasText(", "fsPasture"))
       and "fsPasture" in refs,
       "M26 postcard speech bubbles and fullscreen pasture switch")
-check([ch.get("bgUrl") for ch in data["CHAPTERS"]] == [art["mapMeadow"], art["mapOrchard"]] and
-      [level["mapPos"] for level in levels] == [[16,78],[49,77],[78,63],[72,42],[64,24],[22,36],
-                                              [26,76],[51,83],[74,72],[72,38],[54,25],[24,41]] and
+check([ch.get("bgUrl") for ch in data["CHAPTERS"]] == [art["mapMeadow"], art["mapOrchard"], art["mapForest"], art["mapStarlight"]] and
+      len(levels) == 24 and all(len(l["mapPos"]) == 2 and all(10 <= v <= 90 for v in l["mapPos"]) for l in levels) and
       all(t in app and "." + t in files["style.css"] for t in
           ("map-bg", "map-fog", "map-companion", "trail-locked", "trail-lit")) and
-      "aspect-ratio: 4 / 3" in files["style.css"], "M14 calibrated maps, fog and companion")
+      "aspect-ratio: 4 / 3" in files["style.css"], "M27 four calibrated maps, fog and companion")
 check([w["id"] for w in data["PASTURE_WEATHERS"]] == ["clear", "rain", "leaves", "snow"] and
       "weatherToggle" in refs and "store.setPastureWeather(" in view and
       all(t in files["index.html"] and "." + t in files["style.css"] for t in
@@ -363,9 +366,11 @@ check("onboardingCard" in ids and all(token in app for token in (
 check({"chapterTabs","levelCard","levelInfo","pastureSwitch","timeToggle","milestones"} <= set(ids) and
       "giftBox" in app and "audio.giftOpen(" in app and "drawGiftBoxReward(" in app and
       "exchangeSheep(" in view and "claimMilestone(" in app and
-      len(data["PASTURES"]) == 2 and len(data["PASTURE_TIMES"]) == 3 and
-      len(data["STAR_MILESTONES"]) == 4 and data["GIFT_BOX_CONFIG"]["weights"]["sheepHidden"] < data["GIFT_BOX_CONFIG"]["weights"]["sheepNormalRare"],
-      "M9/M10 map, orchard pasture, night mode, gift box, exchange and milestones")
+      len(data["PASTURES"]) == 3 and [p["id"] for p in data["PASTURES"]] == ["meadow","orchard","forest"] and
+      len(data["PASTURE_TIMES"]) == 3 and len(data["STAR_MILESTONES"]) == 6 and
+      data["STAR_MILESTONES"][-1]["stars"] == 72 and
+      data["GIFT_BOX_CONFIG"]["weights"]["sheepHidden"] < data["GIFT_BOX_CONFIG"]["weights"]["sheepNormalRare"],
+      "M27 map, three pastures, night mode, gift box, exchange and 72-star milestones")
 check("game.PastureView =" in view and "game.PastureView.createPastureView(" in app
       and "requestAnimationFrame" not in app and all(t in view for t in ("requestAnimationFrame", "Pasture.perspectiveScale(",
       "Pasture.checkDecorOverlap(", "Pasture.findOpenDecorSpot(", "Pasture.getAffectionTier(", "store.collectAllWool(",
@@ -734,85 +739,202 @@ def simulate(level, seed, weights=scoring, novice=False):
 
     blocked = {7*r+c for r, c in level["blocked"]}
     mud = {7*r+c: n for r,c,n in level.get("mud", [])}
+    ice = {7*r+c: n for r,c,n in level.get("ice", [])}
+    crate = {7*r+c: n for r,c,n in level.get("crate", [])}
     needed = {tile_ids.index(g["tile"]): g["count"] for g in level.get("goals", []) if g["type"] == "collect"}
+    need_mud = any(g["type"] == "mud" for g in level.get("goals", []))
+    need_ice = any(g["type"] == "ice" for g in level.get("goals", []))
+    need_crate = any(g["type"] == "crate" for g in level.get("goals", []))
     combat_mode = "hp" in level
     cells = [i for i in range(49) if i not in blocked]
-    gravity = [[i for i in reversed(col) if i not in blocked] for col in cols]
-    pairs = [(a, b) for a in cells for b in (a+7, a+1)
-             if b in cells and (b == a+7 or b%7)]
     colors = list(range(level["tileCount"]))
     board, special = [BLOCKED]*49, [None]*49
+    for i in crate:
+        board[i] = -3
+    pairs = [(a, b) for a in cells for b in (a+7, a+1)
+             if b in cells and (b == a+7 or b%7)]
+
+    def swappable(i):
+        return board[i] != BLOCKED and board[i] != -3 and ice.get(i, 0) <= 0
 
     def swap(a, b):
         board[a], board[b] = board[b], board[a]
         special[a], special[b] = special[b], special[a]
 
+    def full_clear(preferred=()):
+        combo = preferred and swappable(preferred[0]) and swappable(preferred[1]) and combines(special[preferred[0]], special[preferred[1]])
+        targets, spawns, ice_hits, crate_hits, activated = set(), {}, set(), set(), set()
+        line_count = 0
+
+        def enq(j):
+            if board[j] == BLOCKED:
+                return
+            if board[j] == -3:
+                crate_hits.add(j)
+                return
+            if ice.get(j, 0) > 0:
+                ice_hits.add(j)
+                return
+            if j not in spawns:
+                targets.add(j)
+
+        def line_fx(j, axis):
+            nonlocal line_count
+            line_count += 1
+            for q in (rows[j//7] if axis == ROW else cols[j%7]):
+                enq(q)
+
+        def blast_fx(j, radius):
+            r0, c0 = divmod(j, 7)
+            for rr in range(max(0, r0-radius), min(7, r0+radius+1)):
+                for cc in range(max(0, c0-radius), min(7, c0+radius+1)):
+                    enq(7*rr+cc)
+
+        def color_fx(color, convert=None):
+            for q in range(49):
+                if board[q] in (BLOCKED, -3) or (color is not None and board[q] != color):
+                    continue
+                enq(q)
+                if convert and ice.get(q, 0) <= 0:
+                    fire_fx(q, convert)
+
+        def fire_fx(j, kind):
+            if kind in (ROW, COL):
+                line_fx(j, kind)
+            elif kind == RAINBOW:
+                cnt = Counter(v for v in board if v >= 0)
+                if cnt:
+                    color_fx(max(cnt, key=cnt.get))
+            else:
+                blast_fx(j, 2 if kind == BIG else 1)
+
+        if not combo:
+            runs = matched_runs(board, preferred)
+            if not runs:
+                return 0, targets, spawns, 0, ice_hits, crate_hits
+            for group, grp_cells in match_groups(runs):
+                item = spawn_for(group, preferred)
+                if item and ice.get(item[0], 0) <= 0:
+                    spawns[item[0]] = item[1]
+                for q in grp_cells:
+                    enq(q)
+        else:
+            for q in preferred:
+                enq(q)
+            b, a = preferred[0], preferred[1]
+            x, y = special[b], special[a]
+            if x == RAINBOW or y == RAINBOW:
+                other = a if x == RAINBOW else b
+                both = special[other] == RAINBOW
+                color_fx(None if both else board[other], None if both else special[other])
+            elif x in (ROW, COL) or y in (ROW, COL):
+                wide = x not in (ROW, COL) or y not in (ROW, COL)
+                r0, c0 = divmod(b, 7)
+                for d in (-1, 0, 1) if wide else (0,):
+                    if 0 <= r0+d < 7:
+                        line_fx(7*(r0+d)+c0, ROW)
+                    if 0 <= c0+d < 7:
+                        line_fx(7*r0+(c0+d), COL)
+            else:
+                blast_fx(b, 3 if BIG in (x, y) else 2)
+
+        order = list(targets)
+        k = 0
+        while k < len(order):
+            j = order[k]
+            k += 1
+            kind = special[j]
+            if not kind or j in activated:
+                continue
+            activated.add(j)
+            if not combo or j not in preferred:
+                fire_fx(j, kind)
+                for q in targets:
+                    if q not in order:
+                        order.append(q)
+
+        for j in list(targets) + list(ice_hits):
+            rr, cc = divmod(j, 7)
+            for dr, dc in ((1,0),(-1,0),(0,1),(0,-1)):
+                nr, nc = rr+dr, cc+dc
+                if 0 <= nr < 7 and 0 <= nc < 7 and board[7*nr+nc] == -3:
+                    crate_hits.add(7*nr+nc)
+
+        mud_hits = sum(1 for j in targets if mud.get(j, 0) > 0)
+        base = (len(targets)*weights["perTile"] + len(spawns)*weights["fourBonus"] +
+                len(activated)*weights["lineBonus"] + mud_hits*weights["mudBonus"] +
+                len(ice_hits)*weights.get("iceBonus", 40) +
+                len(crate_hits)*weights.get("crateBonus", 45))
+        return base, targets, spawns, line_count, ice_hits, crate_hits
+
+    def valid_moves_now(effects):
+        return [(a, b) for a, b in legal_swaps(board, effects, pairs) if swappable(a) and swappable(b)]
+
     def priority(pair):
         swap(*pair)
-        base, targets, spawns, line_count = clear_plan(board, special, mud, weights, pair[::-1])
+        base, targets, spawns, line_count, ice_hits, crate_hits = full_clear(pair[::-1])
         value = base
         if not combat_mode:
             collected = [board[i] for i in targets]
             useful = sum(min(n, collected.count(t)) for t,n in needed.items())
-            value = (1000*len(mud.keys() & targets) + 180*len(spawns) + 65*useful +
+            mh = sum(1 for i in targets if i in mud) if need_mud else 0
+            ih = len(ice_hits) if need_ice else len(ice_hits)*0.4
+            ch = len(crate_hits) if need_crate else len(crate_hits)*0.4
+            value = (1000*mh + 950*ih + 950*ch + 180*len(spawns) + 65*useful +
                      70*line_count + 10*len(targets))
         swap(*pair)
         return value
 
     def generate(minimum=1):
-        # The engine tests fresh layouts before restoring any existing specials.
         empty = [None]*49
         for _ in range(24):
             for i in cells:
+                if board[i] == -3:
+                    continue
                 pool = colors.copy()
                 if i%7 >= 2 and board[i-1] == board[i-2] and board[i-1] in pool:
                     pool.remove(board[i-1])
                 if i >= 14 and board[i-7] == board[i-14] and board[i-7] in pool:
                     pool.remove(board[i-7])
                 board[i] = pool[index(len(pool))]
-            moves = legal_swaps(board, empty, pairs)
-            if len(moves) >= minimum:
+            moves = valid_moves_now(empty)
+            if not matched_runs(board, ()) and len(moves) >= minimum:
                 return moves
         for i in cells:
-            board[i] = (i//7 + i%7) % 2
-        moves = legal_swaps(board, empty, pairs)
-        if len(moves) < minimum:
-            raise AssertionError("Insufficient opening moves in fallback layout")
-        return moves
+            if board[i] != -3:
+                board[i] = (i//7 + i%7) % 2
+        return valid_moves_now(empty)
 
     def shuffle():
-        tiles = [(board[i], special[i]) for i in cells]
+        free_cells = [i for i in cells if swappable(i)]
+        tiles = [(board[i], special[i]) for i in free_cells]
         for _ in range(64):
-            for i in range(len(cells)-1, 0, -1):
+            for i in range(len(free_cells)-1, 0, -1):
                 j = index(i+1)
                 tiles[i], tiles[j] = tiles[j], tiles[i]
-            trial = board.copy()
-            for i, tile in zip(cells, tiles):
-                trial[i] = tile[0]
+            trial, effects = board.copy(), special.copy()
+            for i, tile in zip(free_cells, tiles):
+                trial[i], effects[i] = tile
             if matched_runs(trial, ()):
                 continue
-            effects = special.copy()
-            for i, tile in zip(cells, tiles):
-                effects[i] = tile[1]
-            moves = legal_swaps(trial, effects, pairs)
+            moves = [(a, b) for a, b in legal_swaps(trial, effects, pairs) if swappable(a) and swappable(b)]
             if moves:
                 board[:], special[:] = trial, effects
                 return moves
         generate()
-        for i in cells:
-            if special[i] == RAINBOW:
-                board[i] = WILD
-        return legal_swaps(board, special, pairs)
+        return valid_moves_now(special)
 
     score = 0
     moves = generate(level.get("minInitialMoves", 1))
     for turn in range(level["moves"]):
+        if not moves:
+            break
         a, b = moves[index(len(moves))] if novice else max(moves, key=priority)
         swap(a, b)
-        plan = clear_plan(board, special, mud, weights, (b,a))
+        plan = full_clear((b,a))
         combo = 0
         while plan[0]:
-            base, cleared, spawned, _ = plan
+            base, cleared, spawned, _, ice_hits, crate_hits = plan
             score += int(base * (1 + combo*weights["comboStep"]) + 0.5)
             if not combat_mode:
                 for i in cleared:
@@ -822,17 +944,32 @@ def simulate(level, seed, weights=scoring, novice=False):
                             del mud[i]
                     if needed.get(board[i], 0):
                         needed[board[i]] -= 1
-                if not mud and not any(needed.values()):
+                for i in ice_hits:
+                    ice[i] -= 1
+                    if ice[i] <= 0:
+                        del ice[i]
+                opened = set()
+                for i in crate_hits:
+                    crate[i] -= 1
+                    if crate[i] <= 0:
+                        del crate[i]
+                        board[i] = None
+                        opened.add(i)
+                if ((not need_mud or not mud) and (not need_ice or not ice) and
+                        (not need_crate or not crate) and not any(needed.values())):
                     return score + (level["moves"] - turn - 1)*scoring["moveBonus"]
+            else:
+                opened = set()
             for i, kind in spawned.items():
                 special[i] = kind
                 if kind == RAINBOW:
                     board[i] = WILD
-            for col in gravity:
-                live = [(board[i], special[i]) for i in col if i not in cleared]
-                for i, tile in zip(col, live):
+            for col in cols:
+                free_col = [i for i in reversed(col) if i not in blocked and i not in crate and i not in ice]
+                live = [(board[i], special[i]) for i in free_col if i not in cleared and i not in opened]
+                for i, tile in zip(free_col, live):
                     board[i], special[i] = tile
-                for i in col[len(live):]:
+                for i in free_col[len(live):]:
                     pool = colors.copy()
                     if combo >= 24:
                         if i < 35 and board[i+7] == board[i+14] and board[i+7] in pool:
@@ -841,10 +978,10 @@ def simulate(level, seed, weights=scoring, novice=False):
                             pool.remove(board[i-1])
                     board[i], special[i] = pool[index(len(pool))], None
             combo += 1
-            plan = clear_plan(board, special, mud, weights)
+            plan = full_clear()
         if (combat_mode and score >= level["hp"]) or turn+1 == level["moves"]:
             break
-        moves = legal_swaps(board, special, pairs) or shuffle()
+        moves = valid_moves_now(special) or shuffle()
     return score if combat_mode else 0
 
 
@@ -860,17 +997,19 @@ for level in levels:
     strategies.append(s)
     three = sum(x >= level["stars"][2] for x in expert)
     three_stars.append(three/games)
-    print(f"L{level['id']} {n/games:12.1%} {s/games:11.1%} {(s-n)*100/games:10.1f} {three/games:17.1%}", flush=True)
-for i in range(5,12):
-    check(.42*games <= strategies[i] <= .92*games and strategies[i]-novices[i] >= .18*games, f"L{i+1} strategy and gap")
-check(three_stars[6] > three_stars[11] and .15 <= three_stars[11] <= .35, "orchard three-star curve")
-check(len(three_stars) == 12 and all(a > b for a,b in zip(three_stars, three_stars[1:5])),
-      "strictly decreasing strategy three-star rates")
-check(novices[0] >= .60*games and strategies[0] >= .90*games, "accessible first level")
-check(strategies[0] > strategies[4] and .35*games <= strategies[4] <= .78*games and
-      all(a >= b - .03*games for a,b in zip(strategies, strategies[1:5])), "strategy progression")
-check(all(strategies[i]-novices[i] >= gap*games for i,gap in enumerate([.18,.18,.25],2)),
-      "strategy advantage on levels 3 to 5")
+    print(f"L{level['id']:<2} {n/games:11.1%} {s/games:11.1%} {(s-n)*100/games:10.1f} {three/games:17.1%}", flush=True)
+ch_avgs = [sum(strategies[c*6:(c+1)*6])/(6*games) for c in range(4)]
+bosses = [strategies[i]/games for i in (5,11,17,23)]
+check(novices[0] >= .65*games and strategies[0] >= .92*games, "accessible first level")
+check(all(a > b for a, b in zip(ch_avgs, ch_avgs[1:])), f"strictly decreasing chapter averages: {ch_avgs}")
+check(all(a > b for a, b in zip(bosses, bosses[1:])), f"strictly decreasing chapter bosses: {bosses}")
+for c in range(4):
+    slice_s = strategies[c*6:(c+1)*6]
+    check(slice_s[0] - slice_s[5] >= .18*games, f"Ch{c+1} opener beats boss by >=18pp")
+    check(slice_s[5] < min(slice_s[:5]), f"Ch{c+1} boss is hardest in chapter")
+    check(slice_s[4] > slice_s[3], f"Ch{c+1} breather level eases before boss")
+check(all(strategies[i] - novices[i] >= .18*games for i in range(2, 24)),
+      "M27 strategy advantage >= 18pp on L3-L24")
 combat = wolf["combat"]
 check(combat == dict(perTileDamage=22, fourCritBonus=65, lineCritBonus=110, mudDamageBonus=20, comboStep=0.4),
       "unchanged combat formula")

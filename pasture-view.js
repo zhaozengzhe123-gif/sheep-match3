@@ -18,8 +18,8 @@
     let activeChatter = null, talkingQuote = '';
     const sheepMeta = Object.fromEntries(SHEEP_CATALOG.map(s => [s.id, s]));
     const { AFFECTION_CONFIG, TAG_LABELS, PERSONALITIES, PASTURES, PASTURE_TIMES, PASTURE_WEATHERS, SHEEP_EXCHANGE_COST } = DATA;
-    const activePasture = () => session.save.activePasture === 'orchard' ? 'orchard' : 'meadow';
-    const slotsKey = () => activePasture() === 'orchard' ? 'orchardSlots' : 'pastureSlots';
+    const activePasture = () => ['orchard', 'forest'].includes(session.save.activePasture) ? session.save.activePasture : 'meadow';
+    const slotsKey = () => activePasture() === 'orchard' ? 'orchardSlots' : activePasture() === 'forest' ? 'forestSlots' : 'pastureSlots';
     const activeSlots = () => session.save[slotsKey()];
     const activeDecor = () => session.save.decorPlacedByPasture?.[activePasture()] || session.save.decorPlaced;
     let currentPastureId = null;
@@ -674,13 +674,14 @@
       $('fsTime').title = '昼夜：' + tDef.name;
       $('fsWeather').textContent = wDef.icon;
       $('fsWeather').title = '天气：' + wDef.name;
-      const otherPasture = PASTURES.find(p => p.id !== pId);
-      const canSwitchPasture = Boolean(otherPasture && session.save.unlockedLevel >= otherPasture.unlockLevel);
+      const unlockedPastures = PASTURES.filter(p => session.save.unlockedLevel >= p.unlockLevel);
+      const canSwitchPasture = unlockedPastures.length > 1;
+      const nextPasture = canSwitchPasture ? unlockedPastures[(unlockedPastures.findIndex(p => p.id === pId) + 1) % unlockedPastures.length] : null;
       $('fsPasture').hidden = !canSwitchPasture;
-      if (canSwitchPasture) {
-        $('fsPasture').textContent = otherPasture.icon;
-        $('fsPasture').title = '切到' + otherPasture.name;
-        $('fsPasture').setAttribute('aria-label', '切到' + otherPasture.name);
+      if (nextPasture) {
+        $('fsPasture').textContent = nextPasture.icon;
+        $('fsPasture').title = '切到' + nextPasture.name;
+        $('fsPasture').setAttribute('aria-label', '切到' + nextPasture.name);
       }
       $('pastureSwitch').replaceChildren(...PASTURES.map(p => {
         const unlocked = session.save.unlockedLevel >= p.unlockLevel;
@@ -777,8 +778,9 @@
     };
     $('fsPasture').onclick = () => {
       const pId = activePasture();
-      const next = PASTURES.find(p => p.id !== pId);
-      if (!next || session.save.unlockedLevel < next.unlockLevel) return;
+      const unlockedPastures = PASTURES.filter(p => session.save.unlockedLevel >= p.unlockLevel);
+      if (unlockedPastures.length < 2) return;
+      const next = unlockedPastures[(unlockedPastures.findIndex(p => p.id === pId) + 1) % unlockedPastures.length];
       session.save = store.setActivePasture(next.id);
       audio.select();
       renderStage();
