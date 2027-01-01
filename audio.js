@@ -1,13 +1,40 @@
 (() => {
   const game = globalThis.SheepMatch3 = globalThis.SheepMatch3 || {};
-  let context, master, bgmGain, bgmTimer = null, bgmStep = 0;
+  let context, master, bgmGain, bgmTimer = null, bgmStep = 0, bgmScene = 'pasture';
   let muted = false, bgmEnabled = true, interacted = false;
   const notes = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
-  const bgmMelody = [523.25, 659.25, 783.99, 659.25, 880, 783.99, 659.25, 587.33,
-    523.25, 587.33, 659.25, 783.99, 880, 1046.5, 880, 783.99];
-  const bgmBass = [261.63, 349.23, 293.66, 392.0];
+  const BGM_SCENES = {
+    pasture: {
+      tempoMs: 540, wave: 'sine', noteDur: 0.92, noteVol: 0.28, overtoneVol: 0.07,
+      bassVol: 0.16, attack: 0.014, percussive: false,
+      melody: [523.25, 659.25, 783.99, 659.25, 880, 783.99, 659.25, 587.33,
+        523.25, 587.33, 659.25, 783.99, 880, 1046.5, 880, 783.99],
+      bass: [261.63, 349.23, 293.66, 392.0]
+    },
+    pasture_night: {
+      tempoMs: 720, wave: 'sine', noteDur: 1.32, noteVol: 0.22, overtoneVol: 0.045,
+      bassVol: 0.13, attack: 0.024, percussive: false,
+      melody: [349.23, 440, 523.25, 659.25, 587.33, 523.25, 440, 392,
+        349.23, 392, 440, 523.25, 587.33, 523.25, 440, 349.23],
+      bass: [174.61, 220, 196, 174.61]
+    },
+    play: {
+      tempoMs: 340, wave: 'triangle', noteDur: 0.34, noteVol: 0.24, overtoneVol: 0.06,
+      bassVol: 0.14, attack: 0.008, percussive: false,
+      melody: [392, 493.88, 587.33, 659.25, 783.99, 659.25, 587.33, 493.88,
+        440, 523.25, 659.25, 587.33, 493.88, 587.33, 783.99, 659.25],
+      bass: [196, 261.63, 293.66, 246.94]
+    },
+    wolf: {
+      tempoMs: 260, wave: 'triangle', noteDur: 0.26, noteVol: 0.24, overtoneVol: 0.05,
+      bassVol: 0.2, attack: 0.006, percussive: true,
+      melody: [293.66, 349.23, 440, 466.16, 440, 392, 349.23, 329.63,
+        293.66, 349.23, 440, 523.25, 466.16, 440, 392, 329.63],
+      bass: [146.83, 116.54, 130.81, 110.0]
+    }
+  };
 
-  function musicBoxNote(hz, duration, volume, wave = 'sine') {
+  function musicBoxNote(hz, duration, volume, wave = 'sine', attack = 0.014) {
     if (muted || !bgmEnabled || !context || !bgmGain) return;
     try {
       const start = context.currentTime;
@@ -15,12 +42,37 @@
       osc.type = wave;
       osc.frequency.setValueAtTime(hz, start);
       env.gain.setValueAtTime(0, start);
-      env.gain.linearRampToValueAtTime(volume, start + 0.014);
+      env.gain.linearRampToValueAtTime(volume, start + attack);
       env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
       osc.connect(env);
       env.connect(bgmGain);
       osc.start(start);
       osc.stop(start + duration + 0.02);
+    } catch { /* Keep gameplay independent of device support. */ }
+  }
+  function percPulse(accent) {
+    if (muted || !bgmEnabled || !context || !bgmGain) return;
+    try {
+      const start = context.currentTime;
+      const osc = context.createOscillator(), env = context.createGain();
+      osc.type = 'triangle';
+      if (accent) {
+        osc.frequency.setValueAtTime(118, start);
+        osc.frequency.exponentialRampToValueAtTime(48, start + 0.14);
+        env.gain.setValueAtTime(0, start);
+        env.gain.linearRampToValueAtTime(0.24, start + 0.005);
+        env.gain.exponentialRampToValueAtTime(0.0001, start + 0.16);
+      } else {
+        osc.frequency.setValueAtTime(760, start);
+        osc.frequency.exponentialRampToValueAtTime(310, start + 0.055);
+        env.gain.setValueAtTime(0, start);
+        env.gain.linearRampToValueAtTime(0.09, start + 0.003);
+        env.gain.exponentialRampToValueAtTime(0.0001, start + 0.065);
+      }
+      osc.connect(env);
+      env.connect(bgmGain);
+      osc.start(start);
+      osc.stop(start + 0.18);
     } catch { /* Keep gameplay independent of device support. */ }
   }
   function stopBgm() {
@@ -34,17 +86,34 @@
       stopBgm();
       return;
     }
-    const i = bgmStep % bgmMelody.length;
-    const hz = bgmMelody[i];
-    musicBoxNote(hz, 0.92, 0.28, 'sine');
-    musicBoxNote(hz * 2, 0.36, 0.07, 'triangle');
-    if (i % 4 === 0) musicBoxNote(bgmBass[(i / 4) % bgmBass.length], 1.65, 0.16, 'triangle');
+    const scene = BGM_SCENES[bgmScene] || BGM_SCENES.pasture;
+    const i = bgmStep % scene.melody.length;
+    const hz = scene.melody[i];
+    musicBoxNote(hz, scene.noteDur, scene.noteVol, scene.wave, scene.attack);
+    musicBoxNote(hz * 2, scene.noteDur * 0.42, scene.overtoneVol, 'triangle', scene.attack);
+    if (i % 4 === 0) musicBoxNote(scene.bass[(i / 4) % scene.bass.length], scene.noteDur * 1.8, scene.bassVol, 'triangle', scene.attack);
+    if (scene.percussive) {
+      if (i % 4 === 0) percPulse(true);
+      else if (i % 4 === 2) percPulse(false);
+    }
     bgmStep++;
   }
   function syncBgm() {
     if (bgmEnabled && !muted && interacted && context && !globalThis.document?.hidden) {
-      if (bgmTimer === null) bgmTimer = setInterval(tickBgm, 540);
+      const tempo = (BGM_SCENES[bgmScene] || BGM_SCENES.pasture).tempoMs;
+      if (bgmTimer === null) bgmTimer = setInterval(tickBgm, tempo);
     } else stopBgm();
+  }
+  function setBgmScene(scene) {
+    const next = BGM_SCENES[scene] ? scene : 'pasture';
+    if (next === bgmScene) return bgmScene;
+    bgmScene = next;
+    bgmStep = 0;
+    if (bgmTimer !== null) {
+      stopBgm();
+      syncBgm();
+    }
+    return bgmScene;
   }
 
   function unlock() {
@@ -116,6 +185,7 @@
   game.Audio = {
     setMuted, isMuted: () => muted,
     setBgmEnabled, isBgmEnabled: () => bgmEnabled, isBgmPlaying: () => bgmTimer !== null,
+    setBgmScene, getBgmScene: () => bgmScene, getBgmScenes: () => Object.keys(BGM_SCENES),
     select() { tone(560, 0.085, 0, 270); },
     woolCollect() { tone(490, 0.12, 0, 810); chime([880, 1175], 0.065, 0.28); },
     decorPlace() { tone(320, 0.14, 0, 145, 0.47, 'triangle'); tone(1047, 0.36, 0.08, 1175, 0.25); },

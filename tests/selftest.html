@@ -2321,6 +2321,13 @@ addEventListener('DOMContentLoaded', () => {
       check(shots.reduce((s, x) => s + x.bonus, 0) === m * 150);
     }
   });
+  test('M35 四场景动态合成 BGM 切换与未知场景回退', () => {
+    const bgmAudio = globalThis.SheepMatch3.Audio;
+    const scenes = bgmAudio.getBgmScenes();
+    check(scenes.join(',') === 'pasture,pasture_night,play,wolf');
+    for (const s of scenes) check(bgmAudio.setBgmScene(s) === s && bgmAudio.getBgmScene() === s);
+    check(bgmAudio.setBgmScene('unknown_scene') === 'pasture' && bgmAudio.getBgmScene() === 'pasture');
+  });
   const wolfStats = [];
   const bounds = {
     defense: { normal:[50,72], rare:[30,55], hidden:[15,40], empty:[55,78] },

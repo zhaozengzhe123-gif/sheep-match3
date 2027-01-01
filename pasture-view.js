@@ -804,6 +804,15 @@
       const idx = PASTURE_TIMES.findIndex(t => t.id === session.save.pastureTime);
       const next = PASTURE_TIMES[(idx + 1) % PASTURE_TIMES.length];
       session.save = store.setPastureTime(next.id);
+      const scene = next.id === PASTURE_TIMES[PASTURE_TIMES.length - 1]?.id ? 'pasture_night' : 'pasture';
+      audio.setBgmScene?.(scene);
+      const bgmBtn = $('bgmHome');
+      if (bgmBtn) {
+        bgmBtn.dataset.scene = scene;
+        if (session.save.bgmEnabled !== false) {
+          bgmBtn.title = '关闭背景音乐（当前：' + (scene === 'pasture_night' ? '星夜摇篮曲' : '牧场八音盒') + '）';
+        }
+      }
       applyThemeAndBg();
       toast('已切换为 ' + next.icon + ' ' + next.name);
     };

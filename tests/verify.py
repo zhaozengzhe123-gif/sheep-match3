@@ -562,6 +562,9 @@ check(all(t in app for t in ("launchGoalFlyers(", "playMoveBonusFireworks(", "da
       all(t in files["style.css"] for t in (".goal-flyer", ".goal-pop", ".move-spark", ".bonus-float")) and
       "requestAnimationFrame" not in app,
       "M34 fly-to-goal collection icons and victory move-bonus fireworks")
+check(all(t in audio for t in ("BGM_SCENES", "setBgmScene", "getBgmScene", "getBgmScenes", "pasture_night", "percPulse")) and
+      "syncBgmScene(" in app and "audio.setBgmScene" in view,
+      "M35 dynamic four-scene synthesized BGM")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

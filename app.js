@@ -39,6 +39,19 @@
     leaf: '#74c655', apple: '#ff7066', bell: '#f4b93b', yarn: '#b584f6',
     star: '#59b8ff', berry: '#ff7aa8', rainbow: '#ffcf56'
   };
+  const bgmSceneLabels = { pasture: '牧场八音盒', pasture_night: '星夜摇篮曲', play: '闯关木琴', wolf: '狼战节拍' };
+  function syncBgmScene(forced = null) {
+    const isNight = save.pastureTime === DATA.PASTURE_TIMES[DATA.PASTURE_TIMES.length - 1]?.id;
+    const scene = forced || (level
+      ? (['defense', 'rescue'].includes(level.kind) ? 'wolf' : 'play')
+      : (isNight ? 'pasture_night' : 'pasture'));
+    audio.setBgmScene?.(scene);
+    const bgmOn = save.bgmEnabled !== false;
+    for (const btn of bgmButtons) {
+      btn.dataset.scene = scene;
+      btn.title = bgmOn ? '关闭背景音乐（当前：' + (bgmSceneLabels[scene] || '牧场八音盒') + '）' : '开启背景音乐';
+    }
+  }
   function syncSound() {
     audio.setMuted(save.soundMuted);
     const bgmOn = save.bgmEnabled !== false;
@@ -51,8 +64,8 @@
     for (const btn of bgmButtons) {
       btn.setAttribute('aria-pressed', String(bgmOn));
       btn.classList.toggle('muted-bgm', !bgmOn || save.soundMuted);
-      btn.title = bgmOn ? '关闭音乐盒 BGM' : '开启音乐盒 BGM';
     }
+    syncBgmScene();
   }
   for (const btn of soundButtons) btn.onclick = () => {
     save = store.setSoundMuted(!audio.isMuted());
@@ -1059,6 +1072,7 @@
   }
   function raid() {
     const battle = wolf.buildDefenseBattle(owned(), config, wolfChapter());
+    syncBgmScene('wolf');
     audio.wolfRaid();
     const vignette = node('div', '', 'raid-vignette');
     const scratch = node('div', '', 'raid-scratch');
@@ -1122,6 +1136,7 @@
   }
   function showRescueRally(sheep) {
     const battle = wolf.buildRescueBattle(sheep, config, wolfChapter());
+    syncBgmScene('wolf');
     audio.rescueRally();
     const renderTeam = () => {
       const active = Sheep.getActiveCompanion(SHEEP_CATALOG, save);
@@ -1971,6 +1986,7 @@
       cell({row:3,col:3}).classList.add('example');
     }
     setBusy(false);
+    syncBgmScene();
     if (!demo && companion) speakCompanion(normal ? 'start' : 'wolfStart', 'cheer');
     playEl.scrollTop = 0;
     window.scrollTo({ top: 0, behavior: 'auto' });
