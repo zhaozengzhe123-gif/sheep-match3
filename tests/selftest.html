@@ -180,6 +180,7 @@ addEventListener('DOMContentLoaded', () => {
     check(fallback.load().bonusPoints === 300);
   });
   const fence = () => ({ uid: -1, blocked: true, type: null, special: null, mud: 0, ice: 0, crate: 0 });
+  const voidCell = () => ({ uid: -2, void: true, blocked: true, type: null, special: null, mud: 0, ice: 0, crate: 0 });
 
   // Use the sixth color to build shapes without extending any run of the Latin square.
   function withBerries(cells) {
@@ -350,7 +351,7 @@ addEventListener('DOMContentLoaded', () => {
     checkArea(s,(r,c) => r === 3 || (r>=2 && r<=4 && c<=2) || s.before[r][c].type === most);
   });
 
-  const terrain = b => JSON.stringify(b.map(row => row.map(t => t.blocked ? '#' : t.crate ? 'C'+t.crate : t.ice ? 'I'+t.ice : t.mud)));
+  const terrain = b => JSON.stringify(b.map(row => row.map(t => t.void ? 'V' : t.blocked ? '#' : t.crate ? 'C'+t.crate : t.ice ? 'I'+t.ice : t.mud)));
   test('关卡和战斗的地形开局、洗牌、固定随机数回退', () => {
     const rng = seeded(851);
     const layouts = [...D.LEVELS, W.buildDefenseBattle([],C),
@@ -358,13 +359,15 @@ addEventListener('DOMContentLoaded', () => {
     for (const layout of layouts) {
       const pool = types.slice(0,layout.tileCount);
       for (const random of [rng, () => 0]) {
-        const board = E.createBoard(7,7,pool,random,layout);
+        const board = E.createBoard(layout.rows,layout.cols,pool,random,layout);
         stable(board);
         check(E.findValidMoves(board).length >= (layout.minInitialMoves || 1));
         check(board.flat().every(t => [0,1,2].includes(t.mud)));
-        check(board.flat().filter(t => t.blocked).length === layout.blocked.length);
+        check(board.flat().filter(t => t.blocked && !t.void).length === layout.blocked.length);
+        check(board.flat().filter(t => t.void).length === (layout.voids || []).length);
         check(board.flat().filter(t => t.mud).length === layout.mud.length);
         for (const [r,c] of layout.blocked) check(JSON.stringify(board[r][c]) === JSON.stringify(fence()));
+        for (const [r,c] of layout.voids || []) check(JSON.stringify(board[r][c]) === JSON.stringify(voidCell()));
         for (const [r,c,layers] of layout.mud) check(board[r][c].mud === layers);
         const next = E.reshuffle(board,pool,random);
         stable(next);
@@ -372,7 +375,7 @@ addEventListener('DOMContentLoaded', () => {
       }
     }
   });
-  test('木栏不可交换或匹配，图块跨木栏下落，泥潭留在原格', () => {
+  test('木栏不可交换或匹配，邻格斜向滑落绕栏，泥潭留在原格', () => {
     const board = fixture(3,3);
     board[2][0] = fence();
     board[1][0].mud = 2;
@@ -382,8 +385,8 @@ addEventListener('DOMContentLoaded', () => {
     const out = E.resolveSwap(board,pos(4,1),pos(3,1),types,D.SCORING,seeded(7));
     const first = out.steps[0], after = first.board;
     check(first.before[3][1].mud && !first.before[4][1].mud);
-    check(after[3][0].uid === board[1][0].uid && after[2][0].blocked);
-    check(after[3][0].mud === 0 && after[1][0].mud === 2 && after[1][0].uid === board[0][0].uid);
+    check(after[2][0].blocked && after[1][0].uid === board[1][0].uid && after[1][0].mud === 2);
+    check(after[3][0].uid === board[1][1].uid && after[3][0].mud === 0 && after[3][1].uid === board[2][1].uid);
     check(!after[3][1].mud && first.mudCleared.length === 1 && first.mudCleared[0].col === 1);
     check(first.score === 3*D.SCORING.perTile + D.SCORING.mudBonus);
     check(JSON.stringify(board) === before && out.board.flat().every(t => t.blocked || t.type));
@@ -430,13 +433,14 @@ addEventListener('DOMContentLoaded', () => {
     check(progress[0].current === 0 && board[0][1].mud === 2);
   });
   test('收集与清泥都完成才通关，奖励每步 150 分', () => {
-    const level = D.LEVELS[4], board = E.createBoard(7,7,types,seeded(80),level);
+    const level = D.LEVELS[4], board = E.createBoard(level.rows,level.cols,types,seeded(80),level);
     const start = E.createGoalProgress(level,board);
-    check(start[0].target === 8 && start[1].target === level.goals[1].count);
+    check(start[0].target === E.countMudLayers(board) && start[1].target === level.goals[1].count);
     const some = E.applyStepToGoals(start,{clearedTypes:{berry:3}},board);
     check(some[1].current === 3 && start[1].current === 0 && !E.areGoalsComplete(some));
     check(E.computeLevelStars(99999,level,false) === 0);
-    const done = E.applyStepToGoals(some,{clearedTypes:{berry:99}},latin());
+    const cleanBoard = board.map(row => row.map(t => ({ ...t, mud: 0 })));
+    const done = E.applyStepToGoals(some,{clearedTypes:{berry:99}},cleanBoard);
     check(E.areGoalsComplete(done) && done[1].current === done[1].target);
     check(E.computeLevelStars(0,level,true) === 1 && D.SCORING.moveBonus === 150);
     const score = level.stars[2] - 450;
@@ -1776,7 +1780,7 @@ addEventListener('DOMContentLoaded', () => {
   }
   function levelGame(level, seed, novice) {
     const pool = types.slice(0,level.tileCount), rng = seeded(seed);
-    let board = E.createBoard(7,7,pool,rng,level);
+    let board = E.createBoard(level.rows,level.cols,pool,rng,level);
     let progress = E.createGoalProgress(level,board), score = 0;
     for (let left=level.moves-1; left>=0; left--) {
       const moves = E.findValidMoves(board,novice ? null : plan => strategyPriority(plan,progress));
@@ -2128,6 +2132,46 @@ addEventListener('DOMContentLoaded', () => {
       check(s[0] - s[5] >= .18 && s[5] < Math.min(...s.slice(0,5)) && s[4] > s[3], 'Ch'+(c+1));
     }
     check(dualBotStats.slice(2).every(s => s.gap >= .18));
+  });
+  test('M28 透明挖空 void 不可交换/匹配/敲击、垂直重力跨空下落、洗牌保留轮廓', () => {
+    const b = fixture(3,3);
+    b[2][0] = voidCell();
+    check(!E.resolveSwap(b, pos(2,0), pos(3,0), types, D.SCORING, seeded(12)).valid);
+    check(!E.resolveSkillEffect(b, { type: 'hammer', row: 2, col: 0 }, types, D.SCORING, seeded(12)).valid);
+    const out = E.resolveSwap(b, pos(4,1), pos(3,1), types, D.SCORING, seeded(12));
+    check(out.valid && out.steps[0].board[2][0].void && out.steps[0].board[3][0].uid === b[1][0].uid);
+    const reshuffled = E.reshuffle(b, types, seeded(12));
+    check(reshuffled[2][0].void && !reshuffled[2][0].crate && terrain(reshuffled) === terrain(b));
+  });
+  test('M28 斜向滑落绕过木栏/果筐/冰封、泥潭留原地、封闭兜底不留空格', () => {
+    const b = fixture(3,3);
+    b[2][0] = { uid: 99, type: null, special: null, mud: 0, ice: 0, crate: 2 };
+    b[1][0].mud = 2;
+    const out = E.resolveSwap(b, pos(4,1), pos(3,1), types, D.SCORING, seeded(15));
+    check(out.valid && out.steps[0].board[2][0].crate >= 1);
+    check(out.steps[0].board[1][0].uid === b[1][0].uid && out.steps[0].board[1][0].mud === 2);
+    check(out.steps[0].board[3][0].uid === b[1][1].uid && out.steps[0].board[3][0].mud === 0 && out.steps[0].board[3][1].uid === b[2][1].uid);
+    // Solid 3-wide roof over playable pocket still never leaves null/empty cells.
+    const sealed = fixture(3,3);
+    sealed[1][0] = fence(); sealed[1][1] = fence(); sealed[1][2] = fence();
+    sealed[2][0] = fence(); sealed[2][2] = fence();
+    const res = E.resolveSkillEffect(sealed, { type: 'hammer', row: 3, col: 1 }, types, D.SCORING, seeded(16));
+    check(res.valid && res.board.flat().every(t => t && (t.blocked || t.crate > 0 || t.type)));
+  });
+  test('M28 24 关多尺寸异形棋盘（6×6 至 9×9）开局与洗牌稳定', () => {
+    const shapes = new Set(D.LEVELS.map(l => l.rows + 'x' + l.cols));
+    check(shapes.has('6x6') && shapes.has('9x9') && shapes.size >= 7);
+    check(D.LEVELS.filter(l => l.voids?.length).length >= 15);
+    const rng = seeded(2828);
+    for (const lv of D.LEVELS) {
+      const pool = types.slice(0, lv.tileCount);
+      const board = E.createBoard(lv.rows, lv.cols, pool, rng, lv);
+      check(board.length === lv.rows && board[0].length === lv.cols);
+      stable(board);
+      const next = E.reshuffle(board, pool, rng);
+      check(next.length === lv.rows && next[0].length === lv.cols && terrain(next) === terrain(board));
+      stable(next);
+    }
   });
   const wolfStats = [];
   const bounds = {

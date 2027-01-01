@@ -1330,9 +1330,22 @@
     }));
   }
   function render(data) {
+    const colsLen = data[0]?.length || 7, rowsLen = data.length || 7;
+    playArea.style.setProperty('--cols', String(colsLen));
+    playArea.style.setProperty('--rows', String(rowsLen));
+    grid.style.setProperty('--cols', String(colsLen));
+    grid.style.setProperty('--rows', String(rowsLen));
+    grid.classList.toggle('shaped', data.some(line => line.some(t => t.void)));
     grid.replaceChildren(...data.flat().map((tile, index) => {
       const el = node('button', '', 'tile');
       el.dataset.index = index;
+      if (tile.void) {
+        el.disabled = true;
+        el.tabIndex = -1;
+        el.classList.add('void');
+        el.setAttribute('aria-hidden', 'true');
+        return el;
+      }
       if (tile.blocked) {
         el.disabled = true;
         el.classList.add('fence');
@@ -1578,7 +1591,7 @@
     $('combatHud').hidden = $('target').hidden = normal || demo;
     $('modeTitle').textContent = demo ? '特效练习' : normal ? '第 ' + item.id + ' 关 · ' + item.name :
       item.kind === 'defense' ? '牧场防守战' : '小羊营救战';
-    $('mechanic').textContent = demo ? '不限步 · 不计入存档' : normal ? item.difficultyLabel : '特效暴击 · 连消增伤';
+    $('mechanic').textContent = demo ? '不限步 · 不计入存档' : normal ? item.difficultyLabel + ' · ' + item.rows + '×' + item.cols : '特效暴击 · 连消增伤';
     if (initialMoves > level.moves) $('mechanic').textContent += ' · +' + (initialMoves - level.moves) + ' 步';
     $('target').replaceChildren();
     if (item.kind === 'defense') {
@@ -1740,16 +1753,29 @@
     hud();
     render(step.board);
     if (motion.matches) return total;
-    const pitch = grid.children[level.cols].offsetTop - grid.children[0].offsetTop;
+    const pitchX = grid.children[1].offsetLeft - grid.children[0].offsetLeft;
+    const pitchY = grid.children[level.cols].offsetTop - grid.children[0].offsetTop;
+    const oldPos = new Map();
+    step.before.forEach((line, r) => line.forEach((t, c) => {
+      if (t && !t.blocked && t.uid > 0) oldPos.set(t.uid, { row: r, col: c });
+    }));
     const created = new Set(step.spawned.map(p => step.before[p.row][p.col].uid));
     step.board.forEach((line, row) => line.forEach((tile, col) => {
       if (tile.blocked || tile.crate > 0 || tile.ice > 0) return;
-      const old = step.before.findIndex(r => r[col].uid === tile.uid);
-      const drop = old < 0 ? step.cleared.filter(p => p.col === col).length : row - old;
-      if (drop) piece({ row, col })?.animate([
-        { transform: 'translateY(-' + drop * pitch + 'px)', opacity: old < 0 ? 0 : 1 },
-        { transform: 'none', opacity: 1 }
-      ], { duration: 230, easing: 'ease-out' });
+      const old = oldPos.get(tile.uid);
+      if (old) {
+        const dx = (old.col - col) * pitchX, dy = (old.row - row) * pitchY;
+        if (dx || dy) piece({ row, col })?.animate([
+          { transform: 'translate(' + dx + 'px,' + dy + 'px)' },
+          { transform: 'none' }
+        ], { duration: 230, easing: 'ease-out' });
+      } else {
+        const drop = Math.max(1, Math.min(row + 1, 4));
+        piece({ row, col })?.animate([
+          { transform: 'translateY(-' + drop * pitchY + 'px)', opacity: 0 },
+          { transform: 'none', opacity: 1 }
+        ], { duration: 230, easing: 'ease-out' });
+      }
       if (created.has(tile.uid)) cell({row,col}).classList.add('new-special');
     }));
     await wait(240);

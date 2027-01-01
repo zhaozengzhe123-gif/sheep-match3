@@ -158,39 +158,41 @@ summary { width: fit-content }
 .booster-btn:disabled { opacity: .56; box-shadow: none }
 .booster-btn.armed { outline: 3px solid #f08a24; background: #ffe49c }
 #grid.hammer-targeting .tile:enabled { cursor: crosshair; outline: 1.5px dashed #f08a24aa; outline-offset: -2px }
-.play { position: relative; margin: auto; width: min(94%,max(280px, calc(100dvh - 315px))) }
-#track:not([hidden]) ~ .play { width: min(94%, max(270px, calc(100dvh - 355px))) }
-#grid { display: grid; position: relative; overflow: hidden; grid-template-columns: repeat(7,1fr); grid-template-rows: repeat(7,1fr); gap: 4px; padding: 8px 8px 11px; aspect-ratio: 1;
+.play { --cols: 7; --rows: 7; --board-max-h: max(280px, calc(100dvh - 315px)); position: relative; margin: auto; width: min(94%, 460px, calc(var(--board-max-h) * var(--cols) / var(--rows))) }
+#track:not([hidden]) ~ .play { --board-max-h: max(270px, calc(100dvh - 355px)) }
+#grid { display: grid; position: relative; overflow: hidden; --cell: calc(100cqw / var(--cols, 7)); grid-template-columns: repeat(var(--cols, 7), 1fr); grid-template-rows: repeat(var(--rows, 7), 1fr); gap: 4px; padding: 8px 8px 11px; aspect-ratio: var(--cols, 7) / var(--rows, 7);
   border-radius: 22px; background: #81ac82; box-shadow: inset 0 3px #64916a,0 4px #507f59; touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent; container-type: inline-size }
-.tile { position: relative; padding: 0; border: 0; min-width: 0; min-height: 0; display: grid; place-items: center; font-size: 8.3cqw; line-height: 1; border-radius: 3cqw;
+#grid.shaped { background: rgba(129, 172, 130, 0.24); box-shadow: inset 0 2px #64916a44, 0 3px #507f5928 }
+.tile { position: relative; padding: 0; border: 0; min-width: 0; min-height: 0; display: grid; place-items: center; font-size: calc(var(--cell) * 0.58); line-height: 1; border-radius: calc(var(--cell) * 0.21);
   box-shadow: inset 0 2px #ffffffc9,0 3px #0002; background: #aac996 }
+.tile.void { background: transparent; box-shadow: none; border: 0; pointer-events: none }
 .piece { display: grid; width: 100%; height: 100%; place-items: center; position: relative;
   pointer-events: none; border-radius: inherit; background: var(--tint); box-shadow: inset 0 2px #fff9 }
-.tile.fence { background: #a38160; box-shadow: inset 0 3px #70463180; font-size: 7cqw }
-.tile.mud1, .tile.mud2 { background: #bd8453; box-shadow: inset 0 3px #97613c, 0 3px #805034; padding: 1cqw }
+.tile.fence { background: #a38160; box-shadow: inset 0 3px #70463180; font-size: calc(var(--cell) * 0.49) }
+.tile.mud1, .tile.mud2 { background: #bd8453; box-shadow: inset 0 3px #97613c, 0 3px #805034; padding: calc(var(--cell) * 0.07) }
 .tile.mud2 { background: #693b26; box-shadow: inset 0 3px #4c2b1c, 0 3px #4c2b1c }
 .mud1 .piece, .mud2 .piece { background: color-mix(in srgb, var(--tint) 78%, #ad7046); border-radius: 35% 50% 40% 35% }
 .mud2 .piece { background: color-mix(in srgb, var(--tint) 58%, #91522c) }
 .mud2::after { content: '2'; position: absolute; top: 0; left: 0; background: #5d321f; color: white;
-  border: 1px solid #ffdda8; border-radius: 50%; font: bold 3.4cqw/4.2cqw sans-serif; width: 4.2cqw; pointer-events: none }
+  border: 1px solid #ffdda8; border-radius: 50%; font: bold calc(var(--cell) * 0.24)/calc(var(--cell) * 0.3) sans-serif; width: calc(var(--cell) * 0.3); pointer-events: none }
 .tile.selected { z-index: 1; transform: scale(1.06); transition: transform .12s }
 .piece[data-arrow] { outline: 2px solid #9566c6; outline-offset: -2px }
 .piece[data-arrow="↕"] { outline-color: #2679ac }
-.piece[data-arrow]::after { content: attr(data-arrow); position: absolute; right: -1px; bottom: -1px; background: #8054ad; border-radius: 50%; color: white; font: bold 4.8cqw/1 sans-serif; width: 5cqw; height: 5cqw }
+.piece[data-arrow]::after { content: attr(data-arrow); position: absolute; right: -1px; bottom: -1px; background: #8054ad; border-radius: 50%; color: white; font: bold calc(var(--cell) * 0.34)/1 sans-serif; width: calc(var(--cell) * 0.35); height: calc(var(--cell) * 0.35) }
 .piece[data-arrow="↕"]::after { background: #2679ac }
 .tile.selected { outline: 3px solid #ff9c25; outline-offset: 0 }
 .piece[data-special="rainbow"] { background: linear-gradient(145deg,#fffae2,#f6dcff); outline: 2px solid #f5ad45; outline-offset: -2px }
 .piece .orb { width: 78% }
 .piece[data-special="bomb"], .piece[data-special="bigBomb"] { --rim:#cc5631; outline: 2px solid var(--rim);
-  outline-offset: -2px; font-size: 7.6cqw; padding: 0 1.4cqw 1cqw 0 }
+  outline-offset: -2px; font-size: calc(var(--cell) * 0.53); padding: 0 calc(var(--cell) * 0.1) calc(var(--cell) * 0.07) 0 }
 .piece[data-special="bigBomb"] { --rim:#ac2766 }
-.fuse { position: absolute; bottom: -.2cqw; right: -.2cqw; width: 5cqw; height: 5cqw; color: white;
+.fuse { position: absolute; bottom: -.2cqw; right: -.2cqw; width: calc(var(--cell) * 0.35); height: calc(var(--cell) * 0.35); color: white;
   background: var(--rim); border-radius: 50%; border: 1px solid #fff6d6; display: grid;
-  place-items: center; font: 900 3.3cqw/1 system-ui; box-shadow: inset 0 -.6cqw #56203945 }
-.fuse::before { content: ''; position: absolute; background: var(--rim); top: -1cqw; width: 2cqw;
-  height: 1.2cqw; border-radius: .5cqw .5cqw 0 0 }
-.fuse::after { content: '✦'; position: absolute; font-size: 3cqw; color: #fff398;
-  right: -.6cqw; top: -3cqw; text-shadow: 0 0 2px #da461d, 0 0 4px #ff8d18 }
+  place-items: center; font: 900 calc(var(--cell) * 0.23)/1 system-ui; box-shadow: inset 0 -.6cqw #56203945 }
+.fuse::before { content: ''; position: absolute; background: var(--rim); top: calc(var(--cell) * -0.07); width: calc(var(--cell) * 0.14);
+  height: calc(var(--cell) * 0.085); border-radius: .5cqw .5cqw 0 0 }
+.fuse::after { content: '✦'; position: absolute; font-size: calc(var(--cell) * 0.21); color: #fff398;
+  right: calc(var(--cell) * -0.04); top: calc(var(--cell) * -0.21); text-shadow: 0 0 2px #da461d, 0 0 4px #ff8d18 }
 .tile.example { z-index: 1; box-shadow: 0 0 0 2px #ffdd52, 0 0 0 4px #995b14 }
 .tile.example .piece { box-shadow: inset 0 0 0 .6cqw #ffde57 }
 #effects { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 22px;
@@ -686,8 +688,8 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   #companionToggle { display: block; width: 28px; height: 28px; border-radius: 50%; padding: 0; box-shadow: none }
   #boosterBar { gap: 5px; margin: 0 2% 6px }
   .booster-btn { padding: 4px 6px; font-size: 11px }
-  #playView:not(.practice-mode) .play { width: min(96%,max(304px,calc(100dvh - 332px))) }
-  #playView.practice-mode .play { width: min(96%,max(304px,calc(100dvh - 298px))) }
+  #playView:not(.practice-mode) .play { --board-max-h: max(304px, calc(100dvh - 318px)); width: min(96%, calc(var(--board-max-h) * var(--cols) / var(--rows))) }
+  #playView.practice-mode .play { --board-max-h: max(304px, calc(100dvh - 292px)); width: min(96%, calc(var(--board-max-h) * var(--cols) / var(--rows))) }
   #grid { padding: 6px 6px 9px; gap: 3px }
   #playView footer { margin-top: 6px; line-height: 1.45; font-size: 11px }
   #devPlay { margin: 6px 3% 0; padding: 5px 8px }
@@ -781,7 +783,7 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 .tile.crate1, .tile.crate2 {
   position: relative; background: linear-gradient(155deg, #d99f5b, #b37332);
   border: 2px solid #7d4b1b; box-shadow: inset 0 2px #f2c785, inset 0 -3px #6b3d12, 0 3px #5c330d;
-  font-size: clamp(18px, 5vw, 24px); color: #fff8de;
+  font-size: calc(var(--cell) * 0.46); color: #fff8de;
 }
 .tile.crate2 {
   background: linear-gradient(155deg, #b87b3a, #8a511e);
@@ -792,8 +794,8 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   background: linear-gradient(135deg, transparent 46%, #4a280a99 48% 52%, transparent 54%);
 }
 .layer-pip, .ice-pip {
-  position: absolute; right: 2px; bottom: 2px; min-width: 14px; height: 14px; padding: 0 3px;
-  border-radius: 99px; font-size: 9px; font-style: normal; font-weight: 900; line-height: 14px;
+  position: absolute; right: 1px; bottom: 1px; min-width: calc(var(--cell) * 0.28); height: calc(var(--cell) * 0.28); padding: 0 2px;
+  border-radius: 99px; font-size: max(8px, calc(var(--cell) * 0.19)); font-style: normal; font-weight: 900; line-height: 1;
   display: grid; place-items: center; pointer-events: none;
 }
 .layer-pip { background: #fff4d1; color: #6e3d0f; border: 1px solid #965b23 }

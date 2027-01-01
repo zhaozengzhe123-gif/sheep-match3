@@ -59,10 +59,14 @@ tiers = data["DIFFICULTY_TIERS"]
 
 
 def valid_level(level, index):
+    R, C = level["rows"], level["cols"]
     mud_cells = [(r, c) for r, c, _ in level.get("mud", [])]
     ice_cells = [(r, c) for r, c, _ in level.get("ice", [])]
     crate_cells = [(r, c) for r, c, _ in level.get("crate", [])]
-    blocked = {(r, c) for r, c in level.get("blocked", [])}
+    blocked_list = [(r, c) for r, c in level.get("blocked", [])]
+    void_list = [(r, c) for r, c in level.get("voids", [])]
+    blocked = set(blocked_list)
+    voids = set(void_list)
     valid_goals = True
     for goal in level["goals"]:
         if goal["type"] in ("mud", "ice", "crate"):
@@ -72,20 +76,29 @@ def valid_level(level, index):
             continue
         valid_goals = False
     all_obs = mud_cells + ice_cells + crate_cells
-    return (valid_goals and level["id"] == index and level["rows"] == level["cols"] == 7 and
+    return (valid_goals and level["id"] == index and 6 <= R <= 9 and 6 <= C <= 9 and
             level["chapter"] == (index - 1) // 6 + 1 and level.get("tier") in tiers and
             level["difficultyLabel"] and level["moves"] > 0 and level["minInitialMoves"] >= 1 and
             0 < level["targetScore"] == level["stars"][0] < level["stars"][1] < level["stars"][2] and
             len(set(mud_cells)) == len(mud_cells) and len(set(ice_cells)) == len(ice_cells) and
-            len(set(crate_cells)) == len(crate_cells) and
+            len(set(crate_cells)) == len(crate_cells) and len(blocked) == len(blocked_list) and
+            len(voids) == len(void_list) and blocked.isdisjoint(voids) and
             set(crate_cells).isdisjoint(mud_cells) and set(crate_cells).isdisjoint(ice_cells) and
-            all(0 <= r < 7 and 0 <= c < 7 and (r, c) not in blocked for r, c in all_obs))
+            all(0 <= r < R and 0 <= c < C for r, c in blocked_list + void_list) and
+            all(0 <= r < R and 0 <= c < C and (r, c) not in blocked and (r, c) not in voids for r, c in all_obs))
 
 
 check(set(tiers) == {"easy", "normal", "hard", "boss"} and tiers["boss"]["bonusCoins"] == 30,
       "M27 four difficulty tiers and boss coin bonus")
 check(len(levels) == 24 and all(valid_level(l, i) for i, l in enumerate(levels, 1)),
-      "M27 twenty-four valid levels with crate/ice/mud layouts and stars")
+      "M27/M28 twenty-four valid multi-size levels with void/crate/ice/mud layouts and stars")
+shapes = {(l["rows"], l["cols"]) for l in levels}
+check(len(shapes) >= 7 and (6, 6) in shapes and (9, 9) in shapes and
+      any(r != c for r, c in shapes) and sum(1 for l in levels if l.get("voids")) >= 15 and
+      all(t in files["engine.js"] for t in ("voidCell", "isSolidBlocker", "stepDiagonalSlide", "settleVerticalAndSpawn")) and
+      all(t in files["app.js"] for t in ("--cols", "--rows", "classList.add('void')", "grid.classList.toggle('shaped'")) and
+      all(t in files["style.css"] for t in (".tile.void", "#grid.shaped", "repeat(var(--cols")),
+      "M28 dynamic 6x6-9x9 shapes, transparent voids and diagonal sliding gravity")
 check(all(l["crate"] for l in levels[6:12]) and all(l["ice"] for l in levels[12:18]) and
       all(l["crate"] and l["ice"] and l["mud"] for l in levels[18:24] if l["id"] in (19,21,22,23,24)),
       "M27 chapter obstacle progression (Ch2 crate, Ch3 ice, Ch4 combo)")
@@ -541,6 +554,11 @@ check(all(t in selftest for t in ("P.createWolfActor(", "P.stepWolf(", "hasWolf:
       "a.state === 'sit'", "5 → 0 → 5 → 5 → 4 → 0")), "M18 stationary wolf, separation and rescue refresh cases")
 check(all(t in selftest for t in ("M26 音乐盒 BGM 开关持久化", "M26 明信片气泡换行", "P.wrapCanvasText(", "store.setBgmEnabled(")),
       "M26 BGM and postcard wrap regression cases")
+check(all(t in selftest for t in (
+      "M28 透明挖空 void 不可交换/匹配/敲击、垂直重力跨空下落、洗牌保留轮廓",
+      "M28 斜向滑落绕过木栏/果筐/冰封、泥潭留原地、封闭兜底不留空格",
+      "M28 24 关多尺寸异形棋盘（6×6 至 9×9）开局与洗牌稳定")),
+      "M28 dynamic board, void and diagonal slide regression cases")
 parser.feed(selftest)
 external = [t for t in parser.tags if "src" in t]
 check([t["src"] for t in external] == ["../" + s for s in scripts] and
@@ -737,29 +755,85 @@ def simulate(level, seed, weights=scoring, novice=False):
         seed = (1664525*seed + 1013904223) & 0xffffffff
         return seed*n >> 32
 
-    blocked = {7*r+c for r, c in level["blocked"]}
-    mud = {7*r+c: n for r,c,n in level.get("mud", [])}
-    ice = {7*r+c: n for r,c,n in level.get("ice", [])}
-    crate = {7*r+c: n for r,c,n in level.get("crate", [])}
+    R, C = level.get("rows", 7), level.get("cols", 7)
+    N = R * C
+    sim_rows = [list(range(i, i + C)) for i in range(0, N, C)]
+    sim_cols = [list(range(i, N, C)) for i in range(C)]
+    sim_lines = sim_rows + sim_cols
+    sim_triples = [[] for _ in range(N)]
+    for line in sim_lines:
+        for start in range(len(line) - 2):
+            triple = line[start:start + 3]
+            for i in triple:
+                sim_triples[i].append(tuple(j for j in triple if j != i))
+
+    VOID = -4
+    blocked = {C*r+c for r, c in level["blocked"]}
+    voids = {C*r+c for r, c in level.get("voids", [])}
+    mud = {C*r+c: n for r,c,n in level.get("mud", [])}
+    ice = {C*r+c: n for r,c,n in level.get("ice", [])}
+    crate = {C*r+c: n for r,c,n in level.get("crate", [])}
     needed = {tile_ids.index(g["tile"]): g["count"] for g in level.get("goals", []) if g["type"] == "collect"}
     need_mud = any(g["type"] == "mud" for g in level.get("goals", []))
     need_ice = any(g["type"] == "ice" for g in level.get("goals", []))
     need_crate = any(g["type"] == "crate" for g in level.get("goals", []))
     combat_mode = "hp" in level
-    cells = [i for i in range(49) if i not in blocked]
+    cells = [i for i in range(N) if i not in blocked and i not in voids]
     colors = list(range(level["tileCount"]))
-    board, special = [BLOCKED]*49, [None]*49
+    board, special = [BLOCKED if i in blocked else VOID if i in voids else -9 for i in range(N)], [None]*N
     for i in crate:
         board[i] = -3
-    pairs = [(a, b) for a in cells for b in (a+7, a+1)
-             if b in cells and (b == a+7 or b%7)]
+    pairs = [(a, b) for a in cells for b in (a+C, a+1)
+             if b in cells and (b == a+C or b%C)]
 
     def swappable(i):
-        return board[i] != BLOCKED and board[i] != -3 and ice.get(i, 0) <= 0
+        return board[i] not in (BLOCKED, VOID, -3) and ice.get(i, 0) <= 0
+
+    def is_solid(i):
+        return board[i] in (BLOCKED, -3) or ice.get(i, 0) > 0
+
+    def is_movable(i):
+        return board[i] is not None and board[i] not in (BLOCKED, VOID, -3) and ice.get(i, 0) <= 0
 
     def swap(a, b):
         board[a], board[b] = board[b], board[a]
         special[a], special[b] = special[b], special[a]
+
+    def sim_matched_runs(b, preferred):
+        runs = []
+        for axis, group in ((ROW, sim_rows), (COL, sim_cols)):
+            for line in group:
+                if preferred and preferred[0] not in line and preferred[1] not in line:
+                    continue
+                L = len(line)
+                start = 0
+                while start <= L - 3:
+                    end = start + 1
+                    color = b[line[start]]
+                    while end < L and b[line[end]] == color:
+                        end += 1
+                    if color >= 0 and end - start >= 3:
+                        runs.append((axis, line[start:end]))
+                    start = end
+        return runs
+
+    def sim_legal_swaps(effects):
+        moves = []
+        for a, b in pairs:
+            if not swappable(a) or not swappable(b):
+                continue
+            if combines(effects[a], effects[b]):
+                moves.append((a, b))
+                continue
+            x, y = board[a], board[b]
+            if x == y:
+                continue
+            board[a], board[b] = y, x
+            if (any(board[i] == y == board[j] for i, j in sim_triples[a]) or
+                    any(board[i] == x == board[j] for i, j in sim_triples[b])):
+                moves.append((a, b))
+            board[a], board[b] = x, y
+        return moves
 
     def full_clear(preferred=()):
         combo = preferred and swappable(preferred[0]) and swappable(preferred[1]) and combines(special[preferred[0]], special[preferred[1]])
@@ -767,7 +841,7 @@ def simulate(level, seed, weights=scoring, novice=False):
         line_count = 0
 
         def enq(j):
-            if board[j] == BLOCKED:
+            if board[j] in (BLOCKED, VOID):
                 return
             if board[j] == -3:
                 crate_hits.add(j)
@@ -781,18 +855,18 @@ def simulate(level, seed, weights=scoring, novice=False):
         def line_fx(j, axis):
             nonlocal line_count
             line_count += 1
-            for q in (rows[j//7] if axis == ROW else cols[j%7]):
+            for q in (sim_rows[j//C] if axis == ROW else sim_cols[j%C]):
                 enq(q)
 
         def blast_fx(j, radius):
-            r0, c0 = divmod(j, 7)
-            for rr in range(max(0, r0-radius), min(7, r0+radius+1)):
-                for cc in range(max(0, c0-radius), min(7, c0+radius+1)):
-                    enq(7*rr+cc)
+            r0, c0 = divmod(j, C)
+            for rr in range(max(0, r0-radius), min(R, r0+radius+1)):
+                for cc in range(max(0, c0-radius), min(C, c0+radius+1)):
+                    enq(C*rr+cc)
 
         def color_fx(color, convert=None):
-            for q in range(49):
-                if board[q] in (BLOCKED, -3) or (color is not None and board[q] != color):
+            for q in range(N):
+                if board[q] in (BLOCKED, VOID, -3) or (color is not None and board[q] != color):
                     continue
                 enq(q)
                 if convert and ice.get(q, 0) <= 0:
@@ -809,7 +883,7 @@ def simulate(level, seed, weights=scoring, novice=False):
                 blast_fx(j, 2 if kind == BIG else 1)
 
         if not combo:
-            runs = matched_runs(board, preferred)
+            runs = sim_matched_runs(board, preferred)
             if not runs:
                 return 0, targets, spawns, 0, ice_hits, crate_hits
             for group, grp_cells in match_groups(runs):
@@ -829,12 +903,12 @@ def simulate(level, seed, weights=scoring, novice=False):
                 color_fx(None if both else board[other], None if both else special[other])
             elif x in (ROW, COL) or y in (ROW, COL):
                 wide = x not in (ROW, COL) or y not in (ROW, COL)
-                r0, c0 = divmod(b, 7)
+                r0, c0 = divmod(b, C)
                 for d in (-1, 0, 1) if wide else (0,):
-                    if 0 <= r0+d < 7:
-                        line_fx(7*(r0+d)+c0, ROW)
-                    if 0 <= c0+d < 7:
-                        line_fx(7*r0+(c0+d), COL)
+                    if 0 <= r0+d < R:
+                        line_fx(C*(r0+d)+c0, ROW)
+                    if 0 <= c0+d < C:
+                        line_fx(C*r0+(c0+d), COL)
             else:
                 blast_fx(b, 3 if BIG in (x, y) else 2)
 
@@ -854,11 +928,11 @@ def simulate(level, seed, weights=scoring, novice=False):
                         order.append(q)
 
         for j in list(targets) + list(ice_hits):
-            rr, cc = divmod(j, 7)
+            rr, cc = divmod(j, C)
             for dr, dc in ((1,0),(-1,0),(0,1),(0,-1)):
                 nr, nc = rr+dr, cc+dc
-                if 0 <= nr < 7 and 0 <= nc < 7 and board[7*nr+nc] == -3:
-                    crate_hits.add(7*nr+nc)
+                if 0 <= nr < R and 0 <= nc < C and board[C*nr+nc] == -3:
+                    crate_hits.add(C*nr+nc)
 
         mud_hits = sum(1 for j in targets if mud.get(j, 0) > 0)
         base = (len(targets)*weights["perTile"] + len(spawns)*weights["fourBonus"] +
@@ -868,7 +942,7 @@ def simulate(level, seed, weights=scoring, novice=False):
         return base, targets, spawns, line_count, ice_hits, crate_hits
 
     def valid_moves_now(effects):
-        return [(a, b) for a, b in legal_swaps(board, effects, pairs) if swappable(a) and swappable(b)]
+        return sim_legal_swaps(effects)
 
     def priority(pair):
         swap(*pair)
@@ -886,23 +960,23 @@ def simulate(level, seed, weights=scoring, novice=False):
         return value
 
     def generate(minimum=1):
-        empty = [None]*49
+        empty = [None]*N
         for _ in range(24):
             for i in cells:
                 if board[i] == -3:
                     continue
                 pool = colors.copy()
-                if i%7 >= 2 and board[i-1] == board[i-2] and board[i-1] in pool:
+                if i%C >= 2 and board[i-1] == board[i-2] and board[i-1] in pool:
                     pool.remove(board[i-1])
-                if i >= 14 and board[i-7] == board[i-14] and board[i-7] in pool:
-                    pool.remove(board[i-7])
+                if i >= 2*C and board[i-C] == board[i-2*C] and board[i-C] in pool:
+                    pool.remove(board[i-C])
                 board[i] = pool[index(len(pool))]
             moves = valid_moves_now(empty)
-            if not matched_runs(board, ()) and len(moves) >= minimum:
+            if not sim_matched_runs(board, ()) and len(moves) >= minimum:
                 return moves
         for i in cells:
             if board[i] != -3:
-                board[i] = (i//7 + i%7) % 2
+                board[i] = (i//C + i%C) % 2
         return valid_moves_now(empty)
 
     def shuffle():
@@ -915,14 +989,89 @@ def simulate(level, seed, weights=scoring, novice=False):
             trial, effects = board.copy(), special.copy()
             for i, tile in zip(free_cells, tiles):
                 trial[i], effects[i] = tile
-            if matched_runs(trial, ()):
+            if sim_matched_runs(trial, ()):
                 continue
-            moves = [(a, b) for a, b in legal_swaps(trial, effects, pairs) if swappable(a) and swappable(b)]
+            moves = []
+            for a, b in pairs:
+                if trial[a] in (BLOCKED, VOID, -3) or trial[b] in (BLOCKED, VOID, -3):
+                    continue
+                if ice.get(a, 0) > 0 or ice.get(b, 0) > 0:
+                    continue
+                if combines(effects[a], effects[b]):
+                    moves.append((a, b))
+                    continue
+                x, y = trial[a], trial[b]
+                if x == y:
+                    continue
+                trial[a], trial[b] = y, x
+                if (any(trial[i] == y == trial[j] for i, j in sim_triples[a]) or
+                        any(trial[i] == x == trial[j] for i, j in sim_triples[b])):
+                    moves.append((a, b))
+                trial[a], trial[b] = x, y
             if moves:
                 board[:], special[:] = trial, effects
                 return moves
         generate()
         return valid_moves_now(special)
+
+    def spawn_at(i, combo):
+        pool = colors.copy()
+        if combo >= 24:
+            r0, c0 = divmod(i, C)
+            if r0 + 2 < R and board[i+C] == board[i+2*C] and board[i+C] in pool:
+                pool.remove(board[i+C])
+            if c0 >= 2 and board[i-1] == board[i-2] and board[i-1] in pool:
+                pool.remove(board[i-1])
+        return pool[index(len(pool))], None
+
+    def settle_vertical_and_spawn(combo):
+        for col in range(C):
+            seg_start = 0
+            while seg_start < R:
+                while seg_start < R and is_solid(seg_start*C + col):
+                    seg_start += 1
+                if seg_start >= R:
+                    break
+                seg_end = seg_start
+                while seg_end + 1 < R and not is_solid((seg_end+1)*C + col):
+                    seg_end += 1
+                open_idx = []
+                survivors = []
+                for rr in range(seg_end, seg_start - 1, -1):
+                    idx = rr*C + col
+                    if board[idx] == VOID:
+                        continue
+                    open_idx.append(idx)
+                    if is_movable(idx):
+                        survivors.append((board[idx], special[idx]))
+                can_spawn = (seg_start == 0)
+                for k_i, idx in enumerate(open_idx):
+                    if k_i < len(survivors):
+                        board[idx], special[idx] = survivors[k_i]
+                    elif can_spawn:
+                        board[idx], special[idx] = spawn_at(idx, combo)
+                    else:
+                        board[idx], special[idx] = None, None
+                seg_start = seg_end + 1
+
+    def step_diagonal_slide(pass_idx):
+        moved = False
+        for rr in range(1, R):
+            for cc in range(C):
+                idx = rr*C + cc
+                if board[idx] is not None:
+                    continue
+                dirs = (-1, 1) if (rr + cc + pass_idx) % 2 == 0 else (1, -1)
+                for dc in dirs:
+                    nc = cc + dc
+                    if 0 <= nc < C:
+                        d_idx = (rr-1)*C + nc
+                        if is_movable(d_idx):
+                            board[idx], special[idx] = board[d_idx], special[d_idx]
+                            board[d_idx], special[d_idx] = None, None
+                            moved = True
+                            break
+        return moved
 
     score = 0
     moves = generate(level.get("minInitialMoves", 1))
@@ -964,19 +1113,18 @@ def simulate(level, seed, weights=scoring, novice=False):
                 special[i] = kind
                 if kind == RAINBOW:
                     board[i] = WILD
-            for col in cols:
-                free_col = [i for i in reversed(col) if i not in blocked and i not in crate and i not in ice]
-                live = [(board[i], special[i]) for i in free_col if i not in cleared and i not in opened]
-                for i, tile in zip(free_col, live):
-                    board[i], special[i] = tile
-                for i in free_col[len(live):]:
-                    pool = colors.copy()
-                    if combo >= 24:
-                        if i < 35 and board[i+7] == board[i+14] and board[i+7] in pool:
-                            pool.remove(board[i+7])
-                        if i%7 >= 2 and board[i-1] == board[i-2] and board[i-1] in pool:
-                            pool.remove(board[i-1])
-                    board[i], special[i] = pool[index(len(pool))], None
+            for i in cleared:
+                board[i], special[i] = None, None
+            settle_vertical_and_spawn(combo)
+            for pass_idx in range(N):
+                if not step_diagonal_slide(pass_idx):
+                    break
+                settle_vertical_and_spawn(combo)
+            for rr in range(R - 1, -1, -1):
+                for cc in range(C):
+                    idx = rr*C + cc
+                    if board[idx] is None:
+                        board[idx], special[idx] = spawn_at(idx, combo)
             combo += 1
             plan = full_clear()
         if (combat_mode and score >= level["hp"]) or turn+1 == level["moves"]:

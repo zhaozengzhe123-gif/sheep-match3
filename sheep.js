@@ -121,10 +121,10 @@
       let best = null, layers = -1, size = 0;
       lines.forEach((line, index) => {
         const tiles = line.filter(t => !t.blocked);
-        const mud = tiles.reduce((sum,t) => sum + (t.mud || 0), 0);
-        if (tiles.length && (mud > layers || (mud === layers && tiles.length > size))) {
+        const weight = tiles.reduce((sum,t) => sum + (t.mud || 0) + (t.ice || 0) + (t.crate || 0), 0);
+        if (tiles.length && (weight > layers || (weight === layers && tiles.length > size))) {
           best = { type: skill.type, axis, index };
-          layers = mud;
+          layers = weight;
           size = tiles.length;
         }
       });
@@ -133,7 +133,7 @@
     if (skill?.type !== 'clear_color') return null;
     const counts = new Map();
     for (const t of board.flat()) {
-      if (!t.blocked && t.type !== 'rainbow' && t.special !== 'rainbow')
+      if (!t.blocked && !(t.crate > 0) && t.type && t.type !== 'rainbow' && t.special !== 'rainbow')
         counts.set(t.type, (counts.get(t.type) || 0) + 1);
     }
     const targets = unfinished(goalProgress).map(g => g.tile).filter(t => counts.has(t));

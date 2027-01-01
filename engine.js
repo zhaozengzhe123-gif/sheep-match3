@@ -9,9 +9,13 @@
   const areAdjacent = (a, b) => Math.abs(a.row - b.row) + Math.abs(a.col - b.col) === 1;
   const directions = [[0, 1, 'row'], [1, 0, 'col']];
   const fence = () => ({ uid: -1, blocked: true, type: null, special: null, mud: 0, ice: 0, crate: 0 });
+  const voidCell = () => ({ uid: -2, void: true, blocked: true, type: null, special: null, mud: 0, ice: 0, crate: 0 });
   const crateTile = (uid, layers) => ({ uid, type: null, special: null, mud: 0, ice: 0, crate: layers === 2 ? 2 : 1 });
+  const isVoid = t => Boolean(t && t.void);
   const isCrate = t => Number(t?.crate || 0) > 0;
   const isIce = t => Number(t?.ice || 0) > 0;
+  const isSolidBlocker = t => Boolean(t && ((t.blocked && !t.void) || isCrate(t) || isIce(t)));
+  const isMovable = t => Boolean(t && !t.blocked && !isCrate(t) && !isIce(t));
   const isAnchor = t => Boolean(t && (t.blocked || isCrate(t) || isIce(t)));
   const isSwappable = t => Boolean(t && !t.blocked && !isCrate(t) && !isIce(t));
   const onCell = (tile, cell) => ({ ...tile, mud: Number(cell.mud || 0), ice: Number(cell.ice || 0), crate: Number(cell.crate || 0) });
@@ -122,6 +126,7 @@
     for (const [r,c,layers = 1] of layout.ice || []) board[r][c].ice = layers === 2 ? 2 : 1;
     for (const [r,c,layers = 1] of layout.crate || []) board[r][c] = crateTile(board[r][c].uid, layers);
     for (const [r,c] of layout.blocked || []) board[r][c] = fence();
+    for (const [r,c] of layout.voids || []) board[r][c] = voidCell();
     const minimum = Math.max(1, layout.minInitialMoves || 1);
     for (let attempt = 0; attempt < 24; attempt++) {
       board.forEach((line, r) => line.forEach((tile, c) => {
@@ -154,9 +159,10 @@
       const candidate = board.map(line => line.map(t => !isSwappable(t) ? t : onCell(tiles[k++], t)));
       if (!findMatches(candidate).length && findValidMoves(candidate).length) return candidate;
     }
-    const layout = { blocked: [], mud: [], ice: [], crate: [] };
+    const layout = { blocked: [], voids: [], mud: [], ice: [], crate: [] };
     board.forEach((line, r) => line.forEach((t, c) => {
-      if (t.blocked) layout.blocked.push([r,c]);
+      if (isVoid(t)) layout.voids.push([r,c]);
+      else if (t.blocked) layout.blocked.push([r,c]);
       if (t.mud) layout.mud.push([r,c,t.mud]);
       if (isIce(t)) layout.ice.push([r,c,t.ice]);
       if (isCrate(t)) layout.crate.push([r,c,t.crate]);
@@ -362,7 +368,8 @@
   function resolveSkillEffect(board, effect, tileTypes, scoring, rng = Math.random, options = {}) {
     const valid = effect?.type === 'hammer' ?
       Number.isInteger(effect.row) && Number.isInteger(effect.col) && board[effect.row]?.[effect.col] && !at(board, effect).blocked :
-      effect?.type === 'clear_line' ? isLine(effect.axis) && Number.isInteger(effect.index) :
+      effect?.type === 'clear_line' ? isLine(effect.axis) && Number.isInteger(effect.index) &&
+        effect.index >= 0 && effect.index < (effect.axis === 'row' ? board.length : board[0].length) :
       effect?.type === 'clear_color' && typeof effect.color === 'string' && effect.color !== 'rainbow';
     if (!valid) return { valid: false };
     const plan = planClear(board, [], [], false, effect);
@@ -386,6 +393,9 @@
         for (const [type, count] of remaining) remaining.set(type, count - (plan.clearedTypes[type] || 0));
         if (bias) bias = { ...bias, boostTypes: bias.boostTypes.filter(t => remaining.get(t) > 0) };
       }
+      const clearedSet = new Set(plan.cleared.map(key));
+      const mudGrid = work.map((line, r) => line.map((cell, c) =>
+        clearedSet.has(r + ',' + c) ? Math.max(0, Number(cell.mud || 0) - 1) : Number(cell.mud || 0)));
       const next = copy(work);
       for (const p of plan.spawned) {
         const tile = at(work,p);
@@ -399,27 +409,72 @@
       for (const p of plan.crateCleared || []) {
         next[p.row][p.col] = p.remaining > 0 ? crateTile(at(work, p).uid, p.remaining) : null;
       }
-      for (let col = 0; col < next[0].length; col++) {
-        const rows = [], survivors = [];
-        for (let row = next.length - 1; row >= 0; row--) {
-          const tile = next[row][col];
-          if (isAnchor(tile)) continue;
-          rows.push(row);
-          if (tile) survivors.push(tile);
-        }
-        // A cleared destination is still null here. Only those cells lose one layer.
-        rows.forEach((r, i) => {
-          const layers = Number(work[r][col].mud || 0);
-          const mud = next[r][col] ? layers : Math.max(0, layers - 1);
-          let tile = survivors[i];
-          if (!tile) {
-            const pool = steps.length < 24 ? types : types.filter(t =>
-              !(next[r+1]?.[col]?.type === t && next[r+2]?.[col]?.type === t) &&
-              !(next[r][col-1]?.type === t && next[r][col-2]?.type === t));
-            tile = { uid: ++uid, type: pickRefill(pool, rng, bias), special: null, ice: 0, crate: 0 };
+      const rowsLen = next.length, colsLen = next[0].length;
+      const spawnTile = (r, c) => {
+        const pool = steps.length < 24 ? types : types.filter(t =>
+          !(next[r+1]?.[c]?.type === t && next[r+2]?.[c]?.type === t) &&
+          !(next[r][c-1]?.type === t && next[r][c-2]?.type === t));
+        return { uid: ++uid, type: pickRefill(pool, rng, bias), special: null, mud: 0, ice: 0, crate: 0 };
+      };
+      const settleVerticalAndSpawn = () => {
+        for (let col = 0; col < colsLen; col++) {
+          let segStart = 0;
+          while (segStart < rowsLen) {
+            while (segStart < rowsLen && isSolidBlocker(next[segStart][col])) segStart++;
+            if (segStart >= rowsLen) break;
+            let segEnd = segStart;
+            while (segEnd + 1 < rowsLen && !isSolidBlocker(next[segEnd + 1][col])) segEnd++;
+            const openRows = [], survivors = [];
+            for (let row = segEnd; row >= segStart; row--) {
+              const tile = next[row][col];
+              if (isVoid(tile)) continue;
+              openRows.push(row);
+              if (isMovable(tile)) survivors.push(tile);
+            }
+            const canSpawn = segStart === 0;
+            openRows.forEach((r, i) => {
+              if (survivors[i]) next[r][col] = survivors[i];
+              else next[r][col] = canSpawn ? spawnTile(r, col) : null;
+            });
+            segStart = segEnd + 1;
           }
-          next[r][col] = { ...tile, mud, ice: 0, crate: 0 };
-        });
+        }
+      };
+      const stepDiagonalSlide = pass => {
+        let moved = false;
+        for (let r = 1; r < rowsLen; r++) {
+          for (let c = 0; c < colsLen; c++) {
+            if (next[r][c] !== null) continue;
+            const dirs = (r + c + pass) % 2 === 0 ? [-1, 1] : [1, -1];
+            for (const dc of dirs) {
+              const donor = next[r - 1]?.[c + dc];
+              if (isMovable(donor)) {
+                next[r][c] = donor;
+                next[r - 1][c + dc] = null;
+                moved = true;
+                break;
+              }
+            }
+          }
+        }
+        return moved;
+      };
+      settleVerticalAndSpawn();
+      for (let pass = 0; pass < rowsLen * colsLen; pass++) {
+        if (!stepDiagonalSlide(pass)) break;
+        settleVerticalAndSpawn();
+      }
+      // Safety fallback for completely sealed pockets under wide solid roofs.
+      for (let r = rowsLen - 1; r >= 0; r--) {
+        for (let c = 0; c < colsLen; c++) {
+          if (next[r][c] === null) next[r][c] = spawnTile(r, c);
+        }
+      }
+      for (let r = 0; r < rowsLen; r++) {
+        for (let c = 0; c < colsLen; c++) {
+          const tile = next[r][c];
+          if (!tile.blocked && !isCrate(tile)) next[r][c] = { ...tile, mud: mudGrid[r][c] };
+        }
       }
       const score = scorePlan(plan, scoring, steps.length, mudBonus);
       steps.push({ ...plan, before: work, board: next, score });
