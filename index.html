@@ -96,7 +96,8 @@
           <button id="fsPhoto" aria-label="拍照保存牧场画面" title="拍照保存">📷</button>
           <button id="fsExit" aria-label="退出全屏观赏" title="退出全屏">✕</button>
         </div>
-        <div id="pastureBonus"></div>
+        <button id="pastureBonus" type="button" aria-expanded="false" aria-controls="pastureBonusPopover"></button>
+        <div id="pastureBonusPopover" class="bonus-popover" role="region" aria-label="放牧加成详情" hidden></div>
         <div id="pastureActions">
           <button id="managePasture">+ 放牧</button>
           <button id="openWarehouse">📦 仓库</button>

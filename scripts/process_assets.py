@@ -36,6 +36,7 @@ MANIFEST = [
     ("tile-berry", "assets/tiles/berry.png", "sticker", (160, 160)),
     ("tile-crate", "assets/tiles/crate.png", "sticker", (160, 160)),
     ("tile-ice", "assets/tiles/ice.png", "sticker", (160, 160)),
+    ("tile-fence", "assets/tiles/fence.png", "sticker", (160, 160)),
     ("decor-picnic", "assets/decor/picnic.png", "sticker", (192, 192)),
     ("decor-flower", "assets/decor/flower.png", "sticker", (192, 192)),
     ("decor-hay", "assets/decor/hay.png", "sticker", (192, 192)),

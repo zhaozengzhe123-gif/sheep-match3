@@ -2286,6 +2286,9 @@ addEventListener('DOMContentLoaded', () => {
     check(H.recommendCompanion(all, { mode: 'wolf', hasShield: false, hasCage: false }) === score.id);
     check(H.recommendCompanion(all, { mode: 'wolf', hasShield: true, hasCage: false }) === line.id);
   });
+  test('M33 水彩木栏贴图路径注册完整', () => {
+    check(D.ART.tileFence === 'assets/tiles/fence.png');
+  });
   const wolfStats = [];
   const bounds = {
     defense: { normal:[50,72], rare:[30,55], hidden:[15,40], empty:[55,78] },

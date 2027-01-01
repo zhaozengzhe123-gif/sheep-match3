@@ -225,6 +225,7 @@ check(art == {
           "wolfPasture": "assets/wolf/wolf-pasture.png",
           "tileCrate": "assets/tiles/crate.png",
           "tileIce": "assets/tiles/ice.png",
+          "tileFence": "assets/tiles/fence.png",
       } and
       portraits == {s["id"]: f"assets/sheep/{s['id']}.png" for s in catalog} and
       icons == {t["id"]: f"assets/tiles/{t['id']}.png" for t in tiles},
@@ -307,11 +308,11 @@ check([(d["id"], d["cost"]["coins"], d["cost"]["wool"]) for d in decor] ==
       "eight decorative props and prices")
 check({d["id"] for d in decor if d.get("ground")} == {"picnic","flower"}, "ground decoration layer")
 urls = dict.fromkeys([*art.values(), *portraits.values(), *icons.values(), *(d["imageUrl"] for d in decor)])
-check(len(urls) == 45 and all(urls), "45 distinct illustration paths")
+check(len(urls) == 46 and all(urls), "46 distinct illustration paths")
 dimensions = {art["mapMeadow"]: (960, 720), art["mapOrchard"]: (960, 720),
               art["mapForest"]: (960, 720), art["mapStarlight"]: (960, 720),
               art["forestBg"]: (1120, 960),
-              art["tileCrate"]: (160, 160), art["tileIce"]: (160, 160),
+              art["tileCrate"]: (160, 160), art["tileIce"]: (160, 160), art["tileFence"]: (160, 160),
               art["wolfPaw"]: (384, 384), art["wolfLoom"]: (512, 512),
               art["wolfSmug"]: (512, 512), art["wolfPalms"]: (448, 448),
               art["wolfFlee"]: (512, 512), art["wolfWalkaway"]: (512, 512),
@@ -552,6 +553,11 @@ check("levelCompanion" in ids and "levelCompanion" in refs and
       all(t in app for t in ("buildCompanionSwitcher(", "Sheep.formatSkillBadge(", "Sheep.recommendCompanion(", "makeHeadshot(")) and
       all(t in files["style.css"] for t in (".pre-companion", ".pre-sheep-chip", ".chip-rec", ".pre-companion-strip")),
       "M32 pre-battle companion quick-switcher on map card and wolf theaters")
+check("pastureBonusPopover" in ids and "pastureBonusPopover" in refs and
+      art.get("tileFence") == "assets/tiles/fence.png" and
+      all(t in app for t in ("fenceVisual(", "closeBonusPopover")) and
+      all(t in files["style.css"] for t in (".bonus-popover", ".fence-art")),
+      "M33 watercolor fence tile and collapsible pasture bonus pill")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

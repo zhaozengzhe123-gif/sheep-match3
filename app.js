@@ -142,6 +142,7 @@
   }
   const crateVisual = () => illustrated(DATA.ART.tileCrate, '🍯', 'tile-visual crate-art');
   const iceVisual = () => illustrated(DATA.ART.tileIce, '❄️', 'ice-art');
+  const fenceVisual = () => illustrated(DATA.ART.tileFence, '🪵', 'tile-visual fence-art');
   function wolfAvatar(hurt = false) {
     return illustrated(hurt ? DATA.ART.wolfHurt : DATA.ART.wolfNormal, '🐺',
       hurt ? 'wolf-portrait wolf-hurt' : 'wolf-portrait');
@@ -216,6 +217,7 @@
     }
     clearHint();
     clearCompanionSpeech();
+    closeBonusPopover();
     modal.close();
     deselect();
     effects.replaceChildren();
@@ -227,15 +229,29 @@
     save = store.load();
     syncSound();
     pastureBonus = Sheep.computePastureBonus(SHEEP_CATALOG, save, DATA.PASTURE_CONFIG);
-    const { grazingCount, scoreRatio, battlePointsRatio, activeSynergies } = pastureBonus;
-    $('pastureBonus').textContent = grazingCount ?
-      '放牧加成：得分 +' + percentText(scoreRatio) + ' · 狼战积分 +' + percentText(battlePointsRatio) :
-      '放牧小羊可提供技能与积分加成';
+    const { grazingCount, scoreRatio, battlePointsRatio, wolfExtraMoves, activeSynergies } = pastureBonus;
+    $('pastureBonus').textContent = grazingCount
+      ? '✨ +' + percentText(scoreRatio) + (activeSynergies.length ? ' · ' + activeSynergies.length + '羁绊' : '') + ' ▾'
+      : '✨ 放牧加成 ▾';
+    const popTitle = node('div', '', 'bonus-pop-head');
+    popTitle.append(node('b', '放牧加成详情'), node('small', grazingCount ? grazingCount + ' 只小羊生效' : '暂未放牧'));
+    const statList = node('div', '', 'bonus-pop-stats');
+    statList.append(
+      node('span', '🎯 闯关得分 +' + percentText(scoreRatio)),
+      node('span', '⚔️ 狼战积分 +' + percentText(battlePointsRatio))
+    );
+    if (wolfExtraMoves > 0) statList.append(node('span', '🐾 狼战步数 +' + wolfExtraMoves + ' 步'));
+    const synBox = node('div', '', 'bonus-pop-synergies');
     if (activeSynergies.length) {
-      const bonds = node('div', '羁绊：' + activeSynergies.map(s => s.name).join(' · '));
-      bonds.title = activeSynergies.map(s => s.desc).join(' · ');
-      $('pastureBonus').append(bonds);
+      for (const s of activeSynergies) {
+        const line = node('div', '', 'bonus-syn-row');
+        line.append(node('b', s.name), node('small', s.desc));
+        synBox.append(line);
+      }
+    } else {
+      synBox.append(node('small', grazingCount ? '同系小羊满 2 只即可激活羁绊' : '放牧小羊后自动生效技能与得分加成'));
     }
+    $('pastureBonusPopover').replaceChildren(popTitle, statList, synBox);
     updateDevStatus();
     $('count').textContent = owned().length + '/' + SHEEP_CATALOG.length;
     pasture.wallet();
@@ -1636,7 +1652,7 @@
       if (tile.blocked) {
         el.disabled = true;
         el.classList.add('fence');
-        el.textContent = '🪵';
+        el.append(fenceVisual());
         el.setAttribute('aria-label', '木栏');
         return el;
       }
@@ -1895,6 +1911,7 @@
     $('devLevel').hidden = !normal;
     $('devBattle').hidden = normal || demo;
     $('devPlay').hidden = !DATA.DEV_MODE || demo;
+    closeBonusPopover();
     pasture.exitFullscreen?.();
     $('homeView').hidden = true;
     const playEl = $('playView');
@@ -2360,6 +2377,23 @@
     else scheduleHint();
   };
   $('restart').onclick = () => { if (state === 'idle' && ['level','practice'].includes(level.kind)) start(level); };
+  function closeBonusPopover() {
+    $('pastureBonusPopover').hidden = true;
+    $('pastureBonus').setAttribute('aria-expanded', 'false');
+  }
+  $('pastureBonus').onclick = e => {
+    e.stopPropagation();
+    const pop = $('pastureBonusPopover');
+    const open = pop.hidden;
+    pop.hidden = !open;
+    $('pastureBonus').setAttribute('aria-expanded', String(open));
+    audio.select();
+  };
+  document.addEventListener('pointerdown', e => {
+    if (!$('pastureBonusPopover').hidden && !e.target.closest('#pastureBonus, #pastureBonusPopover')) {
+      closeBonusPopover();
+    }
+  });
   $('dailyBtn').onclick = openDailyQuests;
   $('album').onclick = album;
   $('openWarehouse').onclick = () => openWarehouse();
