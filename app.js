@@ -28,6 +28,7 @@
   let boosterUses = { hammer: 0, extraMoves: 0 }, hammerArmed = false;
   let hintTimer, shakeTimer, resumeTimer;
   let speechTimer, reactTimer, recentCheers = [], lowMovesCheered = false, portraitKey = '';
+  let idleCheerCooldownUntil = 0, hintShownForTurn = false;
   const playArea = grid.parentElement;
   const percentText = ratio => Math.round(100 * ratio) + '%';
   let selectedChapter = 1, selectedLevelId = 1;
@@ -1284,6 +1285,7 @@
     const bubble = $('companionSpeech'), btn = $('companionPortrait');
     bubble.hidden = true;
     bubble.classList.remove('speech-skill', 'speech-warm');
+    $('playView').classList.remove('has-speech');
     btn.classList.remove('react-pat', 'react-cheer', 'react-skill');
     btn.querySelectorAll('.portrait-emote').forEach(el => el.remove());
   }
@@ -1298,6 +1300,7 @@
     bubble.classList.toggle('speech-skill', ['skillReady', 'skillCast', 'interrupt'].includes(event));
     bubble.classList.toggle('speech-warm', ['tap', 'lowMoves', 'invalid'].includes(event));
     bubble.hidden = false;
+    $('playView').classList.add('has-speech');
     if (!motion.matches && msg.emote) {
       btn.querySelectorAll('.portrait-emote').forEach(el => el.remove());
       const emote = node('span', msg.emote, 'portrait-emote');
@@ -1311,7 +1314,10 @@
       btn.classList.add('react-' + reaction);
       reactTimer = setTimeout(() => btn.classList.remove('react-pat', 'react-cheer', 'react-skill'), 520);
     }
-    speechTimer = setTimeout(() => { bubble.hidden = true; }, event === 'skillReady' ? 4200 : 3200);
+    speechTimer = setTimeout(() => {
+      bubble.hidden = true;
+      $('playView').classList.remove('has-speech');
+    }, event === 'skillReady' ? 4200 : 3200);
   }
   function triggerCompanionSkill() {
     if (state !== 'idle' || !skillRuntime?.ready || !level || level.kind === 'practice') return;
@@ -1621,16 +1627,22 @@
     }
     grid.querySelectorAll('.hint-move').forEach(el => el.classList.remove('hint-move'));
   }
-  function scheduleHint() {
+  function scheduleHint(e) {
+    if (e?.target?.closest?.('#companionBar, .play-tools, #devPlay')) return;
     clearHint();
     if (hammerArmed || state !== 'idle' || !level || level.kind === 'practice') return;
     hintTimer = setTimeout(() => {
       if (state !== 'idle' || pointer) return;
+      const now = Date.now(), canIdleSpeak = !hintShownForTurn && now >= idleCheerCooldownUntil;
+      hintShownForTurn = true;
       if (skillRuntime?.ready) {
         $('useSkill').classList.add('hint-skill');
         $('companionPortrait').classList.add('hint-skill');
         $('tip').textContent = '伙伴技能已就绪，点按小羊头像即可释放（不消耗步数）！';
-        speakCompanion('skillReady', 'cheer');
+        if (canIdleSpeak) {
+          idleCheerCooldownUntil = now + 30000;
+          speakCompanion('skillReady', 'cheer');
+        }
       }
       const best = engine.pickHintMove(board, { kind: level.kind, movesLeft: moves, goalProgress,
         scoring: SCORING, wolfDamageFn: plan => {
@@ -1643,9 +1655,12 @@
         } });
       if (best) {
         for (const p of [best.a,best.b]) cell(p).classList.add('hint-move');
-        if (!skillRuntime?.ready && companion) speakCompanion('idle', 'pat');
+        if (!skillRuntime?.ready && companion && canIdleSpeak) {
+          idleCheerCooldownUntil = now + 30000;
+          speakCompanion('idle', 'pat');
+        }
       }
-    }, invalidStreak >= 2 ? 1800 : 5000);
+    }, invalidStreak >= 2 ? 4000 : 20000);
   }
   document.addEventListener('pointerdown', scheduleHint, true);
   document.addEventListener('keydown', scheduleHint, true);
@@ -1730,6 +1745,8 @@
     invalidStreak = 0;
     recentCheers = [];
     lowMovesCheered = false;
+    idleCheerCooldownUntil = 0;
+    hintShownForTurn = false;
     clearCompanionSpeech();
     $('companionToggle').setAttribute('aria-expanded', 'false');
     const normal = level.kind === 'level';
@@ -2138,6 +2155,7 @@
       await wait(1000);
       $('toast').hidden = true;
     }
+    hintShownForTurn = false;
     if (level.kind !== 'practice' && companion && moves > 0 && moves <= 5 && !lowMovesCheered) {
       lowMovesCheered = true;
       speakCompanion('lowMoves', 'cheer');

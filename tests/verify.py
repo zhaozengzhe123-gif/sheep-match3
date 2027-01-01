@@ -398,7 +398,7 @@ check({"mobileNav","quickPlay","harvestAll","companionToggle","companionDesc"} <
       and all(t in files["style.css"] for t in ("#mobileNav", "#quickPlay","data-mobile-tab", "max-width: 740px",
           ".aura-glow", ".aura-petals", ".aura-starlight", ".butterfly", ".overlap-warn", ".hint-skill")),
       "mobile controls, affection and feedback styles")
-check(all(t in app for t in ("engine.pickHintMove(", "invalidStreak >= 2", "1800", "hint-skill", "LEVELS.length * 3",
+check(all(t in app for t in ("engine.pickHintMove(", "invalidStreak >= 2", "4000", "hint-skill", "LEVELS.length * 3",
       "ECONOMY.defenseWinCoins", "ECONOMY.rescueWinCoins", "ECONOMY.repeatThreeStarCoins", "DATA.GIFT_BOX_CONFIG",
       "AFFECTION_CONFIG.levelWinPoints", "AFFECTION_CONFIG.rescueWinPoints")) and
       "data.coins += points" not in files["storage.js"] and "raw.coins === undefined" in files["storage.js"],
@@ -419,7 +419,7 @@ check({"companionBar","pastureBonus","useSkill","chargeSkill"} <= refs and
           "Sheep.computePastureBonus(", "Sheep.consumeSkillUse(", "Sheep.mergeSpawnBias(")),
       "M5 companion, first reward and battle resume wiring")
 check(all(cls in files["style.css"] and cls[1:] in app for cls in (".hint-move", ".shake")) and
-      "5000" in app and "240" in app and "prefers-reduced-motion" in files["style.css"],
+      "20000" in app and "240" in app and "prefers-reduced-motion" in files["style.css"],
       "idle hint and reduced-motion aware shake")
 check(all("engine." + method + "(" in app for method in (
     "createGoalProgress", "applyStepToGoals", "areGoalsComplete", "computeLevelStars", "getSpawnBias")) and
@@ -545,8 +545,8 @@ check(isinstance(data.get("COMPANION_CHEERS"), dict) and
       set(data["COMPANION_CHEERS"].get("byPersonality", {})) == set(personalities) and
       all(isinstance(s.get("portraitFocus"), list) and len(s["portraitFocus"]) == 3 for s in catalog) and
       {"companionPortrait", "companionSpeech"} <= set(ids) and {"companionPortrait", "companionSpeech"} <= refs and
-      all(t in app for t in ("speakCompanion(", "triggerCompanionSkill", "clearCompanionSpeech", "portraitFocus", "react-pat")) and
-      all(t in files["style.css"] for t in (".companion-portrait", ".portrait-crop", ".companion-speech", ".portrait-badge", "portraitReadyPulse", "speechPop")),
+      all(t in app for t in ("speakCompanion(", "triggerCompanionSkill", "clearCompanionSpeech", "portraitFocus", "react-pat", "has-speech")) and
+      all(t in files["style.css"] for t in (".companion-portrait", ".portrait-crop", ".companion-speech", "top: calc(100% +", ".portrait-badge", "portraitReadyPulse", "speechPop")),
       "M31 interactive companion headshot portrait, encouragement bubbles and tap-to-cast skill")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
