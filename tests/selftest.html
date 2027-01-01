@@ -1639,6 +1639,46 @@ addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  test('M26 音乐盒 BGM 开关持久化、旧存档默认开启与 Audio 状态同步', () => {
+    const store = memoryStore(()=>1234);
+    check(store.load().bgmEnabled === true);
+    const legacy = store.save({version:1, unlockedLevel:3});
+    check(legacy.bgmEnabled === true);
+    const off = store.setBgmEnabled(false);
+    check(off.bgmEnabled === false && store.load().bgmEnabled === false);
+    const code = store.exportSaveCode();
+    store.setBgmEnabled(true);
+    check(store.load().bgmEnabled === true);
+    const restored = store.importSaveCode(code);
+    check(restored.ok && restored.save.bgmEnabled === false);
+    const audio = globalThis.SheepMatch3.Audio;
+    const prev = audio.isBgmEnabled();
+    audio.setBgmEnabled(false);
+    check(!audio.isBgmEnabled() && !audio.isBgmPlaying());
+    audio.setBgmEnabled(true);
+    check(audio.isBgmEnabled());
+    audio.setBgmEnabled(prev);
+  });
+  test('M26 明信片气泡换行、表情安全与三行截断', () => {
+    check(P.wrapCanvasText('').length === 0);
+    const short = P.wrapCanvasText('今天好暖和！', 14);
+    check(short.length === 1 && short[0] === '今天好暖和！');
+    const wrapped = P.wrapCanvasText('晚风轻轻吹过晴晴牧场的小山坡，大家都开心地跑来跑去啦！', 8);
+    check(wrapped.length === 3 && wrapped[2].endsWith('…'));
+    const emojiLine = P.wrapCanvasText('🐑🌸✨🎉'.repeat(12), 6);
+    check(emojiLine.length === 3 && emojiLine[2].endsWith('…'));
+    check(emojiLine.every(line => {
+      for (let i = 0; i < line.length; i++) {
+        const c = line.charCodeAt(i);
+        if (c >= 0xd800 && c <= 0xdbff) {
+          const next = line.charCodeAt(++i);
+          if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
+        } else if (c >= 0xdc00 && c <= 0xdfff) return false;
+      }
+      return true;
+    }));
+  });
+
   test('M24 陪伴天数按本地自然日计算', () => {
     const start = new Date(2026, 4, 1, 23, 59).getTime();
     check(H.computeCompanionDays(start, start + 1000) === 1);

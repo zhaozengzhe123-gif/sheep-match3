@@ -15,6 +15,7 @@
     let wolfView = null;
     let fullscreen = false, cleanView = false;
     let chatterEl = null, chatterTimer = null, celebrationRescuedName = '';
+    let activeChatter = null, talkingQuote = '';
     const sheepMeta = Object.fromEntries(SHEEP_CATALOG.map(s => [s.id, s]));
     const { AFFECTION_CONFIG, TAG_LABELS, PERSONALITIES, PASTURES, PASTURE_TIMES, PASTURE_WEATHERS, SHEEP_EXCHANGE_COST } = DATA;
     const activePasture = () => session.save.activePasture === 'orchard' ? 'orchard' : 'meadow';
@@ -85,7 +86,7 @@
     function clearChatter() {
       clearTimeout(chatterTimer);
       chatterEl?.remove();
-      chatterEl = chatterTimer = null;
+      chatterEl = chatterTimer = activeChatter = null;
     }
     function showAmbientChatter(chatter) {
       if (talking || !chatter?.text) return;
@@ -94,7 +95,10 @@
       const speaker = sheepMeta[chatter.actorId];
       const name = speaker ? game.Sheep.formatSheepShortName(speaker, session.save) : chatter.speakerName;
       const prefix = chatter.isConversation && name ? name + '：' : '';
-      chatterEl = node('div', chatter.icon + ' ' + prefix + chatter.text, 'mood-chatter mood-' + chatter.mood);
+      const fullText = chatter.icon + ' ' + prefix + chatter.text;
+      activeChatter = { actorId: chatter.actorId, text: fullText, x: chatter.x, y: chatter.y,
+        mood: chatter.mood, isConversation: Boolean(chatter.isConversation) };
+      chatterEl = node('div', fullText, 'mood-chatter mood-' + chatter.mood);
       if (chatter.isConversation) chatterEl.classList.add('mood-convo');
       chatterEl.setAttribute('aria-hidden', 'true');
       chatterEl.style.left = 'clamp(84px,' + chatter.x * 100 + '%,calc(100% - 84px))';
@@ -105,6 +109,7 @@
     function hideBubble() {
       clearTimeout(bubbleTimer);
       talking = null;
+      talkingQuote = '';
       bubble.hidden = true;
     }
     function pet(sheep, a, keyboard) {
@@ -137,6 +142,7 @@
         mood: moodId, targetName, sheepMeta, pastureTime: session.save.pastureTime,
         pastureWeather: session.save.pastureWeather, affection: session.save.sheepAffection?.[a.id] || 0
       }), sim.recentLines);
+      talkingQuote = moodDef.icon + ' ' + quote;
       const status = result.gained ? '好感 +' + result.gained : '摸头冷却中 · ' + Math.ceil(result.remainingMs/1000) + 's';
       bubble.replaceChildren(node('b', game.Sheep.formatSheepDisplayName(sheep, session.save) + '　❤️ ' + status), pill, node('span', quote),
         profile(sheep), details, pop);
@@ -559,6 +565,61 @@
         ctx.restore();
         if (!cleanView && actorViews.has(a.id)) pill(game.Sheep.formatSheepShortName(sheepMeta[a.id], session.save), ax, ay, 11 * scale);
       }
+      function drawSpeechBubble(text, cx, bottomY, isConvo) {
+        const lines = Pasture.wrapCanvasText(text, 14);
+        if (!lines.length) return;
+        const size = 11 * scale;
+        ctx.font = 'bold ' + size + 'px system-ui, sans-serif';
+        const lineH = size * 1.38;
+        const padX = size * 0.9, padY = size * 0.62;
+        const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width));
+        const bw = Math.min(w - 16 * scale, maxLineW + padX * 2);
+        const bh = lines.length * lineH + padY * 2;
+        const tail = 6 * scale;
+        const left = Math.max(8 * scale, Math.min(w - bw - 8 * scale, cx - bw / 2));
+        const top = Math.max(8 * scale, bottomY - bh - tail);
+        const tipX = Math.max(left + 12 * scale, Math.min(left + bw - 12 * scale, cx));
+        ctx.beginPath();
+        ctx.roundRect(left, top, bw, bh, 12 * scale);
+        ctx.fillStyle = isConvo ? 'rgba(255, 249, 232, 0.96)' : 'rgba(255, 253, 245, 0.94)';
+        ctx.fill();
+        ctx.strokeStyle = isConvo ? '#e5b864' : '#dbe6c7';
+        ctx.lineWidth = 1.4 * scale;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(tipX - 5 * scale, top + bh - 1);
+        ctx.lineTo(tipX, top + bh + tail);
+        ctx.lineTo(tipX + 5 * scale, top + bh - 1);
+        ctx.closePath();
+        ctx.fillStyle = isConvo ? 'rgba(255, 249, 232, 0.96)' : 'rgba(255, 253, 245, 0.94)';
+        ctx.fill();
+        ctx.strokeStyle = isConvo ? '#e5b864' : '#dbe6c7';
+        ctx.beginPath();
+        ctx.moveTo(tipX - 5 * scale, top + bh);
+        ctx.lineTo(tipX, top + bh + tail);
+        ctx.lineTo(tipX + 5 * scale, top + bh);
+        ctx.stroke();
+        ctx.fillStyle = isConvo ? '#5b3c14' : '#365338';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        lines.forEach((line, i) => ctx.fillText(line, left + bw / 2, top + padY + lineH * (i + 0.5)));
+      }
+      if (!cleanView) {
+        const bubbleTarget = activeChatter ? {
+          actorId: activeChatter.actorId, text: activeChatter.text, isConvo: activeChatter.isConversation
+        } : (talking && talkingQuote && actorViews.has(talking.id) ? {
+          actorId: talking.id, text: talkingQuote, isConvo: false
+        } : null);
+        if (bubbleTarget) {
+          const actor = sim.actors.find(a => a.id === bubbleTarget.actorId);
+          const view = actorViews.get(bubbleTarget.actorId);
+          if (actor && view) {
+            const pScale = Pasture.perspectiveScale(actor.y);
+            const dh = view.el.offsetHeight / height * h * pScale;
+            drawSpeechBubble(bubbleTarget.text, actor.x * w, actor.y * h - dh - 4 * scale, bubbleTarget.isConvo);
+          }
+        }
+      }
       const pastureName = PASTURES.find(p => p.id === activePasture())?.name || '晴晴牧场';
       pill('🐑 小羊三消 · ' + pastureName, w - 12 * scale, h - 34 * scale, 12 * scale, true);
 
@@ -613,6 +674,14 @@
       $('fsTime').title = '昼夜：' + tDef.name;
       $('fsWeather').textContent = wDef.icon;
       $('fsWeather').title = '天气：' + wDef.name;
+      const otherPasture = PASTURES.find(p => p.id !== pId);
+      const canSwitchPasture = Boolean(otherPasture && session.save.unlockedLevel >= otherPasture.unlockLevel);
+      $('fsPasture').hidden = !canSwitchPasture;
+      if (canSwitchPasture) {
+        $('fsPasture').textContent = otherPasture.icon;
+        $('fsPasture').title = '切到' + otherPasture.name;
+        $('fsPasture').setAttribute('aria-label', '切到' + otherPasture.name);
+      }
       $('pastureSwitch').replaceChildren(...PASTURES.map(p => {
         const unlocked = session.save.unlockedLevel >= p.unlockLevel;
         const btn = button(unlocked ? p.icon + ' ' + p.name : '🔒 ' + p.name, () => {
@@ -705,6 +774,15 @@
       setCleanView(!cleanView);
       audio.select();
       toast(cleanView ? '已隐藏名牌与羊毛气泡' : '已恢复显示名牌与气泡');
+    };
+    $('fsPasture').onclick = () => {
+      const pId = activePasture();
+      const next = PASTURES.find(p => p.id !== pId);
+      if (!next || session.save.unlockedLevel < next.unlockLevel) return;
+      session.save = store.setActivePasture(next.id);
+      audio.select();
+      renderStage();
+      toast('已切换至 ' + next.icon + ' ' + next.name);
     };
     $('fsTime').onclick = () => $('timeToggle').click();
     $('fsWeather').onclick = () => $('weatherToggle').click();

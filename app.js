@@ -31,16 +31,33 @@
   let selectedChapter = 1, selectedLevelId = 1;
   let save = store.load();
   const soundButtons = [$('soundHome'), $('soundPlay')];
+  const bgmButtons = [$('bgmHome'), $('bgmPlay')];
+  const burstPalette = {
+    leaf: '#74c655', apple: '#ff7066', bell: '#f4b93b', yarn: '#b584f6',
+    star: '#59b8ff', berry: '#ff7aa8', rainbow: '#ffcf56'
+  };
   function syncSound() {
     audio.setMuted(save.soundMuted);
+    const bgmOn = save.bgmEnabled !== false;
+    audio.setBgmEnabled(bgmOn);
     for (const btn of soundButtons) {
       btn.textContent = save.soundMuted ? '🔇' : '🔊';
       btn.title = save.soundMuted ? '开启音效' : '关闭音效';
       btn.setAttribute('aria-pressed', String(save.soundMuted));
     }
+    for (const btn of bgmButtons) {
+      btn.setAttribute('aria-pressed', String(bgmOn));
+      btn.classList.toggle('muted-bgm', !bgmOn || save.soundMuted);
+      btn.title = bgmOn ? '关闭音乐盒 BGM' : '开启音乐盒 BGM';
+    }
   }
   for (const btn of soundButtons) btn.onclick = () => {
     save = store.setSoundMuted(!audio.isMuted());
+    syncSound();
+    audio.select();
+  };
+  for (const btn of bgmButtons) btn.onclick = () => {
+    save = store.setBgmEnabled(!(save.bgmEnabled !== false));
     syncSound();
     audio.select();
   };
@@ -1003,8 +1020,41 @@
     harvestGreeting = true;
     const starRow = stars(n);
     starRow.classList.add('star-pop');
-    const content = [starRow];
+    const content = [];
     if (complete) {
+      const stageWrap = node('div', '', 'victory-stage');
+      const hero = node('div', '', 'victory-sheep-hop');
+      hero.append(companion ? avatar(companion) : illustrated(DATA.ART.brandSheep, '🐑', 'avatar'),
+        node('span', '✨', 'victory-spark left'), node('span', '🎉', 'victory-spark right'));
+      const staged = node('div', '', 'stars staged-stars');
+      staged.setAttribute('aria-label', n + ' 星');
+      for (let i = 0; i < 3; i++) {
+        const sEl = node('span', '★', 'star-slot' + (i < n ? ' earned' : ''));
+        sEl.style.setProperty('--i', String(i));
+        staged.append(sEl);
+      }
+      const tally = node('div', '', 'score-tally');
+      const finalEl = node('strong', String(score), 'tally-final');
+      finalEl.dataset.finalScore = String(finalScore);
+      const line = node('small', '基础与加成 ' + score + ' · 剩余 ' + moves + ' 步 × ' + SCORING.moveBonus + ' = +' + moveBonusTotal);
+      const totalLine = node('div', '最终得分 ');
+      totalLine.append(finalEl);
+      tally.append(line, totalLine);
+      stageWrap.append(hero, staged, tally);
+      content.push(stageWrap);
+      if (motion.matches || moveBonusTotal === 0) {
+        finalEl.textContent = String(finalScore);
+      } else {
+        const started = Date.now(), dur = 520;
+        const tallyTimer = setInterval(() => {
+          const t = Math.min(1, (Date.now() - started) / dur);
+          finalEl.textContent = String(Math.round(score + (finalScore - score) * (1 - Math.pow(1 - t, 3))));
+          if (t >= 1 || !modal.open) {
+            clearInterval(tallyTimer);
+            finalEl.textContent = String(finalScore);
+          }
+        }, 28);
+      }
       const coins = ECONOMY.levelWinCoins[n];
       save = store.addCoins(coins);
       content.push(node('p', '获得 🪙 +' + coins, 'reward'));
@@ -1016,6 +1066,7 @@
       content.push(node('p', '任务达成！基础分 ' + baseScore + (bonus ? ' + 牧场与伙伴加成 ' + bonus : '') + ' + 剩余 ' + moves +
         ' 步奖励 +' + moveBonusTotal + ' = 总分 ' + finalScore, 'breakdown'));
     } else {
+      content.push(starRow);
       for (const g of goalProgress) {
         const missing = g.target - g.current;
         if (missing > 0) content.push(node('p', '还差 ' + missing +
@@ -1572,10 +1623,22 @@
       ring.style.width = (2*p.radius + 1)*pitch + 'px';
     }
     for (const p of step.rainbows) place(p, 'burst spectrum');
+    const perCell = step.cleared.length > 16 ? 2 : 4;
     for (const p of step.cleared) {
       if (step.rainbows.length) {
         const flare = place(p, 'spark');
         flare.style.setProperty('--angle', (p.row * 49 + p.col * 31) + 'deg');
+      }
+      const tile = step.before[p.row]?.[p.col];
+      const color = burstPalette[tile?.type] || '#ffd966';
+      for (let i = 0; i < perCell; i++) {
+        const angle = ((p.row * 37 + p.col * 17 + i * (360 / perCell)) * Math.PI) / 180;
+        const dist = (18 + ((p.row + p.col + i) % 3) * 8) * (pitch / 48 || 1);
+        const dot = place(p, 'tile-particle');
+        dot.style.setProperty('--dx', Math.round(Math.cos(angle) * dist) + 'px');
+        dot.style.setProperty('--dy', Math.round(Math.sin(angle) * dist - 6) + 'px');
+        dot.style.setProperty('--rot', ((i * 55) % 180) + 'deg');
+        dot.style.setProperty('--p-color', color);
       }
       piece(p).animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' },
         { transform: 'scale(.3)', opacity: 0 }], { duration: 200, fill: 'forwards' });

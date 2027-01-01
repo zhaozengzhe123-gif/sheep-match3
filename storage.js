@@ -12,7 +12,7 @@
     boosters: { hammer: game.DATA.BOOSTERS.hammer.starter, extraMoves: game.DATA.BOOSTERS.extraMoves.starter },
     dailyQuests: freshDaily(nowMs),
     sheepRecords: {}, stats: { wolfDefends: 0, wolfRescues: 0, maxCombo: 0, levelsCleared: 0 },
-    soundMuted: false, shopRotation: null, shepherdVisit: null, shepherdCooldown: 0,
+    soundMuted: false, bgmEnabled: true, shopRotation: null, shepherdVisit: null, shepherdCooldown: 0,
     coins: 0, wool: 0, sheepAffection: {}, petCooldownAt: {}, woolReadyAt: {}, decorOwned: [], decorPlaced: [],
     decorPlacedByPasture: { meadow: [], orchard: [] }, activePasture: 'meadow', pastureTime: 'morning', pastureWeather: 'clear',
     claimedMilestones: [], starterSheepClaimed: false,
@@ -144,6 +144,7 @@
         purchasedIds: [...new Set(visit.purchasedIds.filter(id => ids.has(id)))] };
     }
     out.soundMuted = raw.soundMuted === true;
+    out.bgmEnabled = raw.bgmEnabled !== false;
     const max = game.DATA.LEVELS.length;
     if (natural(raw.unlockedLevel)) out.unlockedLevel = Math.max(1, Math.min(max, raw.unlockedLevel));
     if (natural(raw.bonusPoints)) out.bonusPoints = raw.bonusPoints;
@@ -362,6 +363,9 @@
     }
     function setSoundMuted(muted) {
       return save({ ...load(), soundMuted: Boolean(muted) });
+    }
+    function setBgmEnabled(enabled) {
+      return save({ ...load(), bgmEnabled: Boolean(enabled) });
     }
     function addBonusPoints(points) {
       const data = load();
@@ -664,7 +668,7 @@
     return { claimStarterSheep, updateOnboarding, claimOnboardingReward,
       setSheepNickname, recordSheepBattle, recordMaxCombo,
       consumeBooster, getDailyStatus, claimDailyQuest, claimDailyBonus, exportSaveCode, importSaveCode,
-      load, save, setSoundMuted, reset: () => save(fresh(now())), recordLevelResult, unlockSheep, addBonusPoints,
+      load, save, setSoundMuted, setBgmEnabled, reset: () => save(fresh(now())), recordLevelResult, unlockSheep, addBonusPoints,
       addCoins, addWool, petSheep, addAffection, collectAllWool, collectWool, markAllWoolReady, buyDecoration, placeDecoration, removeDecoration,
       ensureShopRotation, refreshShopManual, forceRefreshShop, spawnShepherdVisit, clearShepherdVisit,
       tickShepherdCooldown, buyShepherdOffer,

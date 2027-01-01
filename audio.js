@@ -1,35 +1,95 @@
 (() => {
   const game = globalThis.SheepMatch3 = globalThis.SheepMatch3 || {};
-  let context, master, muted = false, interacted = false;
+  let context, master, bgmGain, bgmTimer = null, bgmStep = 0;
+  let muted = false, bgmEnabled = true, interacted = false;
   const notes = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
+  const bgmMelody = [523.25, 659.25, 783.99, 659.25, 880, 783.99, 659.25, 587.33,
+    523.25, 587.33, 659.25, 783.99, 880, 1046.5, 880, 783.99];
+  const bgmBass = [261.63, 349.23, 293.66, 392.0];
+
+  function musicBoxNote(hz, duration, volume, wave = 'sine') {
+    if (muted || !bgmEnabled || !context || !bgmGain) return;
+    try {
+      const start = context.currentTime;
+      const osc = context.createOscillator(), env = context.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(hz, start);
+      env.gain.setValueAtTime(0, start);
+      env.gain.linearRampToValueAtTime(volume, start + 0.014);
+      env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      osc.connect(env);
+      env.connect(bgmGain);
+      osc.start(start);
+      osc.stop(start + duration + 0.02);
+    } catch { /* Keep gameplay independent of device support. */ }
+  }
+  function stopBgm() {
+    if (bgmTimer !== null) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+  function tickBgm() {
+    if (muted || !bgmEnabled || !context || globalThis.document?.hidden || context.state !== 'running') {
+      stopBgm();
+      return;
+    }
+    const i = bgmStep % bgmMelody.length;
+    const hz = bgmMelody[i];
+    musicBoxNote(hz, 0.92, 0.28, 'sine');
+    musicBoxNote(hz * 2, 0.36, 0.07, 'triangle');
+    if (i % 4 === 0) musicBoxNote(bgmBass[(i / 4) % bgmBass.length], 1.65, 0.16, 'triangle');
+    bgmStep++;
+  }
+  function syncBgm() {
+    if (bgmEnabled && !muted && interacted && context && !globalThis.document?.hidden) {
+      if (bgmTimer === null) bgmTimer = setInterval(tickBgm, 540);
+    } else stopBgm();
+  }
 
   function unlock() {
     interacted = true;
-    if (muted) return;
+    if (muted && !bgmEnabled) return;
     try {
-      if (!context) {
+      if (!context && !muted) {
         const Context = window.AudioContext || window.webkitAudioContext;
         if (!Context) return;
         const ctx = new Context();
         const output = ctx.createGain();
         output.gain.value = 0.14;
         output.connect(ctx.destination);
+        const music = ctx.createGain();
+        music.gain.value = 0.24;
+        music.connect(output);
         context = ctx;
         master = output;
+        bgmGain = music;
       }
-      if (context.state === 'suspended' || context.state === 'interrupted') context.resume().catch(() => {});
+      if (context && !muted && (context.state === 'suspended' || context.state === 'interrupted')) {
+        context.resume().then(syncBgm).catch(() => {});
+      }
+      syncBgm();
     } catch { /* Sound is optional. */ }
   }
   for (const event of ['pointerdown', 'keydown', 'click']) {
     globalThis.addEventListener?.(event, unlock, { capture: true, passive: true });
   }
+  globalThis.document?.addEventListener?.('visibilitychange', syncBgm);
 
   function setMuted(value) {
     muted = Boolean(value);
     try {
-      if (!muted && interacted && context?.state !== 'running') unlock();
+      if (!muted && interacted && (!context || context.state !== 'running')) unlock();
       if (master) master.gain.value = muted ? 0 : 0.14;
+      syncBgm();
     } catch { /* Device disconnected. */ }
+  }
+  function setBgmEnabled(value) {
+    bgmEnabled = Boolean(value);
+    try {
+      if (bgmEnabled && !muted && interacted && (!context || context.state !== 'running')) unlock();
+      syncBgm();
+    } catch { /* Sound is optional. */ }
   }
 
   // Each voice has its own attack, pitch glide and release.
@@ -55,6 +115,7 @@
   }
   game.Audio = {
     setMuted, isMuted: () => muted,
+    setBgmEnabled, isBgmEnabled: () => bgmEnabled, isBgmPlaying: () => bgmTimer !== null,
     select() { tone(560, 0.085, 0, 270); },
     woolCollect() { tone(490, 0.12, 0, 810); chime([880, 1175], 0.065, 0.28); },
     decorPlace() { tone(320, 0.14, 0, 145, 0.47, 'triangle'); tone(1047, 0.36, 0.08, 1175, 0.25); },

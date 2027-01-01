@@ -670,7 +670,33 @@
     }
     return { actors, fx, chatter };
   }
-  game.Pasture = { computeCoverRect, pickNonRepeatingLine, buildDialoguePool, pickConversation,
+  function wrapCanvasText(text, maxUnits = 13) {
+    const chars = [...String(text ?? '').replace(/\s+/g, ' ').trim()];
+    if (!chars.length) return [];
+    const lines = [];
+    let current = '', units = 0;
+    const widthOf = ch => ch.charCodeAt(0) <= 0x7f ? 0.55 : 1;
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const w = widthOf(ch);
+      if (units > 0 && units + w > maxUnits) {
+        if (lines.length === 2) {
+          const glyphs = [...current];
+          lines.push((glyphs.length > 1 ? glyphs.slice(0, -1).join('') : current) + '…');
+          return lines;
+        }
+        lines.push(current);
+        current = ch;
+        units = w;
+      } else {
+        current += ch;
+        units += w;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
+  }
+  game.Pasture = { computeCoverRect, wrapCanvasText, pickNonRepeatingLine, buildDialoguePool, pickConversation,
     resolveSheepMood, formatMoodLine, triggerRescueCelebration,
     isInWolfZone, avoidWolfPoint, enterReturningActor, createWolfActor, stepWolf, createShepherdActor, greetShepherd, stepShepherd,
     getAffectionTier, perspectiveScale, checkDecorOverlap, findOpenDecorSpot,

@@ -162,6 +162,7 @@ for name, methods in {
 }.items():
     check(all(re.search(r"\bfunction\s+" + method + r"\s*\(|\bconst\s+" + method + r"\s*=", files[name])
               for method in methods.split()), name + " logic entry points")
+check("wrapCanvasText" in files["pasture.js"] and "setBgmEnabled" in files["storage.js"], "M26 pure helpers and BGM store API")
 check("reset:" in files["storage.js"] and "sheep-match3.v1" in files["storage.js"], "reset and v1 save key")
 runtime = "\n".join(files[name] for name in scripts + ["index.html", "style.css"])
 check(not re.search(r"new\s+Audio\b|<audio\b|\blog[-_ ]?in\b|\bsign[-_ ]?in\b|登录|\.(mp3|wav|ogg)\b",
@@ -180,6 +181,13 @@ check(all(token in audio for token in ("game.Audio =", "window.AudioContext", "w
 check("soundMuted: false" in files["storage.js"] and "setSoundMuted" in files["storage.js"]
       and "store.setSoundMuted(" in files["app.js"] and "audio.setMuted(" in files["app.js"],
       "persistent mute control")
+check(all(token in audio for token in ("setBgmEnabled", "isBgmEnabled", "isBgmPlaying", "bgmGain", "musicBoxNote"))
+      and "bgmEnabled: true" in files["storage.js"] and "raw.bgmEnabled !== false" in files["storage.js"]
+      and all(token in app for token in ("bgmHome", "bgmPlay", "store.setBgmEnabled(", "audio.setBgmEnabled(")),
+      "M26 synthesized music-box BGM toggle and persistence")
+check(all(token in app for token in ("tile-particle", "burstPalette", "victory-stage", "staged-stars", "score-tally", "tally-final"))
+      and all(token in files["style.css"] for token in (".tile-particle", "tileParticleBurst", ".victory-stage", ".staged-stars", ".score-tally")),
+      "M26 tile burst particles and staged victory celebration")
 art = data["ART"]
 portraits = {s["id"]: s["avatarUrl"] for s in catalog}
 icons = {t["id"]: t["iconUrl"] for t in tiles}
@@ -293,9 +301,19 @@ for url in urls:
         check(valid_png(url, size), f"PNG header and dimensions {url}")
 check(all('id="' + name + '"' in files["index.html"] for name in ("homeView", "playView", "grid", "modal")),
       "home and play views")
+manifest_path = ROOT / "manifest.webmanifest"
+manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
+check(manifest.get("display") == "standalone" and manifest.get("short_name") and
+      all(valid_png(ic["src"], tuple(int(v) for v in ic["sizes"].split("x"))) for ic in manifest.get("icons", [])) and
+      len(manifest.get("icons", [])) == 2 and
+      all(tag in files["index.html"] for tag in ('rel="manifest"', 'name="theme-color"', 'rel="apple-touch-icon"')),
+      "M26 PWA manifest, meta tags and app icons")
 ids = re.findall(r'\bid="([^"]+)"', files["index.html"])
 refs = set(re.findall(r"\$\('([^']+)'\)", ui))
 check(len(ids) == len(set(ids)) and refs <= set(ids), "unique markup IDs and resolved UI references")
+check(all(token in view for token in ("activeChatter", "talkingQuote", "drawSpeechBubble", "Pasture.wrapCanvasText(", "fsPasture"))
+      and "fsPasture" in refs,
+      "M26 postcard speech bubbles and fullscreen pasture switch")
 check([ch.get("bgUrl") for ch in data["CHAPTERS"]] == [art["mapMeadow"], art["mapOrchard"]] and
       [level["mapPos"] for level in levels] == [[16,78],[49,77],[78,63],[72,42],[64,24],[22,36],
                                               [26,76],[51,83],[74,72],[72,38],[54,25],[24,41]] and
@@ -516,6 +534,8 @@ check(".mood-chatter.mood-convo" in files["style.css"] and
 check(all(t in selftest for t in ("P.createWolfActor(", "P.stepWolf(", "hasWolf: true",
       "JSON.stringify(wolf)", "visitor.tx-wolf.x", "D.ART.wolfPasture", "C.defendBonusRescueChances === 5",
       "a.state === 'sit'", "5 → 0 → 5 → 5 → 4 → 0")), "M18 stationary wolf, separation and rescue refresh cases")
+check(all(t in selftest for t in ("M26 音乐盒 BGM 开关持久化", "M26 明信片气泡换行", "P.wrapCanvasText(", "store.setBgmEnabled(")),
+      "M26 BGM and postcard wrap regression cases")
 parser.feed(selftest)
 external = [t for t in parser.tags if "src" in t]
 check([t["src"] for t in external] == ["../" + s for s in scripts] and

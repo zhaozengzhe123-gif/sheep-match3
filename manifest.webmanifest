@@ -1,0 +1,15 @@
+{
+  "name": "小羊三消 · 晴晴牧场",
+  "short_name": "晴晴牧场",
+  "description": "治愈系水彩绘本风小羊三消与互动牧场",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f7ea",
+  "theme_color": "#7eb86a",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

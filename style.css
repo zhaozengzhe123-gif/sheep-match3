@@ -576,12 +576,12 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   #pastureActions button { padding: 7px; font-size: 12px }
 }
 @media (max-width: 380px) {
-  .account { gap: 4px }
+  .account { gap: 3px }
   #album, #dailyBtn { padding: 6px 5px; font-size: 11px }
-  #soundHome { padding: 5px; min-width: 27px }
-  .account .counter { font-size: 11px; padding-inline: 3px }
-  .account .counter b { font-size: 12px }
-  .counter { padding: 5px 4px }
+  #soundHome, #bgmHome { padding: 5px 4px; min-width: 26px; font-size: 12px }
+  .account .counter { font-size: 10px; padding-inline: 3px }
+  .account .counter b { font-size: 11px }
+  .counter { padding: 5px 3px }
   .shop-row { grid-template-columns: 42px 1fr auto }
   .shop-row .decor-visual { height: 42px }
 }
@@ -1438,4 +1438,43 @@ dialog.raid-fullscreen.raid-skip, .raid-skip *, .raid-skip *::before { animation
   @keyframes weatherDrift { from { top: -5% } 35% { translate: 13px 0 } 70% { translate: -10px 0 } to { top: 105% } }
   @keyframes drizzle { from { top: -5%; translate: 70px 0 } to { top: 105%; translate: -70px 0 } }
   @keyframes tumble { to { rotate: 360deg } }
+}
+
+/* M26: Music-box BGM toggle, tile burst particles and staged victory banner */
+#bgmHome.muted-bgm, #bgmPlay.muted-bgm { opacity: .48; filter: grayscale(.8) }
+.tile-particle {
+  position: absolute; width: 7px; height: 7px; border-radius: 50%;
+  margin: -3.5px 0 0 -3.5px; background: var(--p-color, #ffd966);
+  box-shadow: 0 0 0 1px #fff9; pointer-events: none;
+  animation: tileParticleBurst .38s ease-out forwards;
+}
+@keyframes tileParticleBurst {
+  0% { opacity: 1; transform: translate(0, 0) scale(1.05) rotate(0deg) }
+  100% { opacity: 0; transform: translate(var(--dx, 14px), var(--dy, -18px)) scale(.25) rotate(var(--rot, 90deg)) }
+}
+.victory-stage {
+  display: grid; justify-items: center; gap: 6px; padding: 10px 12px;
+  border-radius: 18px; background: linear-gradient(160deg, #fffdf0, #ffefc7);
+  border: 1.5px solid #efd08c; box-shadow: inset 0 1px #fff;
+}
+.victory-sheep-hop { position: relative; display: grid; place-items: center; width: 88px; height: 76px }
+.victory-sheep-hop .avatar, .victory-sheep-hop .avatar img { width: 72px; height: 72px; object-fit: contain }
+.victory-spark { position: absolute; top: 6px; font-size: 18px; pointer-events: none }
+.victory-spark.left { left: -2px }
+.victory-spark.right { right: -2px }
+.staged-stars { display: inline-flex; gap: 6px; font-size: 28px; line-height: 1; letter-spacing: 0 }
+.staged-stars .star-slot { color: #d8d9c9; display: inline-block }
+.staged-stars .star-slot.earned { color: #ffb82e; text-shadow: 0 2px 0 #d58e18, 0 0 10px #ffe285 }
+.score-tally { display: grid; justify-items: center; gap: 2px; font-size: 13px; color: #5f4725 }
+.score-tally small { font-size: 11px; color: #7c6036 }
+.tally-final { font-size: 20px; color: #2b6f47; font-variant-numeric: tabular-nums }
+@media (prefers-reduced-motion: no-preference) {
+  .victory-sheep-hop .avatar { animation: victoryHop .9s ease-in-out infinite }
+  .staged-stars .star-slot.earned { animation: starSlotPop .42s cubic-bezier(.22, 1.4, .36, 1) calc(var(--i, 0) * 160ms) backwards }
+  .victory-spark { animation: emoteFloat 1.5s ease-in-out infinite }
+  @keyframes victoryHop { 0%, 100% { transform: translateY(0) scale(1) } 45% { transform: translateY(-10px) scale(1.05, .96) } }
+  @keyframes starSlotPop { from { opacity: 0; transform: scale(.25) rotate(-18deg) } to { opacity: 1; transform: scale(1) rotate(0) } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile-particle { display: none }
 }

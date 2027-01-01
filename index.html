@@ -3,7 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#7eb86a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="晴晴牧场">
   <title>小羊三消 · 晴晴牧场</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
   <script defer src="data.js"></script>
   <script defer src="storage.js"></script>
@@ -26,6 +34,7 @@
       </h1>
       <div class="account">
         <button id="soundHome" aria-label="静音" aria-pressed="false">🔊</button>
+        <button id="bgmHome" aria-label="背景音乐" aria-pressed="true" title="关闭音乐盒 BGM">🎵</button>
         <span class="counter">🐑 <b id="count"></b></span>
         <span class="counter points" title="金币">🪙 <b id="coins"></b></span>
         <span class="counter yarn" title="羊毛"><span id="woolIcon" class="wool-icon" aria-hidden="true">🧶</span> <b id="woolCount"></b></span>
@@ -80,6 +89,7 @@
           <button id="pastureFullscreen" aria-label="全屏观赏牧场" aria-pressed="false" title="全屏观赏牧场">⛶</button>
         </div>
         <div id="fullscreenBar" role="toolbar" aria-label="全屏观赏工具栏" hidden>
+          <button id="fsPasture" aria-label="切换牧场" title="切换牧场" hidden></button>
           <button id="fsTime" aria-label="切换昼夜氛围" title="切换昼夜"></button>
           <button id="fsWeather" aria-label="切换牧场天气" title="切换天气"></button>
           <button id="fsClean" aria-label="隐藏名字与羊毛气泡" aria-pressed="false" title="隐藏/显示名字与气泡">🏷️</button>
@@ -160,6 +170,7 @@
       <div><h2 id="modeTitle"></h2><small id="mechanic"></small></div>
       <div class="play-tools">
         <button id="soundPlay" aria-label="静音" aria-pressed="false">🔊</button>
+        <button id="bgmPlay" aria-label="背景音乐" aria-pressed="true" title="关闭音乐盒 BGM">🎵</button>
         <button id="restart" aria-label="重新开始">↻<span> 重玩</span></button>
       </div>
     </header>
