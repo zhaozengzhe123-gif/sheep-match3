@@ -138,6 +138,8 @@
     visual.setAttribute('aria-label', labels[TILES.indexOf(tile)]);
     return visual;
   }
+  const crateVisual = () => illustrated(DATA.ART.tileCrate, '🍯', 'tile-visual crate-art');
+  const iceVisual = () => illustrated(DATA.ART.tileIce, '❄️', 'ice-art');
   function wolfAvatar(hurt = false) {
     return illustrated(hurt ? DATA.ART.wolfHurt : DATA.ART.wolfNormal, '🐺',
       hurt ? 'wolf-portrait wolf-hurt' : 'wolf-portrait');
@@ -1295,7 +1297,7 @@
     $('companionToggle').hidden = !companion;
     syncCompanionDesc();
     if (!companion) {
-      $('companionInfo').textContent = '未选择出战伙伴 · 回牧场放牧即可启用技能';
+      $('companionInfo').textContent = '未选伙伴';
       return;
     }
     const info = node('b', companion.name);
@@ -1307,13 +1309,19 @@
       bar.max = maxCharge;
       bar.value = charge;
       bar.setAttribute('aria-label', '伙伴能量');
-      $('companionInfo').append(bar, node('small', charge + '/' + maxCharge + ' · 剩' + (maxUses - uses) + '次', 'energy'));
+      $('companionInfo').append(bar, node('small', charge + '/' + maxCharge + ' · 剩' + (maxUses - uses), 'energy'));
+    } else {
+      const p = companion.skill.params || {};
+      const shortTag = skillRuntime.type === 'extra_moves' ? '+' + (p.moves || 1) + '步' :
+        skillRuntime.type === 'score_boost' ? '+' + Math.round((p.ratio || 0) * 100) + '%分' : '目标↑';
+      $('companionInfo').append(node('span', shortTag, 'passive-badge'));
     }
   }
   function hud() {
     renderCompanion();
     if (level.kind === 'practice') return;
     $('moves').textContent = moves;
+    $('moves').parentElement?.classList.toggle('moves-low', moves <= 5);
     if (level.kind !== 'level') {
       const icon = level.wolfIcon || '🐺', title = level.wolfTitle || '大灰狼';
       $('hpText').textContent = icon + ' ' + title + ' HP ' + hp + ' / ' + level.hp;
@@ -1355,10 +1363,16 @@
     currentSpawnBias = Sheep.mergeSpawnBias(pity, companion, goalProgress);
     $('pityBadge').hidden = !pity;
     $('goalBar').replaceChildren(...goalProgress.map(g => {
-      const done = g.current >= g.target;
+      const left = Math.max(0, g.target - g.current);
+      const done = left === 0;
       const chip = node('span', '', done ? 'goal done' : 'goal');
-      chip.append(g.type === 'mud' ? '泥潭' : g.type === 'crate' ? '🍯果筐' : g.type === 'ice' ? '🧊冰封' : tileVisual(TILES.find(t => t.id === g.tile)),
-        ' ' + g.current + '/' + g.target + (done ? ' ✓' : ''));
+      const goalName = g.type === 'mud' ? '泥潭' : g.type === 'crate' ? '蜜果筐' : g.type === 'ice' ? '霜雪冰封' : labels[TILES.findIndex(t => t.id === g.tile)];
+      chip.setAttribute('aria-label', goalName + ' ' + g.current + '/' + g.target);
+      chip.title = goalName + ' ' + g.current + '/' + g.target;
+      const icon = g.type === 'mud' ? node('i', '', 'mud-dot') :
+        g.type === 'crate' ? crateVisual() :
+        g.type === 'ice' ? iceVisual() : tileVisual(TILES.find(t => t.id === g.tile));
+      chip.append(icon, node('b', done ? '✓' : String(left)));
       return chip;
     }));
     const complete = engine.areGoalsComplete(goalProgress);
@@ -1399,8 +1413,7 @@
       }
       if (tile.crate > 0) {
         el.classList.add(tile.crate >= 2 ? 'crate2' : 'crate1');
-        el.textContent = '🍯';
-        el.append(node('i', String(tile.crate), 'layer-pip'));
+        el.append(crateVisual(), node('i', String(tile.crate), 'layer-pip'));
         el.setAttribute('aria-label', tile.crate + '层蜜果筐，旁边消除或小木锤击碎');
         return el;
       }
@@ -1411,7 +1424,7 @@
       if (tile.mud) el.classList.add(tile.mud >= 2 ? 'mud2' : 'mud1');
       if (tile.ice > 0) {
         el.classList.add(tile.ice >= 2 ? 'ice2' : 'ice1');
-        icon.append(node('i', tile.ice >= 2 ? '2' : '❄', 'ice-pip'));
+        icon.append(iceVisual(), node('i', tile.ice >= 2 ? '2' : '❄', 'ice-pip'));
       }
       el.setAttribute('aria-label', [labels[i], specialNames[tile.special],
         tile.mud ? tile.mud + '层泥潭' : '', tile.ice ? tile.ice + '层冰封' : ''].filter(Boolean).join(' '));
@@ -1435,8 +1448,10 @@
     if ($('boosterBar').hidden) return;
     for (const [id, btn] of [['hammer', $('useHammer')], ['extraMoves', $('useExtraMoves')]]) {
       const def = DATA.BOOSTERS[id], stock = save.boosters[id], used = boosterUses[id];
-      btn.textContent = def.icon + ' ' + def.name + (stock > 0 ? ' ×' + stock : ' ' + def.coins + '🪙 ' + def.wool + '🧶');
-      btn.title = def.desc + ' · 本局已用 ' + used + '/' + def.maxPerGame;
+      const prefix = def.icon + (id === 'extraMoves' ? ' +3' : '');
+      btn.textContent = prefix + (stock > 0 ? ' ×' + stock : ' ' + def.coins + '🪙');
+      btn.setAttribute('aria-label', def.name + (stock > 0 ? ' 剩余 ' + stock + ' 个' : ' ' + def.coins + ' 金币 ' + def.wool + ' 羊毛'));
+      btn.title = def.desc + (stock > 0 ? '' : '（消耗 ' + def.coins + '🪙 ' + def.wool + '🧶）') + ' · 本局已用 ' + used + '/' + def.maxPerGame;
       btn.disabled = state !== 'idle' || used >= def.maxPerGame ||
         (!stock && (save.coins < def.coins || save.wool < def.wool));
     }
@@ -1633,9 +1648,23 @@
     $('devPlay').hidden = !DATA.DEV_MODE || demo;
     pasture.exitFullscreen?.();
     $('homeView').hidden = true;
-    $('playView').hidden = false;
+    const playEl = $('playView');
+    playEl.hidden = false;
+    playEl.classList.remove('theme-meadow', 'theme-orchard', 'theme-forest', 'theme-starlight', 'theme-wolf');
+    if (normal) {
+      const ch = DATA.CHAPTERS.find(c => c.id === item.chapter) || DATA.CHAPTERS[0];
+      playEl.classList.add('theme-' + (ch?.theme || 'meadow'));
+      playEl.style.setProperty('--play-bg', ch?.bgUrl ? 'url("' + ch.bgUrl + '")' : 'none');
+    } else if (demo) {
+      playEl.classList.add('theme-meadow');
+      playEl.style.setProperty('--play-bg', 'url("' + DATA.ART.mapMeadow + '")');
+    } else {
+      playEl.classList.add('theme-wolf');
+      const ch = DATA.CHAPTERS.find(c => c.id === item.chapter) || DATA.CHAPTERS[DATA.CHAPTERS.length - 1];
+      playEl.style.setProperty('--play-bg', ch?.bgUrl ? 'url("' + ch.bgUrl + '")' : 'none');
+    }
     $('lessons').hidden = !demo;
-    $('playView').classList.toggle('practice-mode', demo);
+    playEl.classList.toggle('practice-mode', demo);
     $('restart').hidden = !normal && !demo;
     $('levelHud').hidden = $('track').hidden = !normal;
     clearTimeout(hitTimer);

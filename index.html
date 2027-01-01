@@ -173,12 +173,12 @@
   </section>
   <section id="playView" hidden>
     <header class="play-header">
-      <button id="back">← 返回牧场</button>
-      <div><h2 id="modeTitle"></h2><small id="mechanic"></small></div>
+      <button id="back" aria-label="返回牧场" title="返回牧场">←</button>
+      <div class="play-title-wrap"><h2 id="modeTitle"></h2><small id="mechanic"></small></div>
       <div class="play-tools">
-        <button id="soundPlay" aria-label="静音" aria-pressed="false">🔊</button>
+        <button id="soundPlay" aria-label="静音" aria-pressed="false" title="静音">🔊</button>
         <button id="bgmPlay" aria-label="背景音乐" aria-pressed="true" title="关闭音乐盒 BGM">🎵</button>
-        <button id="restart" aria-label="重新开始">↻<span> 重玩</span></button>
+        <button id="restart" aria-label="重新开始" title="重新开始">↻</button>
       </div>
     </header>
     <div id="lessons" hidden>
@@ -189,38 +189,46 @@
       </div>
       <p id="lessonTip"></p>
     </div>
-    <div class="hud">
-      <div id="levelHud">得分 <strong id="score"></strong></div>
-      <div id="target" hidden></div>
-      <div>剩余步数 <strong id="moves"></strong></div>
-    </div>
-    <div id="track"><div id="fill"></div><div id="marks"></div></div>
-    <div class="missions">
-      <div id="goalBar" aria-label="关卡目标" aria-live="polite" hidden></div>
-      <small id="pityBadge" hidden>🍀 牧场幸运加持</small>
-    </div>
-    <div id="combatHud" hidden>
-      <span id="wolfFace"></span>
-      <b id="hpText"></b>
-      <div class="hp-track"><div id="hpFill"></div></div>
-      <div id="wolfTraits" aria-live="polite" hidden></div>
-    </div>
-    <section id="companionBar" hidden>
-      <div id="companionInfo"></div>
-      <button id="useSkill" disabled hidden>释放技能</button>
-      <button id="companionToggle" aria-expanded="false" aria-label="伙伴技能说明" aria-controls="companionDesc">?</button>
-      <small id="companionDesc"></small>
+    <section class="hud-card">
+      <div class="hud">
+        <div class="moves-pill"><small>步数</small><strong id="moves"></strong></div>
+        <div class="hud-center">
+          <div class="missions">
+            <div id="goalBar" aria-label="关卡目标" aria-live="polite" hidden></div>
+            <small id="pityBadge" hidden>🍀 幸运加持</small>
+          </div>
+          <div id="target" hidden></div>
+        </div>
+        <div id="levelHud">
+          <span class="score-label">得分 <strong id="score"></strong></span>
+          <div id="track"><div id="fill"></div><div id="marks"></div></div>
+        </div>
+      </div>
+      <div id="combatHud" hidden>
+        <span id="wolfFace"></span>
+        <b id="hpText"></b>
+        <div class="hp-track"><div id="hpFill"></div></div>
+        <div id="wolfTraits" aria-live="polite" hidden></div>
+      </div>
     </section>
-    <div id="boosterBar" role="group" aria-label="闯关道具" hidden>
-      <button id="useHammer" class="booster-btn"></button>
-      <button id="useExtraMoves" class="booster-btn"></button>
-    </div>
     <div class="play">
       <div id="grid" aria-label="消除棋盘"></div>
       <div id="effects" aria-hidden="true"></div>
       <div id="toast" role="status" hidden></div>
     </div>
-    <footer><div id="turnReport" role="status"></div><span id="tip"></span></footer>
+    <section class="play-dock">
+      <section id="companionBar" hidden>
+        <div id="companionInfo"></div>
+        <button id="useSkill" disabled hidden>释放技能</button>
+        <button id="companionToggle" aria-expanded="false" aria-label="伙伴技能说明" aria-controls="companionDesc">?</button>
+        <small id="companionDesc"></small>
+      </section>
+      <div id="boosterBar" role="group" aria-label="闯关道具" hidden>
+        <button id="useHammer" class="booster-btn"></button>
+        <button id="useExtraMoves" class="booster-btn"></button>
+      </div>
+    </section>
+    <footer class="play-footer"><div id="turnReport" role="status"></div><span id="tip"></span></footer>
     <details id="devPlay" hidden>
       <summary>🛠️ 开发者快捷结算</summary>
       <button id="chargeSkill" hidden>一键充满技能</button>

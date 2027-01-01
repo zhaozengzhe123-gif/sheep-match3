@@ -223,6 +223,8 @@ check(art == {
           "wolfFlee": "assets/wolf/wolf-flee.png",
           "wolfWalkaway": "assets/wolf/wolf-walkaway.png",
           "wolfPasture": "assets/wolf/wolf-pasture.png",
+          "tileCrate": "assets/tiles/crate.png",
+          "tileIce": "assets/tiles/ice.png",
       } and
       portraits == {s["id"]: f"assets/sheep/{s['id']}.png" for s in catalog} and
       icons == {t["id"]: f"assets/tiles/{t['id']}.png" for t in tiles},
@@ -305,10 +307,11 @@ check([(d["id"], d["cost"]["coins"], d["cost"]["wool"]) for d in decor] ==
       "eight decorative props and prices")
 check({d["id"] for d in decor if d.get("ground")} == {"picnic","flower"}, "ground decoration layer")
 urls = dict.fromkeys([*art.values(), *portraits.values(), *icons.values(), *(d["imageUrl"] for d in decor)])
-check(len(urls) == 43 and all(urls), "43 distinct illustration paths")
+check(len(urls) == 45 and all(urls), "45 distinct illustration paths")
 dimensions = {art["mapMeadow"]: (960, 720), art["mapOrchard"]: (960, 720),
               art["mapForest"]: (960, 720), art["mapStarlight"]: (960, 720),
               art["forestBg"]: (1120, 960),
+              art["tileCrate"]: (160, 160), art["tileIce"]: (160, 160),
               art["wolfPaw"]: (384, 384), art["wolfLoom"]: (512, 512),
               art["wolfSmug"]: (512, 512), art["wolfPalms"]: (448, 448),
               art["wolfFlee"]: (512, 512), art["wolfWalkaway"]: (512, 512),
@@ -569,6 +572,11 @@ check(len(wolf["chapters"]) == 4 and [c["chapter"] for c in wolf["chapters"]] ==
           "M29 破笼双条件营救与破笼反噬伤害",
           "M29 狼王蓄力反击（2章泥/3章冰/4章回血混编）、特效打断与动态快照恢复")),
       "M29 four-chapter wolf evolution wiring and regression cases")
+check(art.get("tileCrate") == "assets/tiles/crate.png" and art.get("tileIce") == "assets/tiles/ice.png" and
+      all(t in files["style.css"] for t in (".hud-card", ".play-dock", "theme-starlight", "theme-wolf", "#playView::before", ".crate-art", ".ice-art")) and
+      all(t in files["index.html"] for t in ('class="hud-card"', 'class="play-dock"', 'class="moves-pill"')) and
+      "M30 水彩果筐/冰晶贴图、四章主题背景与对局控件完整" in selftest,
+      "M30 storybook play HUD, thumb dock, chapter themes and watercolor obstacles")
 parser.feed(selftest)
 external = [t for t in parser.tags if "src" in t]
 check([t["src"] for t in external] == ["../" + s for s in scripts] and

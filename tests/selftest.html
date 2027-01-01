@@ -2235,6 +2235,11 @@ addEventListener('DOMContentLoaded', () => {
     check(saved && saved.chapter === 4 && saved.board.length === 8 && saved.board[0].length === 9 &&
       saved.weakTile === 'berry' && saved.counterTurns === 2 && saved.shieldBroken === true);
   });
+  test('M30 水彩果筐/冰晶贴图、四章主题背景与对局控件完整', () => {
+    check(D.ART.tileCrate === 'assets/tiles/crate.png' && D.ART.tileIce === 'assets/tiles/ice.png');
+    check(D.CHAPTERS.length === 4 && D.CHAPTERS.every(ch => ch.theme && ch.bgUrl));
+    check(new Set(D.CHAPTERS.map(ch => ch.theme)).size === 4);
+  });
   const wolfStats = [];
   const bounds = {
     defense: { normal:[50,72], rare:[30,55], hidden:[15,40], empty:[55,78] },
