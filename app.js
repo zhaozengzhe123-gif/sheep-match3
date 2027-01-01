@@ -27,6 +27,7 @@
   let companion, pastureBonus, skillRuntime, initialMoves, baseScore;
   let boosterUses = { hammer: 0, extraMoves: 0 }, hammerArmed = false;
   let hintTimer, shakeTimer, resumeTimer;
+  let speechTimer, reactTimer, recentCheers = [], lowMovesCheered = false, portraitKey = '';
   const playArea = grid.parentElement;
   const percentText = ratio => Math.round(100 * ratio) + '%';
   let selectedChapter = 1, selectedLevelId = 1;
@@ -213,6 +214,7 @@
       harvestGreeting = false;
     }
     clearHint();
+    clearCompanionSpeech();
     modal.close();
     deselect();
     effects.replaceChildren();
@@ -1276,9 +1278,51 @@
       [button('再试一次', () => start(battle), 'primary'), backHome()]);
   }
 
+  function clearCompanionSpeech() {
+    clearTimeout(speechTimer);
+    clearTimeout(reactTimer);
+    const bubble = $('companionSpeech'), btn = $('companionPortrait');
+    bubble.hidden = true;
+    bubble.classList.remove('speech-skill', 'speech-warm');
+    btn.classList.remove('react-pat', 'react-cheer', 'react-skill');
+    btn.querySelectorAll('.portrait-emote').forEach(el => el.remove());
+  }
+  function speakCompanion(event, reaction = 'cheer', override = null) {
+    if (!level || level.kind === 'practice') return;
+    const msg = override || Sheep.pickCompanionCheer(companion, event, { skillRuntime, recentLines: recentCheers });
+    if (!msg) return;
+    recentCheers = [...recentCheers.slice(-2), msg.text];
+    const bubble = $('companionSpeech'), btn = $('companionPortrait');
+    clearTimeout(speechTimer);
+    bubble.textContent = msg.text;
+    bubble.classList.toggle('speech-skill', ['skillReady', 'skillCast', 'interrupt'].includes(event));
+    bubble.classList.toggle('speech-warm', ['tap', 'lowMoves', 'invalid'].includes(event));
+    bubble.hidden = false;
+    if (!motion.matches && msg.emote) {
+      btn.querySelectorAll('.portrait-emote').forEach(el => el.remove());
+      const emote = node('span', msg.emote, 'portrait-emote');
+      btn.append(emote);
+      setTimeout(() => emote.remove(), 900);
+    }
+    if (!motion.matches) {
+      clearTimeout(reactTimer);
+      btn.classList.remove('react-pat', 'react-cheer', 'react-skill');
+      void btn.offsetWidth;
+      btn.classList.add('react-' + reaction);
+      reactTimer = setTimeout(() => btn.classList.remove('react-pat', 'react-cheer', 'react-skill'), 520);
+    }
+    speechTimer = setTimeout(() => { bubble.hidden = true; }, event === 'skillReady' ? 4200 : 3200);
+  }
+  function triggerCompanionSkill() {
+    if (state !== 'idle' || !skillRuntime?.ready || !level || level.kind === 'practice') return;
+    const effect = Sheep.pickSkillTarget(board, companion.skill, goalProgress);
+    if (!effect) return;
+    speakCompanion('skillCast', 'skill');
+    attempt(null, null, effect);
+  }
   function syncCompanionDesc() {
     const collapsed = $('companionToggle').getAttribute('aria-expanded') !== 'true';
-    $('companionDesc').hidden = !companion || (mobile.matches && collapsed);
+    $('companionDesc').hidden = !companion || collapsed;
   }
   mobile.addEventListener?.('change', syncCompanionDesc);
   $('companionToggle').onclick = () => {
@@ -1286,36 +1330,97 @@
     toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
     syncCompanionDesc();
   };
+  $('companionPortrait').onclick = () => {
+    if (!level || level.kind === 'practice') return;
+    if (!companion) {
+      audio.select();
+      speakCompanion('tap', 'pat', { text: '回牧场选一只放牧小羊出战，它就会来给你加油哦～', emote: '🐑' });
+      return;
+    }
+    if (skillRuntime?.isActive && skillRuntime.ready) {
+      if (state === 'idle') return triggerCompanionSkill();
+      audio.sheepTap();
+      speakCompanion('skillReady', 'cheer');
+      return;
+    }
+    audio.sheepTap();
+    speakCompanion('tap', 'pat');
+  };
   function renderCompanion() {
     const demo = level.kind === 'practice';
-    const active = skillRuntime?.isActive;
+    const active = Boolean(skillRuntime?.isActive);
+    const ready = Boolean(active && skillRuntime?.ready);
     $('companionBar').hidden = demo;
-    $('useSkill').hidden = !active;
-    $('useSkill').disabled = state !== 'idle' || !skillRuntime?.ready;
+    $('useSkill').hidden = !active || !ready;
+    $('useSkill').disabled = state !== 'idle' || !ready;
+    $('useSkill').textContent = '释放';
     $('chargeSkill').hidden = !DATA.DEV_MODE || !active || skillRuntime.uses >= skillRuntime.maxUses;
     if (demo) return;
     $('companionToggle').hidden = !companion;
     syncCompanionDesc();
+    const btn = $('companionPortrait');
+    const nextKey = companion?.id || 'empty';
+    if (portraitKey !== nextKey) {
+      portraitKey = nextKey;
+      const crop = node('span', '', 'portrait-crop');
+      if (companion) {
+        const [fx = 50, fy = 38, scale = 1.45] = companion.portraitFocus || [];
+        crop.style.setProperty('--pf-x', (50 - fx) + '%');
+        crop.style.setProperty('--pf-y', (50 - fy) + '%');
+        crop.style.setProperty('--pf-s', String(scale));
+        if (companion.avatarUrl) {
+          const img = document.createElement('img');
+          img.src = companion.avatarUrl;
+          img.alt = '';
+          img.draggable = false;
+          img.onerror = () => { crop.textContent = companion.icon; };
+          crop.append(img);
+        } else {
+          crop.textContent = companion.icon;
+        }
+      } else {
+        crop.textContent = '🐑';
+      }
+      const badge = node('span', '点我✦', 'portrait-badge');
+      badge.hidden = true;
+      btn.replaceChildren(crop, badge);
+    }
+    const badge = btn.querySelector('.portrait-badge');
+    if (badge) badge.hidden = !ready;
+    const deg = active
+      ? (skillRuntime.uses >= skillRuntime.maxUses ? 0 : Math.round((skillRuntime.charge / Math.max(1, skillRuntime.maxCharge)) * 360))
+      : (companion ? 360 : 0);
+    btn.style.setProperty('--charge-deg', deg + 'deg');
+    btn.classList.toggle('is-active', active);
+    btn.classList.toggle('is-ready', ready);
+    btn.classList.toggle('is-passive', Boolean(companion && !active));
+    btn.classList.toggle('is-empty', !companion);
     if (!companion) {
-      $('companionInfo').textContent = '未选伙伴';
+      btn.setAttribute('aria-label', '未选择出战伙伴，点按查看提示');
+      btn.title = '点按查看如何选择出战伙伴';
+      $('companionInfo').replaceChildren(node('b', '未选伙伴'), node('small', '点头像查看提示', 'portrait-hint'));
       return;
     }
-    const info = node('b', companion.name);
+    const shortName = Sheep.formatSheepShortName(companion, save);
+    btn.setAttribute('aria-label', ready ? '点击释放 ' + skillRuntime.name : '点一点 ' + shortName + ' 互动加油');
+    btn.title = ready ? '点击释放 ' + skillRuntime.name + '（不耗步）' : '点一点 ' + shortName + ' 互动加油';
     $('companionDesc').textContent = skillRuntime.name + ' · ' + skillRuntime.desc;
-    $('companionInfo').replaceChildren(avatar(companion), info);
+    const nameEl = node('b', shortName);
+    const meta = node('div', '', 'companion-meta');
     if (active) {
       const { charge, maxCharge, uses, maxUses } = skillRuntime;
       const bar = node('progress', '', 'charge-meter');
       bar.max = maxCharge;
       bar.value = charge;
       bar.setAttribute('aria-label', '伙伴能量');
-      $('companionInfo').append(bar, node('small', charge + '/' + maxCharge + ' · 剩' + (maxUses - uses), 'energy'));
+      meta.append(bar, node('small', ready ? '已就绪 · 剩' + (maxUses - uses) : charge + '/' + maxCharge + ' · 剩' + (maxUses - uses), 'energy'));
     } else {
       const p = companion.skill.params || {};
       const shortTag = skillRuntime.type === 'extra_moves' ? '+' + (p.moves || 1) + '步' :
         skillRuntime.type === 'score_boost' ? '+' + Math.round((p.ratio || 0) * 100) + '%分' : '目标↑';
-      $('companionInfo').append(node('span', shortTag, 'passive-badge'));
+      meta.append(node('span', shortTag, 'passive-badge'), node('small', '点头像加油', 'portrait-hint'));
     }
+    $('companionInfo').replaceChildren(nameEl, meta);
   }
   function hud() {
     renderCompanion();
@@ -1509,8 +1614,9 @@
   }
   function clearHint() {
     clearTimeout(hintTimer);
-    if ($('useSkill').classList.contains('hint-skill')) {
+    if ($('useSkill').classList.contains('hint-skill') || $('companionPortrait').classList.contains('hint-skill')) {
       $('useSkill').classList.remove('hint-skill');
+      $('companionPortrait').classList.remove('hint-skill');
       $('tip').textContent = defaultTip;
     }
     grid.querySelectorAll('.hint-move').forEach(el => el.classList.remove('hint-move'));
@@ -1522,7 +1628,9 @@
       if (state !== 'idle' || pointer) return;
       if (skillRuntime?.ready) {
         $('useSkill').classList.add('hint-skill');
-        $('tip').textContent = '伙伴技能已就绪，点击「释放技能」不消耗步数！';
+        $('companionPortrait').classList.add('hint-skill');
+        $('tip').textContent = '伙伴技能已就绪，点按小羊头像即可释放（不消耗步数）！';
+        speakCompanion('skillReady', 'cheer');
       }
       const best = engine.pickHintMove(board, { kind: level.kind, movesLeft: moves, goalProgress,
         scoring: SCORING, wolfDamageFn: plan => {
@@ -1533,7 +1641,10 @@
             (plan.spawned.length > 0 || (plan.activated?.length || 0) > 0 || Boolean(plan.combo))) ? 180 : 0;
           return base + obstacleBonus + interruptBonus;
         } });
-      if (best) for (const p of [best.a,best.b]) cell(p).classList.add('hint-move');
+      if (best) {
+        for (const p of [best.a,best.b]) cell(p).classList.add('hint-move');
+        if (!skillRuntime?.ready && companion) speakCompanion('idle', 'pat');
+      }
     }, invalidStreak >= 2 ? 1800 : 5000);
   }
   document.addEventListener('pointerdown', scheduleHint, true);
@@ -1617,6 +1728,9 @@
     boosterUses = { hammer: 0, extraMoves: 0, ...snapshot?.boosterUses };
     hammerArmed = false;
     invalidStreak = 0;
+    recentCheers = [];
+    lowMovesCheered = false;
+    clearCompanionSpeech();
     $('companionToggle').setAttribute('aria-expanded', 'false');
     const normal = level.kind === 'level';
     const demo = level.kind === 'practice';
@@ -1702,7 +1816,9 @@
       cell({row:3,col:3}).classList.add('example');
     }
     setBusy(false);
-    $('playView').scrollIntoView({ block: 'nearest' });
+    if (!demo && companion) speakCompanion(normal ? 'start' : 'wolfStart', 'cheer');
+    playEl.scrollTop = 0;
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
   function animateSwap(a, b, valid) {
@@ -1842,8 +1958,11 @@
       $('combatHud').append(popup);
       setTimeout(() => popup.remove(), 800);
     }
+    const wasReady = Boolean(skillRuntime?.ready);
     skillRuntime = Sheep.chargeSkill(skillRuntime, step.cleared.length);
     hud();
+    if (!wasReady && skillRuntime?.ready) speakCompanion('skillReady', 'cheer');
+    else if (companion && (index >= 1 || step.rainbows.length || step.blasts.length || step.combo)) speakCompanion('combo', 'cheer');
     render(step.board);
     if (motion.matches) return total;
     const pitchX = grid.children[1].offsetLeft - grid.children[0].offsetLeft;
@@ -1909,11 +2028,7 @@
     $('toast').hidden = false;
     resumeTimer = setTimeout(() => { $('toast').hidden = true; }, 1800);
   }
-  $('useSkill').onclick = () => {
-    if (state !== 'idle' || !skillRuntime?.ready || !level || level.kind === 'practice') return;
-    const effect = Sheep.pickSkillTarget(board, companion.skill, goalProgress);
-    if (effect) attempt(null, null, effect);
-  };
+  $('useSkill').onclick = triggerCompanionSkill;
   async function attempt(a, b, effect = null) {
     if (state !== 'idle' || (!effect && (!board[b.row]?.[b.col] || board[b.row][b.col].blocked))) return;
     setBusy(true);
@@ -1932,6 +2047,7 @@
       audio.invalid();
       await animateSwap(a, b, false);
       $('turnReport').textContent = '这一步不能消除，再试试其他交换';
+      if (invalidStreak >= 2 && companion) speakCompanion('invalid', 'pat');
       for (const p of [a,b]) {
         piece(p).getAnimations().forEach(anim => anim.cancel());
         piece(p).style.zIndex = '';
@@ -1978,6 +2094,7 @@
         $('toast').textContent = '💥 护盾击破！伤害 +35%';
         $('toast').hidden = false;
         resumeTimer = setTimeout(() => { $('toast').hidden = true; }, 1300);
+        if (companion) speakCompanion('interrupt', 'cheer');
       }
       if (turn.interrupted) {
         audio.skill();
@@ -1986,6 +2103,7 @@
         $('combatHud').append(popup);
         setTimeout(() => popup.remove(), 900);
         $('turnReport').textContent = '⚡ 特效/连消打断狼爪反击！额外造成 ' + turn.interruptDamage + ' 伤害';
+        if (companion) speakCompanion('interrupt', 'cheer');
         hud();
         await wait(motion.matches ? 80 : 420);
       } else if (turn.countered) {
@@ -2019,6 +2137,10 @@
       if (!motion.matches) grid.animate([{ opacity: .25 }, { opacity: 1 }], 350);
       await wait(1000);
       $('toast').hidden = true;
+    }
+    if (level.kind !== 'practice' && companion && moves > 0 && moves <= 5 && !lowMovesCheered) {
+      lowMovesCheered = true;
+      speakCompanion('lowMoves', 'cheer');
     }
     setBusy(false);
   }
@@ -2211,6 +2333,7 @@
         save = store.saveActiveBattle({ ...save.activeBattle, skillCharge: skillRuntime.charge });
       }
       scheduleHint();
+      speakCompanion('skillReady', 'cheer');
     });
   }
   game.App = { get state() { return state; } };

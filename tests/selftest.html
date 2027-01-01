@@ -2240,6 +2240,34 @@ addEventListener('DOMContentLoaded', () => {
     check(D.CHAPTERS.length === 4 && D.CHAPTERS.every(ch => ch.theme && ch.bgUrl));
     check(new Set(D.CHAPTERS.map(ch => ch.theme)).size === 4);
   });
+  test('M31 参战小羊大头照取景、鼓励台词与去重逻辑', () => {
+    check(catalog.length === 12 && catalog.every(s =>
+      Array.isArray(s.portraitFocus) && s.portraitFocus.length === 3 &&
+      s.portraitFocus[0] >= 25 && s.portraitFocus[0] <= 75 &&
+      s.portraitFocus[1] >= 20 && s.portraitFocus[1] <= 60 &&
+      s.portraitFocus[2] >= 1.2 && s.portraitFocus[2] <= 2.0));
+    const cheers = D.COMPANION_CHEERS;
+    check(cheers && cheers.byEvent && cheers.byPersonality);
+    const events = ['start','wolfStart','combo','interrupt','skillReady','skillCast','lowMoves','invalid','idle','tap'];
+    const activeSheep = catalog.find(s => s.skill.type === 'clear_line');
+    const passiveSheep = catalog.find(s => s.skill.type === 'extra_moves');
+    check(activeSheep && passiveSheep);
+    const rt = H.createSkillRuntime(activeSheep);
+    for (const ev of events) {
+      const msg = H.pickCompanionCheer(activeSheep, ev, { skillRuntime: rt }, cheers, () => 0);
+      check(msg && msg.text && !msg.text.includes('{skill}') && !msg.text.includes('{left}') && msg.emote);
+    }
+    const charging = H.pickCompanionCheer(activeSheep, 'tap', { skillRuntime: { ...rt, charge: 5 } }, cheers, () => 0);
+    check(charging && charging.text.includes(String(rt.maxCharge - 5)) && !charging.text.includes('{left}'));
+    const exhausted = H.pickCompanionCheer(activeSheep, 'tap', { skillRuntime: { ...rt, uses: rt.maxUses } }, cheers, () => 0);
+    check(exhausted && exhausted.text.includes('用完'));
+    const castMsg = H.pickCompanionCheer(activeSheep, 'skillCast', { skillRuntime: rt }, cheers, () => 0);
+    check(castMsg && castMsg.text.includes(activeSheep.skill.name));
+    const first = H.pickCompanionCheer(passiveSheep, 'start', { recentLines: [] }, cheers, () => 0);
+    const second = H.pickCompanionCheer(passiveSheep, 'start', { recentLines: [first.text] }, cheers, () => 0);
+    check(first.text !== second.text);
+    check(H.pickCompanionCheer(null, 'tap') === null);
+  });
   const wolfStats = [];
   const bounds = {
     defense: { normal:[50,72], rare:[30,55], hidden:[15,40], empty:[55,78] },

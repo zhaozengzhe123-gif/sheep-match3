@@ -449,20 +449,86 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 
 .first-prize { font-size: 12px; margin-left: 5px; padding: 1px 5px }
 #companionBar {
-  flex: 1 1 auto; min-width: 0;
-  display: flex; justify-content: space-between; gap: 5px; align-items: center;
-  margin: 0; padding: 5px 8px; border-radius: 15px;
-  border: 1.5px solid #d5e1c8; background: rgba(255, 253, 245, 0.92);
-  box-shadow: 0 2px 8px #243b2a10;
+  position: relative; overflow: visible; flex: 1 1 auto; min-width: 0;
+  display: flex; justify-content: space-between; gap: 6px; align-items: center;
+  margin: 0; padding: 5px 8px; border-radius: 16px;
+  border: 1.5px solid #d5e1c8; background: rgba(255, 253, 245, 0.94);
+  box-shadow: 0 3px 10px #243b2a14;
 }
-#companionInfo { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: bold; min-width: 0; overflow: hidden }
-#companionInfo b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-#companionInfo .avatar { width: 28px; height: 28px; font-size: 18px; flex: 0 0 auto }
-#companionInfo small { display: block; font-size: 11px; font-weight: 500; line-height: 1.25; color: #4c6448 }
-#companionInfo .energy { color: #794d18; font-weight: bold; font-size: 10px }
+.companion-portrait {
+  --charge-deg: 360deg; --ring-color: #82b974;
+  position: relative; flex: 0 0 auto; width: 58px; height: 58px; margin: -14px 2px -4px -2px;
+  padding: 3px; border: 0; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--ring-color) var(--charge-deg), #e2e8d4 0);
+  box-shadow: 0 4px 12px #243b2a24; cursor: pointer; touch-action: manipulation;
+  transform-origin: center bottom;
+}
+.companion-portrait.is-active { --ring-color: #f0a836 }
+.companion-portrait.is-ready {
+  --ring-color: #ffbc2e;
+  box-shadow: 0 0 0 3px #ffe077aa, 0 6px 16px #d68e1e48;
+}
+.companion-portrait.is-empty { --ring-color: #c5cfb6; opacity: .88 }
+.portrait-crop {
+  display: grid; place-items: center; width: 100%; height: 100%;
+  border-radius: 50%; overflow: hidden; border: 2px solid #fffdf6;
+  background: radial-gradient(circle at 38% 28%, #fffef8, #f3ecce);
+  font-size: 28px; line-height: 1;
+}
+.portrait-crop img {
+  width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none;
+  transform: scale(var(--pf-s, 1.45)) translate(var(--pf-x, 0%), var(--pf-y, 0%));
+  transform-origin: center center;
+}
+.companion-portrait.is-ready ~ #companionInfo .charge-meter { display: none }
+.portrait-badge {
+  position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%);
+  padding: 1px 6px; border-radius: 99px; white-space: nowrap; pointer-events: none;
+  font-size: 9px; font-weight: 900; line-height: 1.3;
+  background: linear-gradient(135deg, #ffbe2e, #ff9924); color: #5b2e07;
+  border: 1px solid #fff8d9; box-shadow: 0 2px 5px #8a4b0b38; letter-spacing: .02em;
+}
+.portrait-emote {
+  position: absolute; top: -8px; right: -4px; font-size: 18px; line-height: 1;
+  pointer-events: none; filter: drop-shadow(0 2px 3px #233c2330);
+}
+.companion-speech {
+  position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 9; pointer-events: none;
+  max-width: min(260px, 74vw); width: max-content; padding: 6px 11px; border-radius: 14px;
+  background: #fffef4; color: #3a5438; border: 1.5px solid #d7e2c3;
+  font-size: 12px; font-weight: 700; line-height: 1.35;
+  box-shadow: 0 5px 14px #243b2a22;
+}
+.companion-speech::after {
+  content: ""; position: absolute; left: 22px; top: 100%;
+  border: 7px solid transparent; border-top-color: #fffef4;
+}
+.companion-speech.speech-skill {
+  background: linear-gradient(155deg, #fff9d6, #ffebb0);
+  border-color: #eebb56; color: #6b3f0b;
+}
+.companion-speech.speech-skill::after { border-top-color: #ffebb0 }
+.companion-speech.speech-warm {
+  background: linear-gradient(155deg, #fffdf4, #fff0e6);
+  border-color: #f0c9b2; color: #6f422b;
+}
+.companion-speech.speech-warm::after { border-top-color: #fff0e6 }
+#companionInfo {
+  display: grid; gap: 2px; align-content: center; flex: 1 1 auto; min-width: 0; overflow: hidden;
+  font-size: 12px; font-weight: bold;
+}
+#companionInfo b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2 }
+.companion-meta { display: flex; align-items: center; gap: 5px; min-width: 0 }
+#companionInfo small { display: block; font-size: 10px; font-weight: 600; line-height: 1.2; color: #567051; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#companionInfo .energy { color: #794d18; font-weight: 800; font-size: 10px }
 .passive-badge {
-  flex: 0 0 auto; padding: 2px 6px; border-radius: 99px; font-size: 10px; font-weight: 800;
+  flex: 0 0 auto; padding: 1px 6px; border-radius: 99px; font-size: 10px; font-weight: 800;
   background: #e4f3d6; color: #2b643b; border: 1px solid #c0d9ad; white-space: nowrap;
+}
+#companionToggle {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: 24px; height: 24px; min-width: 24px; border-radius: 50%;
+  padding: 0; box-shadow: none; font-size: 11px; line-height: 1;
 }
 #useSkill, #chargeSkill { font-size: 12px; padding: 5px 8px; white-space: nowrap }
 #chargeSkill { margin-top: 10px }
@@ -472,7 +538,20 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
 .tile.hint-move { outline: 3px solid #ffb223; outline-offset: -3px; z-index: 1 }
 @media (prefers-reduced-motion: no-preference) {
   .hint-move, #useSkill.hint-skill { animation: hintPulse 1.15s ease-in-out infinite }
+  .companion-portrait.is-ready { animation: portraitReadyPulse 1.4s ease-in-out infinite }
+  .companion-portrait.hint-skill { outline: 3px solid #fff39a; outline-offset: 2px }
+  .companion-portrait.react-pat { animation: portraitPat .42s ease-out }
+  .companion-portrait.react-cheer { animation: portraitCheer .48s cubic-bezier(.22, 1.4, .36, 1) }
+  .companion-portrait.react-skill { animation: portraitSkillCast .48s cubic-bezier(.2, 1.5, .32, 1) }
+  .portrait-emote { animation: portraitEmotePop .85s ease-out forwards }
+  .companion-speech { animation: speechPop .24s cubic-bezier(.22, 1.3, .36, 1) }
   @keyframes hintPulse { 50% { outline-color: #fff8a1; box-shadow: 0 0 10px #ffe058; transform: scale(.94) } }
+  @keyframes portraitReadyPulse { 50% { transform: scale(1.06); box-shadow: 0 0 0 5px #ffe285bb, 0 6px 18px #d68e1e66 } }
+  @keyframes portraitPat { 30% { transform: scale(1.08, .92) } 65% { transform: scale(.96, 1.05) } }
+  @keyframes portraitCheer { 35% { transform: translateY(-7px) rotate(-6deg) scale(1.06) } 70% { transform: translateY(-2px) rotate(5deg) } }
+  @keyframes portraitSkillCast { 30% { transform: scale(1.16) rotate(-4deg) } 65% { transform: scale(.95) rotate(3deg) } }
+  @keyframes portraitEmotePop { from { opacity: 0; transform: translateY(8px) scale(.5) } 30% { opacity: 1; transform: translateY(-4px) scale(1.15) } to { opacity: 0; transform: translateY(-20px) scale(.9) } }
+  @keyframes speechPop { from { opacity: 0; transform: translateY(6px) scale(.92) } }
   .play.shake { animation: shake 240ms ease-out }
   @keyframes shake {
     20% { transform: translate(-3px,1px) }
@@ -722,7 +801,7 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   @keyframes drift { 0% { transform: translate(-18px,8px) rotate(18deg) } 50% { transform: translate(18px,-13px) rotate(-15deg) } 100% { transform: translate(45px,14px) rotate(25deg) } }
 }
 
-#mobileNav, #quickPlay, #companionToggle { display: none }
+#mobileNav, #quickPlay { display: none }
 #companionBar { flex-wrap: wrap }
 #companionInfo { flex: 1; min-width: 0 }
 #companionDesc { flex-basis: 100%; line-height: 1.35; color: #475d40; font-size: 12px }
@@ -765,15 +844,17 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   .goal .tile-visual, .goal .ice-art { width: 17px; height: 17px }
   .goal b { font-size: 13px }
   #combatHud { margin: 4px 0 0 }
-  .play-dock { margin: 7px 2.5% 2px; gap: 5px }
-  #companionBar { margin: 0; padding: 4px 6px; gap: 4px; border-radius: 13px }
-  #companionInfo { font-size: 11px; gap: 4px }
-  #companionInfo .avatar { width: 24px; height: 24px; font-size: 15px }
+  .play-dock { margin: 9px 2.5% 2px; gap: 5px }
+  #companionBar { margin: 0; padding: 4px 6px; gap: 5px; border-radius: 14px }
+  .companion-portrait { width: 50px; height: 50px; margin: -11px 1px -3px -1px; padding: 2.5px }
+  .portrait-badge { font-size: 8.5px; padding: 0 5px }
+  .companion-speech { font-size: 11px; padding: 5px 9px; max-width: min(230px, 76vw) }
+  .companion-speech::after { left: 18px }
+  #companionInfo { font-size: 11px; gap: 1px }
   #companionInfo b, #companionInfo .energy { white-space: nowrap }
   #useSkill { padding: 4px 6px; font-size: 11px }
-  #companionToggle { display: block; width: 24px; height: 24px; min-width: 24px; border-radius: 50%; padding: 0; box-shadow: none; font-size: 11px }
-  #boosterBar { gap: 5px; margin: 0 }
-  .booster-btn { padding: 7px 7px; font-size: 11px; border-radius: 12px }
+  #boosterBar { gap: 4px; margin: 0 }
+  .booster-btn { padding: 7px 6px; font-size: 11px; border-radius: 12px }
   #playView:not(.practice-mode) .play { --board-max-h: max(300px, calc(100dvh - 246px)); width: min(95%, calc(var(--board-max-h) * var(--cols) / var(--rows))) }
   #playView.practice-mode .play { --board-max-h: max(304px, calc(100dvh - 226px)); width: min(95%, calc(var(--board-max-h) * var(--cols) / var(--rows))) }
   #grid { padding: 6px 6px 9px; gap: 3px }

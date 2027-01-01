@@ -165,7 +165,7 @@ for name, methods in {
     "sheep.js": "sanitizeNickname formatSheepDisplayName formatSheepShortName computeCompanionDays buildSheepProfile computePastureStats "
                 "pickStarterSheep getOnboardingStep getGrazingSheep getActiveCompanion computePastureBonus createSkillRuntime chargeSkill "
                 "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
-                "getMudBonusAddon pickSkillTarget",
+                "getMudBonusAddon pickSkillTarget pickCompanionCheer",
     "engine.js": "pickHintMove createBoard resolveSwap resolveSkillEffect findMatches findValidMoves reshuffle drawThreeStarReward drawGiftBoxReward calculateStars "
                  "countMudLayers countIceLayers countCrateLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias",
     "wolf.js": "getOwnedSheep getCapturedSheep computeTargetWeights pickWolfTarget shouldTriggerRaid getDefenseTier "
@@ -540,6 +540,14 @@ check(booster_ids <= set(ids) and booster_ids <= refs and "'SHEEP1:'" in files["
       all(t in selftest for t in ("M23", "type:'hammer'", "restored.boosterUses.hammer", "store.consumeBooster(", "store.getDailyStatus(",
           "store.claimDailyBonus(", "store.claimDailyQuest(", "S.encodeSaveCode(", "S.decodeSaveCode(",
           "store.exportSaveCode(", "store.importSaveCode(")), "M23 play controls, daily rewards and backup regression cases")
+check(isinstance(data.get("COMPANION_CHEERS"), dict) and
+      set(data["COMPANION_CHEERS"].get("byEvent", {})) >= {"start","wolfStart","combo","interrupt","skillReady","skillCast","lowMoves","invalid","idle","tap","tapCharging","tapExhausted"} and
+      set(data["COMPANION_CHEERS"].get("byPersonality", {})) == set(personalities) and
+      all(isinstance(s.get("portraitFocus"), list) and len(s["portraitFocus"]) == 3 for s in catalog) and
+      {"companionPortrait", "companionSpeech"} <= set(ids) and {"companionPortrait", "companionSpeech"} <= refs and
+      all(t in app for t in ("speakCompanion(", "triggerCompanionSkill", "clearCompanionSpeech", "portraitFocus", "react-pat")) and
+      all(t in files["style.css"] for t in (".companion-portrait", ".portrait-crop", ".companion-speech", ".portrait-badge", "portraitReadyPulse", "speechPop")),
+      "M31 interactive companion headshot portrait, encouragement bubbles and tap-to-cast skill")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

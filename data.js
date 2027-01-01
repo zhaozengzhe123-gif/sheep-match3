@@ -167,8 +167,33 @@
       { level: 5, min: 300, name: '最好的朋友', icon: '👑', aura: 'starlight' }
     ],
     AFFECTION_CONFIG: { petPoints: 2, petCooldownMs: 30000, levelWinPoints: 6, rescueWinPoints: 15, woolHarvestPoints: 1 },
+    COMPANION_CHEERS: {
+      byEvent: {
+        start: ['一起加油吧，咩！', '今天也元气满满地出发！', '我会一直在旁边给你打气哦～'],
+        wolfStart: ['别怕！我们一起赶跑大灰狼！', '保护牧场，全力以赴吧！', '我在呢，大灰狼休想得逞！'],
+        combo: ['太厉害啦！连消好帅！', '哇塞！闪闪发光的大消除！', '好棒的手感，继续保持！', '咩～看得我都想蹦起来啦！'],
+        interrupt: ['漂亮！把大灰狼打懵啦！', '就是这样，一鼓作气！', '大灰狼的反击被挡住啦！'],
+        skillReady: ['能量满啦！点按我的头像就能放技能✨', '蓄力完成！快点我发动技能吧！', '准备就绪，点我头像就能出招！'],
+        skillCast: ['看招！{skill}！', '{skill}，闪亮登场！', '交给我吧！{skill}！'],
+        lowMoves: ['最后几步啦，深呼吸慢慢看～', '别慌！还有机会翻盘，加油！', '我悄悄给你吹一口好运气！'],
+        invalid: ['没关系呀，再换个方向试试～', '慢慢找，好走法就在附近！', '不着急，我在旁边陪你想～'],
+        idle: ['那边亮晶晶的，好像能消掉哦！', '试试闪光的图块吧，咩～', '我帮你瞅到一步好棋啦！'],
+        tap: ['摸摸头充满干劲啦！', '有你在，这一关一定没问题！', '咩～加油加油，我最相信你啦！', '再来一记漂亮连消吧！'],
+        tapCharging: ['还差 {left} 格就充满啦，继续消吧！', '能量快满啦，再消 {left} 格就能点我放大招！', '蓄力中！再消 {left} 格就可以释放技能啦～'],
+        tapExhausted: ['技能用完啦，但我还会一直为你加油！', '剩下的就靠我们的默契啦，咩！']
+      },
+      byPersonality: {
+        clingy: ['有我在旁边，慢慢来就好～', '赢了以后要再摸摸我哦！', '我就贴着你给你打气啦！'],
+        sleepy: ['打起精神陪你闯关，唔～加油！', '通关了我就能回去睡午觉啦！', '慢慢找，我也睁大眼睛帮你看呢。'],
+        lively: ['冲呀冲呀！再消一波大的！', '叮咚！感觉好运要掉下来啦！', '哒哒哒～你的手速好快哦！'],
+        elegant: ['这一步非常优雅，继续保持！', '闪闪发光的消除最适合你啦～', '保持微笑，胜利马上就来！'],
+        mystic: ['星星悄悄告诉我，下一步很精彩。', '听，好运的风铃响了一下～', '星光都在为你闪烁加油呢。'],
+        timid: ['我、我也会鼓起勇气为你加油的！', '小心一点，我们一定能过关！', '嗯！我帮你一起看棋盘！'],
+        brave: ['别退缩！咱们一定能拿下！', '有我给你撑腰，放手去消吧！', '稳住节奏，胜利属于我们！']
+      }
+    },
     SHEEP_CATALOG: [
-      { id: 'cloud', name: '云朵羊', icon: '🐑', rarity: 'normal', rarityLabel: '普通', wolfWeight: 1, quote: '咩～今天草地真暖和！', avatarUrl: 'assets/sheep/cloud.png',
+      { id: 'cloud', name: '云朵羊', icon: '🐑', rarity: 'normal', rarityLabel: '普通', wolfWeight: 1, quote: '咩～今天草地真暖和！', avatarUrl: 'assets/sheep/cloud.png', portraitFocus: [50, 38, 1.42],
         favoriteFood: '草莓蛋糕', bestFriendId: 'night', stories: [
           { level: 1, title: '一小朵云', text: '初来那天，风把我的白毛吹得好高。你伸手替我摘下一片樱花。' },
           { level: 3, title: '两把小叉子', text: '草莓蛋糕切歪了。我偷偷把草莓多的那一块，推到了你面前。' },
@@ -176,7 +201,7 @@
         ],
         personality: 'clingy', quotes: ['给你留了野餐垫上最暖的角落。', '走慢一点嘛，我想挨着你。', '你回来啦！我认得你的脚步声。', '摸摸左边，右边也要！', '刚才那朵云，长得像我们俩。', '摘颗草莓，一人一半好不好？'],
         tags: ['meadow'], skill: { type: 'extra_moves', name: '云朵祝福', desc: '开局额外 +1 步', params: { moves: 1 } } },
-      { id: 'wool', name: '卷毛羊', icon: '🐏', rarity: 'normal', rarityLabel: '普通', wolfWeight: 1, quote: '蓬松卷毛准备迎战！', avatarUrl: 'assets/sheep/wool.png',
+      { id: 'wool', name: '卷毛羊', icon: '🐏', rarity: 'normal', rarityLabel: '普通', wolfWeight: 1, quote: '蓬松卷毛准备迎战！', avatarUrl: 'assets/sheep/wool.png', portraitFocus: [42, 36, 1.48],
         favoriteFood: '烤苹果派', bestFriendId: 'golden', stories: [
           { level: 1, title: '干草枕头', text: '第一晚，枕头里有根草挠鼻子。我打了个喷嚏，连月亮都醒了。' },
           { level: 3, title: '午睡的香气', text: '梦里有只苹果派追着我跑。醒来时，你正端着烤盘站在门口。' },
@@ -184,7 +209,7 @@
         ],
         personality: 'sleepy', quotes: ['干草垛晒得正好，借我躺一会儿。', '刚才梦见一整座苹果山！', '再睡五分钟，咩……', '这口青草有太阳的味道。', '你摸得我耳朵都软啦。', '打个哈欠，也分你一半困意。'],
         tags: ['meadow'], skill: { type: 'clear_line', name: '毛线冲击', desc: '每消 18 格充能，点击清 1 行（限 2 次）', params: { charge: 18, axis: 'row', maxUses: 2 } } },
-      { id: 'bell', name: '铃铛羊', icon: '🔔🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '叮当叮当，连消加倍！', avatarUrl: 'assets/sheep/bell.png',
+      { id: 'bell', name: '铃铛羊', icon: '🔔🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '叮当叮当，连消加倍！', avatarUrl: 'assets/sheep/bell.png', portraitFocus: [41, 39, 1.46],
         favoriteFood: '蜂蜜小饼干', bestFriendId: 'berry', stories: [
           { level: 1, title: '迟到的铃声', text: '我踮着脚走进木门，想给你一个惊喜。脖子上的铃铛先说了你好。' },
           { level: 3, title: '饼干暗号', text: '草莓羊和我约好了，响两声就开饭。你一来，我们就多响一声。' },
@@ -192,7 +217,7 @@
         ],
         personality: 'lively', quotes: ['听！风铃在跟我的铃铛打招呼！', '刚才那只蝴蝶飞去哪儿啦？', '数到三，一起跑！', '我发现了野餐垫下的小秘密。', '再碰一下耳朵，叮！', '今天能不能再闯一关呀？'],
         tags: ['meadow', 'orchard'], skill: { type: 'boost_goal_tile', name: '幸运铃声', desc: '目标图块掉率 ×1.25；非收集关加泥潭分/狼伤', params: { factor: 1.25, maxFactor: 1.6, fallbackMudBonus: 15, fallbackWolfRatio: 0.08 } } },
-      { id: 'golden', name: '金羊毛', icon: '✨🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '闪闪发光，小心大灰狼！', avatarUrl: 'assets/sheep/golden.png',
+      { id: 'golden', name: '金羊毛', icon: '✨🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '闪闪发光，小心大灰狼！', avatarUrl: 'assets/sheep/golden.png', portraitFocus: [50, 39, 1.44],
         favoriteFood: '雏菊花茶', bestFriendId: 'wool', stories: [
           { level: 1, title: '一颗金扣子', text: '清晨的露珠挂在胸前，你说像一颗金扣子。我走得很慢，怕它掉下来。' },
           { level: 3, title: '茶杯里的花', text: '你往杯里放了一朵雏菊。等它慢慢舒展开，我也敢把心事说给你听了。' },
@@ -200,7 +225,7 @@
         ],
         personality: 'elegant', quotes: ['雏菊上还挂着一颗小露珠。', '帮我看看，花环戴正了吗？', '风铃的影子也会跳舞呢。', '这缕阳光正好配我的卷毛。', '谢谢你把我的刘海理顺。', '想送你一朵刚开的花。'],
         tags: ['starlight', 'treasure'], skill: { type: 'score_boost', name: '黄金时刻', desc: '闯关得分 +15%，狼战伤害 +10%', params: { ratio: 0.15, wolfDamageRatio: 0.10 } } },
-      { id: 'night', name: '星空羊', icon: '🌙🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '星光护体，三消高手！', avatarUrl: 'assets/sheep/night.png',
+      { id: 'night', name: '星空羊', icon: '🌙🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '星光护体，三消高手！', avatarUrl: 'assets/sheep/night.png', portraitFocus: [42, 35, 1.5],
         favoriteFood: '蓝莓星光塔', bestFriendId: 'cloud', stories: [
           { level: 1, title: '屋檐下的星星', text: '小羊舍的屋檐遮住半边天。我往旁边挪了挪，给你也留出一颗星。' },
           { level: 3, title: '蓝莓星座', text: '云朵羊把蓝莓排成北斗七星。你吃掉一颗，我们就发明了新的星座。' },
@@ -208,7 +233,7 @@
         ],
         personality: 'mystic', quotes: ['小羊舍的屋顶，最适合数星星。', '白天的月亮藏在我耳朵后面。', '听，风铃把梦摇醒了。', '你掌心好暖，像一颗小星星。', '等天黑了，一起找北斗七星吧。', '我替你收好了一颗流星。'],
         tags: ['starlight'], skill: { type: 'clear_color', name: '星光降临', desc: '每消 24 格充能，点击清 1 种颜色（限 1 次）', params: { charge: 24, maxUses: 1 } } },
-      { id: 'berry', name: '草莓羊', icon: '🍓🐑', rarity: 'normal', rarityLabel: '普通', wolfWeight: 1, quote: '酸甜草莓最配晴天啦！', avatarUrl: 'assets/sheep/berry.png',
+      { id: 'berry', name: '草莓羊', icon: '🍓🐑', rarity: 'normal', rarityLabel: '普通', wolfWeight: 1, quote: '酸甜草莓最配晴天啦！', avatarUrl: 'assets/sheep/berry.png', portraitFocus: [42, 36, 1.48],
         favoriteFood: '鲜奶油草莓卷', bestFriendId: 'bell', stories: [
           { level: 1, title: '红鼻尖', text: '躲在叶子后面偷吃草莓，鼻尖沾了果汁。你递来一方格子手帕。' },
           { level: 3, title: '卷起春天', text: '铃铛羊负责打拍子，我负责卷蛋糕。卷到最后，奶油都跑到耳朵上了。' },
@@ -216,7 +241,7 @@
         ],
         personality: 'lively', quotes: ['鼻尖上有草莓汁吗？','第一颗红果子留给你！','树下的野餐垫铺好啦。','跟我去找最大的草莓！','今天的风是果酱味的。','偷偷尝一口，嘘！'],
         tags: ['orchard','meadow'], skill: { type: 'boost_goal_tile', name: '果香呼唤', desc: '目标图块掉率 ×1.20；非收集关加泥潭分/狼伤', params: { factor: 1.2, maxFactor: 1.55, fallbackMudBonus: 12, fallbackWolfRatio: 0.06 } } },
-      { id: 'clover', name: '四叶草羊', icon: '🍀🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '把好运分你一半！', avatarUrl: 'assets/sheep/clover.png',
+      { id: 'clover', name: '四叶草羊', icon: '🍀🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '把好运分你一半！', avatarUrl: 'assets/sheep/clover.png', portraitFocus: [40, 37, 1.48],
         favoriteFood: '抹茶三叶饼', bestFriendId: 'sun', stories: [
           { level: 1, title: '叶子后面', text: '初次见面，我躲在三片叶子后面。你坐下来等，等到我自己探出头。' },
           { level: 3, title: '第四片叶子', text: '暖阳羊烤了三叶饼。你把一颗小糖心放在缺口，四叶草就长齐了。' },
@@ -224,7 +249,7 @@
         ],
         personality: 'timid', quotes: ['第四片叶子在你手心！','一起许愿吧，咩。','你一来，好运就跟来啦。','这片嫩叶给你当书签。','风把我的刘海吹歪啦！','再陪我走一小段嘛。'],
         tags: ['meadow','orchard'], skill: { type: 'clear_line', name: '风拂草浪', desc: '每消 19 格充能，点击清 1 列（限 2 次）', params: { charge: 19, axis: 'col', maxUses: 2 } } },
-      { id: 'sun', name: '暖阳羊', icon: '☀️🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '晒暖毛毛，心情放晴！', avatarUrl: 'assets/sheep/sun.png',
+      { id: 'sun', name: '暖阳羊', icon: '☀️🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '晒暖毛毛，心情放晴！', avatarUrl: 'assets/sheep/sun.png', portraitFocus: [40, 38, 1.46],
         favoriteFood: '焦糖布丁', bestFriendId: 'clover', stories: [
           { level: 1, title: '早安值日生', text: '我抢在太阳前面起床，沿着围栏走了一圈。第一声早安，留给开门的你。' },
           { level: 3, title: '摇晃的布丁', text: '雷声响了，四叶草羊有点怕。我们一起看布丁晃呀晃，笑得忘了打雷。' },
@@ -232,7 +257,7 @@
         ],
         personality: 'brave', quotes: ['耳朵尖藏了一束光。','给你晒了条小毯子。','朝霞把苹果染红啦。','来暖暖手吧！','花瓣上的露珠亮晶晶。','把今天的阳光装进口袋。'],
         tags: ['orchard','treasure'], skill: { type: 'score_boost', name: '晨曦耀斑', desc: '闯关得分 +12%，狼战伤害 +12%', params: { ratio: 0.12, wolfDamageRatio: 0.12 } } },
-      { id: 'wheat', name: '麦田羊', icon: '👒🐑', rarity: 'normal', rarityLabel: '普通', wolfWeight: 1, quote: '来呀，帽檐下还藏着一小片阴凉。', avatarUrl: 'assets/sheep/wheat.png',
+      { id: 'wheat', name: '麦田羊', icon: '👒🐑', rarity: 'normal', rarityLabel: '普通', wolfWeight: 1, quote: '来呀，帽檐下还藏着一小片阴凉。', avatarUrl: 'assets/sheep/wheat.png', portraitFocus: [38, 30, 1.62],
         favoriteFood: '蜂蜜麦香面包', bestFriendId: 'garland', stories: [
           { level: 1, title: '风送来的草帽', text: '草帽滚过麦田，停在你的雨靴旁。你把它扣回我头上，还替我系了个蝴蝶结。' },
           { level: 3, title: '麦浪里的小路', text: '麦子长得比花冠羊还高。我把草帽举在头顶，领她一步一步走回家。' },
@@ -240,7 +265,7 @@
         ],
         personality: 'brave', quotes: ['踩着我的脚印走吧。','麦穗在向你点头呢。','今天的风够放风筝啦！','帽檐上停了只小蜻蜓。','面包最脆的那头留给你。','我来替你守着晒谷场。'],
         tags: ['meadow', 'orchard'], skill: { type: 'extra_moves', name: '麦浪顺风', desc: '开局额外 +1 步', params: { moves: 1 } } },
-      { id: 'garland', name: '花冠羊', icon: '🌼🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '弯一弯腰吧，今天的花冠是给你的。', avatarUrl: 'assets/sheep/garland.png',
+      { id: 'garland', name: '花冠羊', icon: '🌼🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '弯一弯腰吧，今天的花冠是给你的。', avatarUrl: 'assets/sheep/garland.png', portraitFocus: [37, 29, 1.68],
         favoriteFood: '野花蜜糖松饼', bestFriendId: 'wheat', stories: [
           { level: 1, title: '缺口', text: '第一顶花冠总差一小截。你从口袋里摸出一段黄丝带，刚好把两头连在一起。' },
           { level: 3, title: '留给蜜蜂', text: '麦田羊问我为什么只捡落花。我指了指花丛，蜜蜂一家还在吃早饭呢。' },
@@ -248,7 +273,7 @@
         ],
         personality: 'elegant', quotes: ['这朵小花正衬你的笑。','露珠比珍珠还亮呢。','请听，花瓣落在松饼上了。','雏菊也有自己的小伞。','把这枝花插在窗边吧。','慢慢走，裙边沾了花香。'],
         tags: ['meadow', 'starlight'], skill: { type: 'clear_line', name: '花瓣轻风', desc: '每消 18 格充能，点击清 1 列（限 2 次）', params: { charge: 18, axis: 'col', maxUses: 2 } } },
-      { id: 'scarf', name: '雪绒羊', icon: '🧣🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '我的围巾很长，分你一半暖和吧。', avatarUrl: 'assets/sheep/scarf.png',
+      { id: 'scarf', name: '雪绒羊', icon: '🧣🐑', rarity: 'rare', rarityLabel: '稀有', wolfWeight: 2.5, quote: '我的围巾很长，分你一半暖和吧。', avatarUrl: 'assets/sheep/scarf.png', portraitFocus: [37, 30, 1.62],
         favoriteFood: '热可可棉花糖', bestFriendId: 'ribbon', stories: [
           { level: 1, title: '松松的一针', text: '围巾上有一针织得松松的。你的小指勾住它，牵着我走过了陌生的木桥。' },
           { level: 3, title: '两团白云', text: '甜点羊往热可可里放了两团棉花糖。我们各吹一口气，两朵云就碰了碰鼻尖。' },
@@ -256,7 +281,7 @@
         ],
         personality: 'clingy', quotes: ['手冷吗？藏进我的毛毛里吧。','围巾晒出了太阳味。','再挨近一点点嘛。','雪地上有两排小脚印。','可可还烫，我帮你吹吹。','你一来，风就小了。'],
         tags: ['starlight', 'meadow'], skill: { type: 'score_boost', name: '暖绒相伴', desc: '闯关得分 +10%，狼战伤害 +10%', params: { ratio: 0.1, wolfDamageRatio: 0.1 } } },
-      { id: 'ribbon', name: '甜点羊', icon: '🎀🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '听，舒芙蕾在烤箱里轻轻唱歌呢！', avatarUrl: 'assets/sheep/ribbon.png',
+      { id: 'ribbon', name: '甜点羊', icon: '🎀🐑', rarity: 'hidden', rarityLabel: '隐藏', wolfWeight: 5, quote: '听，舒芙蕾在烤箱里轻轻唱歌呢！', avatarUrl: 'assets/sheep/ribbon.png', portraitFocus: [38, 29, 1.66],
         favoriteFood: '奶油舒芙蕾', bestFriendId: 'scarf', stories: [
           { level: 1, title: '面粉胡子', text: '我踮起脚搅面糊，扑哧一声，你和我都长出了白胡子。第一张合照就这样拍好啦。' },
           { level: 3, title: '糖霜邮差', text: '雪绒羊替我捧着纸盒，我挨家挨户送饼干。回家一看，盒底还有你留给我的一颗星。' },

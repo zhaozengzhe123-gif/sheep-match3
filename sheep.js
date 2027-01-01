@@ -159,8 +159,39 @@
     return guide.battledWithCompanion ? 'complete' : 'play_l2';
   }
 
+  function pickCompanionCheer(companion, event, context = {}, config = game.DATA.COMPANION_CHEERS, rng = Math.random) {
+    if (!companion || !config?.byEvent) return null;
+    const emotes = { start: '🎵', wolfStart: '🔥', combo: '✨', interrupt: '⚡', skillReady: '🌟',
+      skillCast: '💥', lowMoves: '💪', invalid: '🍀', idle: '💡', tap: '💕' };
+    const rt = context.skillRuntime;
+    const pLines = config.byPersonality?.[companion.personality] || [];
+    let raw = [];
+    if (event === 'tap') {
+      if (rt?.isActive && !rt.ready) {
+        if (rt.uses >= rt.maxUses) raw = [...(config.byEvent.tapExhausted || []), ...pLines];
+        else {
+          const left = Math.max(1, (rt.maxCharge || 1) - (rt.charge || 0));
+          raw = [...(config.byEvent.tapCharging || []).map(s => s.replaceAll('{left}', String(left))), ...pLines];
+        }
+      } else {
+        raw = [...(config.byEvent.tap || []), ...pLines, ...(companion.quotes || []).slice(0, 3)];
+      }
+    } else if (event === 'skillCast') {
+      const skillName = rt?.name || companion.skill?.name || '伙伴技能';
+      raw = (config.byEvent.skillCast || []).map(s => s.replaceAll('{skill}', skillName));
+    } else {
+      raw = config.byEvent[event] || config.byEvent.tap || [];
+    }
+    const unique = [...new Set(raw.filter(Boolean))];
+    if (!unique.length) return null;
+    const recent = new Set(context.recentLines || []);
+    const fresh = unique.filter(line => !recent.has(line));
+    const pool = fresh.length ? fresh : unique;
+    return { text: pool[Math.floor(rng() * pool.length)], emote: emotes[event] || '✨' };
+  }
+
   game.Sheep = { sanitizeNickname, formatSheepDisplayName, formatSheepShortName, computeCompanionDays,
     buildSheepProfile, computePastureStats, pickStarterSheep, getOnboardingStep, getGrazingSheep, getActiveCompanion, computePastureBonus, createSkillRuntime,
     chargeSkill, consumeSkillUse, getOpeningExtraMoves, mergeSpawnBias, getScoreMultiplier,
-    getWolfDamageMultiplier, getMudBonusAddon, pickSkillTarget };
+    getWolfDamageMultiplier, getMudBonusAddon, pickSkillTarget, pickCompanionCheer };
 })();
