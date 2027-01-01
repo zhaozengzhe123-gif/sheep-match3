@@ -2268,6 +2268,24 @@ addEventListener('DOMContentLoaded', () => {
     check(first.text !== second.text);
     check(H.pickCompanionCheer(null, 'tap') === null);
   });
+  test('M32 战前伙伴快捷切换徽章与战术推荐', () => {
+    const byType = t => catalog.find(s => s.skill.type === t);
+    const moves = byType('extra_moves'), line = byType('clear_line'), color = byType('clear_color');
+    const score = byType('score_boost'), goal = byType('boost_goal_tile');
+    check(H.formatSkillBadge(moves, 'level') === '+1步');
+    check(H.formatSkillBadge(line, 'level').includes('×'));
+    check(H.formatSkillBadge(color, 'level').startsWith('清色×'));
+    check(H.formatSkillBadge(score, 'level').startsWith('得分+'));
+    check(H.formatSkillBadge(score, 'wolf').startsWith('狼伤+'));
+    check(H.formatSkillBadge(goal, 'level') === '目标↑');
+    check(H.formatSkillBadge(goal, 'wolf').startsWith('狼伤+'));
+    const all = [moves, line, color, score, goal];
+    check(H.recommendCompanion([moves], { mode: 'level' }) === null);
+    check(H.recommendCompanion(all, { mode: 'level', hasCollect: true, hasObstacles: false }) === goal.id);
+    check(H.recommendCompanion(all, { mode: 'level', hasCollect: false, hasObstacles: true }) === line.id);
+    check(H.recommendCompanion(all, { mode: 'wolf', hasShield: false, hasCage: false }) === score.id);
+    check(H.recommendCompanion(all, { mode: 'wolf', hasShield: true, hasCage: false }) === line.id);
+  });
   const wolfStats = [];
   const bounds = {
     defense: { normal:[50,72], rare:[30,55], hidden:[15,40], empty:[55,78] },

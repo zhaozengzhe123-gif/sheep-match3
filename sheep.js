@@ -190,8 +190,69 @@
     return { text: pool[Math.floor(rng() * pool.length)], emote: emotes[event] || '✨' };
   }
 
+  function formatSkillBadge(sheep, mode = 'level') {
+    if (!sheep?.skill) return '';
+    const { type, name, params: p = {} } = sheep.skill;
+    if (type === 'extra_moves') return '+' + (p.moves || 1) + '步';
+    if (type === 'clear_line') return (p.axis === 'col' ? '清列' : '清行') + '×' + (p.maxUses || 1);
+    if (type === 'clear_color') return '清色×' + (p.maxUses || 1);
+    if (type === 'score_boost') {
+      return mode === 'wolf'
+        ? '狼伤+' + Math.round((p.wolfDamageRatio || 0) * 100) + '%'
+        : '得分+' + Math.round((p.ratio || 0) * 100) + '%';
+    }
+    if (type === 'boost_goal_tile') {
+      return mode === 'wolf'
+        ? '狼伤+' + Math.round((p.fallbackWolfRatio || 0) * 100) + '%'
+        : '目标↑';
+    }
+    return name || '';
+  }
+
+  function recommendCompanion(grazingSheep, context = {}) {
+    if (!Array.isArray(grazingSheep) || grazingSheep.length < 2) return null;
+    const scoreOf = sheep => {
+      const { type, params: p = {} } = sheep?.skill || {};
+      if (context.mode === 'wolf') {
+        if (context.hasCage || context.hasShield) {
+          if (type === 'clear_line') return 100 + (p.maxUses || 1) * 5;
+          if (type === 'clear_color') return 95;
+          if (type === 'score_boost') return 85 + (p.wolfDamageRatio || 0) * 100;
+          if (type === 'extra_moves') return 75 + (p.moves || 1) * 10;
+          if (type === 'boost_goal_tile') return 60 + (p.fallbackWolfRatio || 0) * 100;
+          return 0;
+        }
+        if (type === 'score_boost') return 100 + (p.wolfDamageRatio || 0) * 100;
+        if (type === 'clear_color') return 90;
+        if (type === 'clear_line') return 88;
+        if (type === 'extra_moves') return 80 + (p.moves || 1) * 10;
+        if (type === 'boost_goal_tile') return 70 + (p.fallbackWolfRatio || 0) * 100;
+        return 0;
+      }
+      const hasCollect = Boolean(context.hasCollect);
+      const hasObstacles = Boolean(context.hasObstacles);
+      if (hasObstacles && !hasCollect) {
+        return ({ clear_line: 100, extra_moves: 90, clear_color: 85, score_boost: 75, boost_goal_tile: 65 })[type] || 0;
+      }
+      if (hasCollect && hasObstacles) {
+        return ({ clear_line: 96, boost_goal_tile: 94, clear_color: 92, extra_moves: 88, score_boost: 80 })[type] || 0;
+      }
+      if (hasCollect) {
+        return ({ boost_goal_tile: 100, clear_color: 92, extra_moves: 88, score_boost: 82, clear_line: 76 })[type] || 0;
+      }
+      return ({ extra_moves: 95, score_boost: 90, clear_line: 85, clear_color: 82, boost_goal_tile: 75 })[type] || 0;
+    };
+    let best = null, bestScore = -1;
+    for (const s of grazingSheep) {
+      const sc = scoreOf(s);
+      if (sc > bestScore) { bestScore = sc; best = s; }
+    }
+    return best?.id || null;
+  }
+
   game.Sheep = { sanitizeNickname, formatSheepDisplayName, formatSheepShortName, computeCompanionDays,
     buildSheepProfile, computePastureStats, pickStarterSheep, getOnboardingStep, getGrazingSheep, getActiveCompanion, computePastureBonus, createSkillRuntime,
     chargeSkill, consumeSkillUse, getOpeningExtraMoves, mergeSpawnBias, getScoreMultiplier,
-    getWolfDamageMultiplier, getMudBonusAddon, pickSkillTarget, pickCompanionCheer };
+    getWolfDamageMultiplier, getMudBonusAddon, pickSkillTarget, pickCompanionCheer,
+    formatSkillBadge, recommendCompanion };
 })();

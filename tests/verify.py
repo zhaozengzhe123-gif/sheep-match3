@@ -165,7 +165,7 @@ for name, methods in {
     "sheep.js": "sanitizeNickname formatSheepDisplayName formatSheepShortName computeCompanionDays buildSheepProfile computePastureStats "
                 "pickStarterSheep getOnboardingStep getGrazingSheep getActiveCompanion computePastureBonus createSkillRuntime chargeSkill "
                 "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
-                "getMudBonusAddon pickSkillTarget pickCompanionCheer",
+                "getMudBonusAddon pickSkillTarget pickCompanionCheer formatSkillBadge recommendCompanion",
     "engine.js": "pickHintMove createBoard resolveSwap resolveSkillEffect findMatches findValidMoves reshuffle drawThreeStarReward drawGiftBoxReward calculateStars "
                  "countMudLayers countIceLayers countCrateLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias",
     "wolf.js": "getOwnedSheep getCapturedSheep computeTargetWeights pickWolfTarget shouldTriggerRaid getDefenseTier "
@@ -548,6 +548,10 @@ check(isinstance(data.get("COMPANION_CHEERS"), dict) and
       all(t in app for t in ("speakCompanion(", "triggerCompanionSkill", "clearCompanionSpeech", "portraitFocus", "react-pat", "has-speech")) and
       all(t in files["style.css"] for t in (".companion-portrait", ".portrait-crop", ".companion-speech", "top: calc(100% +", ".portrait-badge", "portraitReadyPulse", "speechPop")),
       "M31 interactive companion headshot portrait, encouragement bubbles and tap-to-cast skill")
+check("levelCompanion" in ids and "levelCompanion" in refs and
+      all(t in app for t in ("buildCompanionSwitcher(", "Sheep.formatSkillBadge(", "Sheep.recommendCompanion(", "makeHeadshot(")) and
+      all(t in files["style.css"] for t in (".pre-companion", ".pre-sheep-chip", ".chip-rec", ".pre-companion-strip")),
+      "M32 pre-battle companion quick-switcher on map card and wolf theaters")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

@@ -387,6 +387,73 @@
   function chapterOf(levelId) {
     return LEVELS.find(l => l.id === levelId)?.chapter || 1;
   }
+  function makeHeadshot(sheep) {
+    const crop = node('span', '', 'portrait-crop');
+    if (sheep) {
+      const [fx = 50, fy = 38, scale = 1.45] = sheep.portraitFocus || [];
+      crop.style.setProperty('--pf-x', (50 - fx) + '%');
+      crop.style.setProperty('--pf-y', (50 - fy) + '%');
+      crop.style.setProperty('--pf-s', String(scale));
+      if (sheep.avatarUrl) {
+        const img = document.createElement('img');
+        img.src = sheep.avatarUrl;
+        img.alt = '';
+        img.draggable = false;
+        img.onerror = () => { crop.textContent = sheep.icon; };
+        crop.append(img);
+      } else {
+        crop.textContent = sheep.icon;
+      }
+    } else {
+      crop.textContent = '🐑';
+    }
+    return crop;
+  }
+  function buildCompanionSwitcher(context, opts = {}) {
+    const wrap = node('div', '', opts.compact ? 'pre-companion compact' : 'pre-companion');
+    const herd = Sheep.getGrazingSheep(SHEEP_CATALOG, save);
+    const active = Sheep.getActiveCompanion(SHEEP_CATALOG, save);
+    if (!herd.length) {
+      const empty = node('div', '', 'pre-empty');
+      empty.append(node('span', '🐑 暂未放牧伙伴'));
+      if (opts.allowPastureLink) empty.append(button('去放牧 ›', () => openWarehouse('sheep'), 'pre-link'));
+      else empty.append(node('small', '放牧小羊即可携伴参战'));
+      wrap.append(empty);
+      return wrap;
+    }
+    const recId = Sheep.recommendCompanion(herd, context);
+    const head = node('div', '', 'pre-companion-head');
+    const leftHead = node('div', '', 'pre-head-left');
+    leftHead.append(node('span', '出战伙伴', 'pre-label'),
+      node('b', active ? Sheep.formatSheepShortName(active, save) : '点击选择'));
+    const pillText = active ? active.skill.name + ' · ' + Sheep.formatSkillBadge(active, context.mode) : '未选择';
+    head.append(leftHead, node('span', pillText, 'pre-skill-pill'));
+    const strip = node('div', '', 'pre-companion-strip');
+    strip.setAttribute('role', 'group');
+    strip.setAttribute('aria-label', '快捷切换出战伙伴');
+    for (const s of herd) {
+      const isSelected = s.id === active?.id;
+      const chip = button('', () => {
+        if (s.id === Sheep.getActiveCompanion(SHEEP_CATALOG, save)?.id) return;
+        save = store.setActiveSheep(s.id);
+        audio.sheepTap();
+        opts.onSelect?.(s);
+      }, 'pre-sheep-chip' + (isSelected ? ' is-selected' : ''));
+      chip.type = 'button';
+      chip.setAttribute('aria-pressed', String(isSelected));
+      chip.title = s.name + ' · ' + s.skill.name + '：' + s.skill.desc;
+      const avatarWrap = node('span', '', 'pre-chip-avatar');
+      avatarWrap.append(makeHeadshot(s));
+      if (s.id === recId) avatarWrap.append(node('i', '荐', 'chip-rec'));
+      const textWrap = node('span', '', 'pre-chip-text');
+      textWrap.append(node('span', Sheep.formatSheepShortName(s, save), 'pre-chip-name'),
+        node('small', Sheep.formatSkillBadge(s, context.mode), 'pre-chip-tag'));
+      chip.append(avatarWrap, textWrap);
+      strip.append(chip);
+    }
+    wrap.append(head, strip);
+    return wrap;
+  }
   function renderAdventureMap() {
     const chapters = DATA.CHAPTERS || [{ id: 1, name: '一 · 晴晴牧场', theme: 'meadow', range: [1, LEVELS.length], desc: '' }];
     const activeChapter = chapters.find(c => c.id === selectedChapter) || chapters[0];
@@ -493,6 +560,28 @@
       meta.append(badgeEl);
     }
     $('levelInfo').replaceChildren(head, meta);
+    const levelCompanionEl = $('levelCompanion');
+    const levelCtx = {
+      mode: 'level',
+      hasCollect: item.goals.some(g => g.type === 'collect'),
+      hasObstacles: Boolean(item.mud?.length || item.crate?.length || item.ice?.length)
+    };
+    const renderLevelSwitcher = () => {
+      const sw = buildCompanionSwitcher(levelCtx, {
+        allowPastureLink: true,
+        onSelect: s => {
+          renderLevelSwitcher();
+          const marker = $('levels').querySelector('.map-companion');
+          if (marker) {
+            marker.replaceChildren(illustrated(s.avatarUrl || DATA.ART.brandSheep, s.icon || '🐑', 'map-companion-img'));
+          }
+          pasture.render();
+        }
+      });
+      levelCompanionEl.hidden = false;
+      levelCompanionEl.replaceChildren(...sw.childNodes);
+    };
+    renderLevelSwitcher();
     $('continue').textContent = unlocked ? '开始挑战第 ' + item.id + ' 关' : '第 ' + item.id + ' 关未解锁';
     $('continue').disabled = !unlocked;
     $('continue').onclick = () => startLevel(item);
@@ -978,8 +1067,29 @@
     const goal = battle.hasOwnedSheep ? '守护 ' + flock.length + ' 只羊' : lost ? '赢取 5 次营救' : '空场练习';
     const warning = battle.hasOwnedSheep ? '驱赶失败将随机抓走 1 只小羊（放牧与稀有小羊概率更高）' :
       lost ? '守住空牧场即可重新解锁 5 次营救机会！' : '空场防守练习，击退大灰狼赢取奖励！';
+    const movesText = () => {
+      const active = Sheep.getActiveCompanion(SHEEP_CATALOG, save);
+      const extra = Sheep.getOpeningExtraMoves(active, pastureBonus, 'defense');
+      return extra > 0 ? battle.moves + '+' + extra + ' 步' : battle.moves + ' 步';
+    };
     const panel = briefPanel('⚠️ 牧场警报 · ' + (battle.wolfIcon || '🐺') + ' ' + (battle.wolfTitle || '大灰狼') + '闯入！', '',
-      [['❤️ 狼血量', battle.hp], ['🐾 步数限制', battle.moves + ' 步'], ['📐 棋盘', battle.rows + '×' + battle.cols], ['🐑 防守目标', goal]], warning);
+      [['❤️ 狼血量', battle.hp], ['🐾 步数限制', movesText()], ['📐 棋盘', battle.rows + '×' + battle.cols], ['🐑 防守目标', goal]], warning);
+    const movesEl = panel.querySelectorAll('.raid-stats b')[1];
+    const switcherSlot = node('div', '', 'raid-switcher-slot');
+    const raidCtx = { mode: 'wolf', hasShield: battle.hasShield, hasCage: battle.hasCage };
+    const refreshRaidSwitcher = () => {
+      switcherSlot.replaceChildren(buildCompanionSwitcher(raidCtx, {
+        compact: true,
+        allowPastureLink: false,
+        onSelect: () => {
+          if (movesEl) movesEl.textContent = movesText();
+          refreshRaidSwitcher();
+        }
+      }));
+    };
+    refreshRaidSwitcher();
+    const riskEl = panel.querySelector('.raid-risk');
+    if (riskEl) panel.insertBefore(switcherSlot, riskEl);
     openTheater('大灰狼来袭！', [vignette, scratch, paws, stage, panel],
       [button('⚔️ 立即迎战', () => start(battle), 'primary')]);
   }
@@ -996,19 +1106,45 @@
   function showRescueRally(sheep) {
     const battle = wolf.buildRescueBattle(sheep, config, wolfChapter());
     audio.rescueRally();
-    const active = Sheep.getActiveCompanion(SHEEP_CATALOG, save);
-    const team = owned().filter(s => s.id !== active?.id).slice(0, 2);
-    if (active) team.unshift(active);
-    const left = scenePart('rally-left', ...team.map(avatar));
-    if (team.length) left.append(node('span', '🔥', 'scene-emote'));
-    else left.append(node('span', '🪵 牧场小队', 'raid-fence'));
+    const renderTeam = () => {
+      const active = Sheep.getActiveCompanion(SHEEP_CATALOG, save);
+      const team = owned().filter(s => s.id !== active?.id).slice(0, 2);
+      if (active) team.unshift(active);
+      left.replaceChildren(...team.map(avatar));
+      if (team.length) left.append(node('span', '🔥', 'scene-emote'));
+      else left.append(node('span', '🪵 牧场小队', 'raid-fence'));
+    };
+    const left = scenePart('rally-left');
+    renderTeam();
     const right = scenePart('rally-right', illustrated(DATA.ART.wolfLoom, '🐺', 'rally-wolf'),
       scenePart('rally-hostage', avatar(sheep), node('span', '💦', 'raid-sweat')));
     const arena = scenePart('rally-arena', scenePart('rally-slash'), node('b', '⚔️ 营救宣言！', 'rally-badge'), left, right);
+    const movesText = () => {
+      const active = Sheep.getActiveCompanion(SHEEP_CATALOG, save);
+      const extra = Sheep.getOpeningExtraMoves(active, pastureBonus, 'rescue');
+      return extra > 0 ? battle.moves + '+' + extra + ' 步' : battle.moves + ' 步';
+    };
     const panel = briefPanel('🐾 带上伙伴 · 营救' + sheep.name, 'gold',
-      [['❤️ 狼血量', battle.hp], ['🐾 步数限制', battle.moves + ' 步'], ['📐 棋盘', battle.rows + '×' + battle.cols], ['🔑 剩余机会', save.wolfState.rescueChances + ' 次']],
+      [['❤️ 狼血量', battle.hp], ['🐾 步数限制', movesText()], ['📐 棋盘', battle.rows + '×' + battle.cols], ['🔑 剩余机会', save.wolfState.rescueChances + ' 次']],
       battle.hasCage ? '打破全部牢笼并击退' + battle.wolfTitle + '，把' + sheep.name + '平安带回牧场！' :
         '击败拦路的大灰狼，把' + sheep.name + '平安带回牧场！');
+    const movesEl = panel.querySelectorAll('.raid-stats b')[1];
+    const switcherSlot = node('div', '', 'raid-switcher-slot');
+    const rallyCtx = { mode: 'wolf', hasShield: battle.hasShield, hasCage: battle.hasCage };
+    const refreshRallySwitcher = () => {
+      switcherSlot.replaceChildren(buildCompanionSwitcher(rallyCtx, {
+        compact: true,
+        allowPastureLink: false,
+        onSelect: () => {
+          if (movesEl) movesEl.textContent = movesText();
+          renderTeam();
+          refreshRallySwitcher();
+        }
+      }));
+    };
+    refreshRallySwitcher();
+    const riskEl = panel.querySelector('.raid-risk');
+    if (riskEl) panel.insertBefore(switcherSlot, riskEl);
     openTheater('发起营救！', [arena, panel],
       [button('⚔️ 发起营救！', () => start(battle), 'primary'), backHome()], 'rally-fullscreen');
   }
@@ -1368,25 +1504,7 @@
     const nextKey = companion?.id || 'empty';
     if (portraitKey !== nextKey) {
       portraitKey = nextKey;
-      const crop = node('span', '', 'portrait-crop');
-      if (companion) {
-        const [fx = 50, fy = 38, scale = 1.45] = companion.portraitFocus || [];
-        crop.style.setProperty('--pf-x', (50 - fx) + '%');
-        crop.style.setProperty('--pf-y', (50 - fy) + '%');
-        crop.style.setProperty('--pf-s', String(scale));
-        if (companion.avatarUrl) {
-          const img = document.createElement('img');
-          img.src = companion.avatarUrl;
-          img.alt = '';
-          img.draggable = false;
-          img.onerror = () => { crop.textContent = companion.icon; };
-          crop.append(img);
-        } else {
-          crop.textContent = companion.icon;
-        }
-      } else {
-        crop.textContent = '🐑';
-      }
+      const crop = makeHeadshot(companion);
       const badge = node('span', '点我✦', 'portrait-badge');
       badge.hidden = true;
       btn.replaceChildren(crop, badge);

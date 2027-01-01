@@ -1717,3 +1717,71 @@ dialog.raid-fullscreen.raid-skip, .raid-skip *, .raid-skip *::before { animation
 @media (prefers-reduced-motion: reduce) {
   .tile-particle { display: none }
 }
+
+/* M32: Pre-battle companion quick-switcher (map card & wolf theaters) */
+.pre-companion {
+  background: rgba(255, 253, 245, 0.92); border: 1px solid #d9e4c8;
+  border-radius: 14px; padding: 8px 9px; display: grid; gap: 6px; text-align: left;
+  min-width: 0;
+}
+.pre-companion.compact {
+  margin-top: 7px; padding: 6px 8px; gap: 4px;
+  background: #fffaf0; border-color: #e6d0a4;
+}
+.pre-companion-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; font-size: 12px; min-width: 0;
+}
+.pre-head-left { display: flex; align-items: center; gap: 5px; min-width: 0 }
+.pre-head-left b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.pre-label {
+  font-size: 10px; padding: 1px 6px; border-radius: 99px; flex: 0 0 auto;
+  background: #e6f2d8; color: #31643f; font-weight: 800; line-height: 1.3;
+}
+.pre-skill-pill {
+  font-size: 10.5px; padding: 2px 7px; border-radius: 99px;
+  background: #fff1c2; color: #784b10; font-weight: 800; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.pre-companion-strip {
+  display: flex; gap: 6px; overflow-x: auto; padding: 4px 1px 2px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch; min-width: 0;
+}
+.pre-companion-strip::-webkit-scrollbar { display: none }
+.pre-sheep-chip {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 5px;
+  padding: 3px 9px 3px 3px; border-radius: 99px; text-align: left;
+  background: #fffdf6; border: 1.5px solid #d6e1c6; box-shadow: 0 2px #d6e1c680;
+}
+.pre-sheep-chip.is-selected {
+  background: #e4f4d8; border-color: #3b8259; box-shadow: 0 2px #2c674566; color: #1f5434;
+}
+.pre-chip-avatar { position: relative; width: 34px; height: 34px; flex: 0 0 auto }
+.pre-companion.compact .pre-chip-avatar { width: 28px; height: 28px }
+.pre-chip-avatar .portrait-crop { border-width: 1.5px; font-size: 18px }
+.chip-rec {
+  position: absolute; top: -4px; right: -4px; padding: 0 3.5px; border-radius: 99px;
+  font-style: normal; font-size: 8px; font-weight: 900; line-height: 1.4;
+  background: #ffbc2e; color: #5b2e07; border: 1px solid #fff8d9;
+  box-shadow: 0 1px 3px #6b3f0838; pointer-events: none;
+}
+.pre-chip-text { display: grid; gap: 1px; min-width: 0 }
+.pre-chip-name { display: block; font-size: 11px; font-weight: 800; line-height: 1.15; white-space: nowrap }
+.pre-chip-tag { display: block; font-size: 9.5px; font-weight: 700; color: #63795b; line-height: 1.15; white-space: nowrap }
+.pre-sheep-chip.is-selected .pre-chip-tag { color: #29653f }
+.pre-empty {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12px; font-weight: 700; color: #5a7052;
+}
+.pre-empty small { font-weight: 600; color: #718468; font-size: 11px }
+.pre-link { padding: 4px 9px; font-size: 11px; border-radius: 99px; background: #e8f4dc; border-color: #9ec88c; box-shadow: none; color: #265c3a; white-space: nowrap }
+.raid-switcher-slot { width: 100%; min-width: 0 }
+.raid-panel:has(.pre-companion) .raid-stats { margin-top: 6px }
+.raid-panel:has(.pre-companion) .raid-stats div { padding: 5px 1px }
+.raid-panel:has(.pre-companion) #content .raid-risk,
+#content .raid-panel:has(.pre-companion) .raid-risk { margin-top: 5px; font-size: 11.5px; line-height: 1.35 }
+@media (max-width: 740px) {
+  .raid-wolf { --loom-size: clamp(136px, 38vw, 196px); height: min(29dvh, var(--loom-size)) }
+  .raid-panel:has(.pre-companion) { padding-top: 9px }
+  .raid-panel:has(.pre-companion) .raid-ribbon { padding: 6px; font-size: 13px }
+}
