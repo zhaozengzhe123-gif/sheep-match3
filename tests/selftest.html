@@ -2289,6 +2289,38 @@ addEventListener('DOMContentLoaded', () => {
   test('M33 水彩木栏贴图路径注册完整', () => {
     check(D.ART.tileFence === 'assets/tiles/fence.png');
   });
+  test('M34 目标飞行提取与余步奖励烟花规划', () => {
+    const step = {
+      before: [[{ type: 'leaf' }, { type: 'leaf' }, { type: 'apple' }], [{ type: 'leaf' }, { type: 'apple' }, { type: 'leaf' }]],
+      cleared: [{ row: 0, col: 0 }, { row: 0, col: 1 }, { row: 0, col: 2 }, { row: 1, col: 0 }, { row: 1, col: 2 }],
+      mudCleared: [{ row: 0, col: 0 }, { row: 1, col: 1 }],
+      crateCleared: [{ row: 0, col: 2 }],
+      iceCleared: [{ row: 1, col: 0 }]
+    };
+    const prev = [
+      { type: 'collect', tile: 'leaf', current: 10, target: 12 },
+      { type: 'mud', current: 0, target: 4 },
+      { type: 'crate', current: 1, target: 2 },
+      { type: 'ice', current: 0, target: 3 }
+    ];
+    const next = [
+      { type: 'collect', tile: 'leaf', current: 14, target: 12 },
+      { type: 'mud', current: 2, target: 4 },
+      { type: 'crate', current: 2, target: 2 },
+      { type: 'ice', current: 1, target: 3 }
+    ];
+    const res = E.extractGoalHits(step, prev, next, 6);
+    check(res.hits.length === 6 && res.completedKeys.join(',') === 'collect:leaf,crate');
+    const keys = new Set(res.hits.map(h => h.key));
+    check(['collect:leaf', 'mud', 'crate', 'ice'].every(k => keys.has(k)));
+    check(E.planMoveBonusShots(0, 150, 8).length === 0);
+    for (const m of [3, 8, 15]) {
+      const shots = E.planMoveBonusShots(m, 150, 8);
+      check(shots.length <= 8 && shots.length === Math.min(m, 8));
+      check(shots.reduce((s, x) => s + x.movesUsed, 0) === m);
+      check(shots.reduce((s, x) => s + x.bonus, 0) === m * 150);
+    }
+  });
   const wolfStats = [];
   const bounds = {
     defense: { normal:[50,72], rare:[30,55], hidden:[15,40], empty:[55,78] },

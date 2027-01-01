@@ -587,7 +587,53 @@
     return pickByRarity([['hidden', 100]], true);
   }
 
+  function extractGoalHits(step, prevGoals, nextGoals, maxFlyers = 6) {
+    const hits = [], completedKeys = [];
+    if (!step || !Array.isArray(prevGoals) || !Array.isArray(nextGoals)) return { hits, completedKeys };
+    const entries = [];
+    prevGoals.forEach((prev, i) => {
+      const next = nextGoals[i];
+      if (!next || next.current <= prev.current) return;
+      const key = prev.type === 'collect' ? 'collect:' + prev.tile : prev.type;
+      if (prev.current < prev.target && next.current >= prev.target) completedKeys.push(key);
+      let cells = [];
+      if (prev.type === 'collect') {
+        cells = (step.cleared || []).filter(p => step.before?.[p.row]?.[p.col]?.type === prev.tile);
+      } else if (prev.type === 'mud') cells = step.mudCleared || [];
+      else if (prev.type === 'crate') cells = step.crateCleared || [];
+      else if (prev.type === 'ice') cells = step.iceCleared || [];
+      if (cells.length) entries.push({ key, type: prev.type, tile: prev.tile || null, cells });
+    });
+    const limit = Math.max(0, maxFlyers);
+    let round = 0;
+    while (hits.length < limit && entries.length) {
+      let added = false;
+      for (const entry of entries) {
+        if (hits.length >= limit) break;
+        const p = entry.cells[round];
+        if (!p) continue;
+        hits.push({ key: entry.key, type: entry.type, tile: entry.tile, row: p.row, col: p.col });
+        added = true;
+      }
+      if (!added) break;
+      round++;
+    }
+    return { hits, completedKeys };
+  }
+
+  function planMoveBonusShots(movesLeft, moveBonus, maxShots = 8) {
+    const left = Math.floor(Number(movesLeft) || 0);
+    if (left <= 0) return [];
+    const count = Math.min(left, Math.max(1, maxShots));
+    const shots = [];
+    for (let i = 0; i < count - 1; i++) shots.push({ movesUsed: 1, bonus: moveBonus });
+    const tail = left - (count - 1);
+    shots.push({ movesUsed: tail, bonus: tail * moveBonus });
+    return shots;
+  }
+
   game.Engine = { pickHintMove, createBoard, findMatches, findValidMoves, areAdjacent, resolveSwap, resolveSkillEffect,
     countMudLayers, countIceLayers, countCrateLayers, createGoalProgress, applyStepToGoals, areGoalsComplete, computeLevelStars, getSpawnBias,
+    extractGoalHits, planMoveBonusShots,
     calculateStars, drawThreeStarReward, drawGiftBoxReward, reshuffle };
 })();

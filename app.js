@@ -221,6 +221,7 @@
     modal.close();
     deselect();
     effects.replaceChildren();
+    clearPlayFX();
     state = 'idle';
     level = null;
     renderBoosters();
@@ -1611,6 +1612,7 @@
       const left = Math.max(0, g.target - g.current);
       const done = left === 0;
       const chip = node('span', '', done ? 'goal done' : 'goal');
+      chip.dataset.goalKey = g.type === 'collect' ? 'collect:' + g.tile : g.type;
       const goalName = g.type === 'mud' ? '泥潭' : g.type === 'crate' ? '蜜果筐' : g.type === 'ice' ? '霜雪冰封' : labels[TILES.findIndex(t => t.id === g.tile)];
       chip.setAttribute('aria-label', goalName + ' ' + g.current + '/' + g.target);
       chip.title = goalName + ' ' + g.current + '/' + g.target;
@@ -1871,6 +1873,7 @@
     modal.close();
     deselect();
     effects.replaceChildren();
+    clearPlayFX();
     clearTimeout(resumeTimer);
     $('toast').hidden = true;
     level = item;
@@ -2076,6 +2079,126 @@
     if (!combat) banner.append(node('strong', '+' + step.score));
     effects.append(banner);
   }
+  function clearPlayFX() {
+    $('playView').querySelectorAll('.goal-flyer, .move-spark, .bonus-float, :scope > .tile-particle').forEach(el => el.remove());
+  }
+  function launchGoalFlyers(step, prevGoals, nextGoals) {
+    if (motion.matches || level?.kind !== 'level') return;
+    const { hits, completedKeys } = engine.extractGoalHits(step, prevGoals, nextGoals, 6);
+    if (!hits.length && !completedKeys.length) return;
+    const playEl = $('playView'), playRect = playEl.getBoundingClientRect();
+    const bounceGoalChip = (key, completed) => {
+      const chip = $('goalBar').querySelector('[data-goal-key="' + key + '"]');
+      if (!chip) return;
+      chip.classList.remove('goal-pop', 'goal-complete');
+      void chip.offsetWidth;
+      chip.classList.add('goal-pop');
+      if (completed) chip.classList.add('goal-complete');
+      setTimeout(() => chip.classList.remove('goal-pop', 'goal-complete'), 480);
+    };
+    hits.forEach((hit, i) => {
+      const srcEl = cell({ row: hit.row, col: hit.col });
+      const dstEl = $('goalBar').querySelector('[data-goal-key="' + hit.key + '"]');
+      if (!srcEl || !dstEl) return;
+      const sr = srcEl.getBoundingClientRect(), dr = dstEl.getBoundingClientRect();
+      const sx = sr.left + sr.width / 2 - playRect.left;
+      const sy = sr.top + sr.height / 2 - playRect.top;
+      const ex = dr.left + dr.width / 2 - playRect.left;
+      const ey = dr.top + dr.height / 2 - playRect.top;
+      const dx = ex - sx, dy = ey - sy;
+      const flyer = node('span', '', 'goal-flyer');
+      const icon = hit.type === 'mud' ? node('i', '', 'mud-dot') :
+        hit.type === 'crate' ? crateVisual() :
+        hit.type === 'ice' ? iceVisual() : tileVisual(TILES.find(t => t.id === hit.tile));
+      flyer.append(icon);
+      flyer.style.left = sx + 'px';
+      flyer.style.top = sy + 'px';
+      playEl.append(flyer);
+      const midX = dx * 0.45 + (i % 2 ? 22 : -22);
+      const midY = dy * 0.55 - 26;
+      const delay = i * 45;
+      flyer.animate([
+        { transform: 'translate(0, 0) scale(1.15)', opacity: 1 },
+        { transform: 'translate(' + midX + 'px,' + midY + 'px) scale(1.0)', opacity: 1, offset: 0.52 },
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(0.55)', opacity: 0.85 }
+      ], { duration: 420, delay, easing: 'cubic-bezier(.22, .85, .32, 1)', fill: 'forwards' });
+      setTimeout(() => {
+        flyer.remove();
+        bounceGoalChip(hit.key, completedKeys.includes(hit.key));
+      }, 420 + delay);
+    });
+    if (completedKeys.length) setTimeout(() => { if (level?.kind === 'level') audio.woolCollect(); }, 360);
+  }
+  async function playMoveBonusFireworks() {
+    if (motion.matches || level?.kind !== 'level' || moves <= 0) return;
+    const shots = engine.planMoveBonusShots(moves, SCORING.moveBonus, 8);
+    if (!shots.length) return;
+    const targets = [];
+    board.forEach((line, row) => line.forEach((t, col) => {
+      if (!t.void && !t.blocked) targets.push({ row, col });
+    }));
+    for (let i = targets.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [targets[i], targets[j]] = [targets[j], targets[i]];
+    }
+    if (!targets.length) return;
+    const playEl = $('playView'), playRect = playEl.getBoundingClientRect();
+    const pill = $('moves').parentElement, pillRect = pill.getBoundingClientRect();
+    const ox = pillRect.left + pillRect.width / 2 - playRect.left;
+    const oy = pillRect.top + pillRect.height / 2 - playRect.top;
+    $('toast').textContent = '🎉 任务达成！余步奖励狂欢！';
+    $('toast').hidden = false;
+    if (companion) speakCompanion('combo', 'cheer', { text: '太棒啦！剩余步数变成加分烟花咯🎉', emote: '🎉' });
+    let visMoves = moves, visScore = score;
+    const sparkColors = ['#ffd966', '#ff8fb1', '#7fe5a8', '#7ac8ff', '#c9a3ff', '#fff6b0'];
+    for (const [k, shot] of shots.entries()) {
+      if (state !== 'resolving') { clearPlayFX(); return; }
+      const p = targets[k % targets.length], tRect = cell(p).getBoundingClientRect();
+      const tx = tRect.left + tRect.width / 2 - playRect.left;
+      const ty = tRect.top + tRect.height / 2 - playRect.top;
+      visMoves = Math.max(0, visMoves - shot.movesUsed);
+      visScore += shot.bonus;
+      $('moves').textContent = String(visMoves);
+      $('score').textContent = String(visScore);
+      $('fill').style.width = Math.min(100, visScore / level.stars[2] * 100) + '%';
+      pill.animate([{ transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
+      const orb = node('i', '', 'move-spark');
+      orb.style.left = ox + 'px';
+      orb.style.top = oy + 'px';
+      playEl.append(orb);
+      orb.animate([
+        { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+        { transform: 'translate(' + (tx - ox) + 'px,' + (ty - oy) + 'px) scale(0.8)', opacity: 0.9 }
+      ], { duration: 210, easing: 'ease-out', fill: 'forwards' });
+      setTimeout(() => orb.remove(), 220);
+      setTimeout(() => {
+        if (!level || level.kind !== 'level') return;
+        audio.clear(k % 8);
+        for (let i = 0; i < 6; i++) {
+          const ang = (i * 60 + k * 25) * Math.PI / 180;
+          const dist = 20 + (i % 2) * 10;
+          const dot = node('i', '', 'tile-particle');
+          dot.style.left = tx + 'px';
+          dot.style.top = ty + 'px';
+          dot.style.setProperty('--dx', Math.round(Math.cos(ang) * dist) + 'px');
+          dot.style.setProperty('--dy', Math.round(Math.sin(ang) * dist) + 'px');
+          dot.style.setProperty('--rot', (i * 45) + 'deg');
+          dot.style.setProperty('--p-color', sparkColors[(i + k) % sparkColors.length]);
+          playEl.append(dot);
+          setTimeout(() => dot.remove(), 420);
+        }
+        const tag = node('span', '+' + shot.bonus, 'bonus-float');
+        tag.style.left = tx + 'px';
+        tag.style.top = ty + 'px';
+        playEl.append(tag);
+        setTimeout(() => tag.remove(), 700);
+      }, 120);
+      await wait(115);
+    }
+    await wait(320);
+    $('toast').hidden = true;
+    clearPlayFX();
+  }
   async function playStep(step, index, total, stepReport = null) {
     effects.replaceChildren();
     audio.clear(index);
@@ -2098,9 +2221,13 @@
     if (!motion.matches) animateClear(step);
     reportStep(step, index, total, battle);
     await wait(motion.matches ? 80 : step.activated.length ? 310 : 210);
+    let prevGoals = null;
     if (!battle) {
       score += step.score;
-      if (level.kind === 'level') goalProgress = engine.applyStepToGoals(goalProgress, step, step.board);
+      if (level.kind === 'level') {
+        prevGoals = goalProgress.map(g => ({ ...g }));
+        goalProgress = engine.applyStepToGoals(goalProgress, step, step.board);
+      }
     } else {
       const { damage, isCrit, weakHit, cageBreaks } = combat;
       wolfHit(isCrit);
@@ -2113,6 +2240,7 @@
     const wasReady = Boolean(skillRuntime?.ready);
     skillRuntime = Sheep.chargeSkill(skillRuntime, step.cleared.length);
     hud();
+    if (prevGoals) launchGoalFlyers(step, prevGoals, goalProgress);
     if (!wasReady && skillRuntime?.ready) speakCompanion('skillReady', 'cheer');
     else if (companion && (index >= 1 || step.rainbows.length || step.blasts.length || step.combo)) speakCompanion('combo', 'cheer');
     render(step.board);
@@ -2231,6 +2359,8 @@
       if (state !== 'resolving') return;
       if (level.kind === 'level' && engine.areGoalsComplete(goalProgress)) {
         board = step.board;
+        await playMoveBonusFireworks();
+        if (state !== 'resolving') return;
         return levelResult();
       }
       if (isWolfBattle && wolf.isBattleWon(level, hp, step.board)) {

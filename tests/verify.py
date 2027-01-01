@@ -167,7 +167,7 @@ for name, methods in {
                 "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
                 "getMudBonusAddon pickSkillTarget pickCompanionCheer formatSkillBadge recommendCompanion",
     "engine.js": "pickHintMove createBoard resolveSwap resolveSkillEffect findMatches findValidMoves reshuffle drawThreeStarReward drawGiftBoxReward calculateStars "
-                 "countMudLayers countIceLayers countCrateLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias",
+                 "countMudLayers countIceLayers countCrateLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias extractGoalHits planMoveBonusShots",
     "wolf.js": "getOwnedSheep getCapturedSheep computeTargetWeights pickWolfTarget shouldTriggerRaid getDefenseTier "
                "chapterForUnlockedLevel getChapterSpec buildDefenseBattle buildRescueBattle countShieldCrates countCageLayers "
                "pickWeakTile createBattleRuntime didInterruptCounter isBattleWon computeStepDamage applyWolfCounterattack "
@@ -558,6 +558,10 @@ check("pastureBonusPopover" in ids and "pastureBonusPopover" in refs and
       all(t in app for t in ("fenceVisual(", "closeBonusPopover")) and
       all(t in files["style.css"] for t in (".bonus-popover", ".fence-art")),
       "M33 watercolor fence tile and collapsible pasture bonus pill")
+check(all(t in app for t in ("launchGoalFlyers(", "playMoveBonusFireworks(", "dataset.goalKey")) and
+      all(t in files["style.css"] for t in (".goal-flyer", ".goal-pop", ".move-spark", ".bonus-float")) and
+      "requestAnimationFrame" not in app,
+      "M34 fly-to-goal collection icons and victory move-bonus fireworks")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

@@ -1807,3 +1807,36 @@ dialog.raid-fullscreen.raid-skip, .raid-skip *, .raid-skip *::before { animation
   .raid-panel:has(.pre-companion) { padding-top: 9px }
   .raid-panel:has(.pre-companion) .raid-ribbon { padding: 6px; font-size: 13px }
 }
+
+/* M34: Fly-to-goal collection icons & victory move-bonus fireworks */
+.goal-flyer {
+  position: absolute; z-index: 14; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+  display: grid; place-items: center; pointer-events: none;
+  filter: drop-shadow(0 3px 6px #ffbe3b99);
+}
+.goal-flyer .tile-visual, .goal-flyer .ice-art { width: 24px; height: 24px; position: static; inset: auto }
+.goal.goal-complete { box-shadow: 0 0 0 3px #ffe077aa, 0 0 12px #ffbe2e99 }
+.move-spark {
+  position: absolute; z-index: 15; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, #fffef0 25%, #ffd24a 70%, #ff9922);
+  box-shadow: 0 0 12px 3px #ffcf4d;
+}
+.bonus-float {
+  position: absolute; z-index: 16; transform: translate(-50%, -50%); pointer-events: none;
+  font-size: 16px; font-weight: 900; color: #fffaea; white-space: nowrap;
+  text-shadow: 0 2px 0 #b8620c, 0 0 8px #ffb92e;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .goal.goal-pop { animation: goalPop .42s cubic-bezier(.22, 1.4, .36, 1) }
+  .bonus-float { animation: bonusFloatRise .68s ease-out forwards }
+  @keyframes goalPop { 0% { transform: scale(1) } 45% { transform: scale(1.24) } 100% { transform: scale(1) } }
+  @keyframes bonusFloatRise {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(.6) }
+    22% { opacity: 1; transform: translate(-50%, calc(-50% - 10px)) scale(1.15) }
+    100% { opacity: 0; transform: translate(-50%, calc(-50% - 42px)) scale(.95) }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .goal-flyer, .move-spark, .bonus-float { display: none }
+}
