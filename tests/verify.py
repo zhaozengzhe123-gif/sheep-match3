@@ -169,7 +169,9 @@ for name, methods in {
     "engine.js": "pickHintMove createBoard resolveSwap resolveSkillEffect findMatches findValidMoves reshuffle drawThreeStarReward drawGiftBoxReward calculateStars "
                  "countMudLayers countIceLayers countCrateLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias",
     "wolf.js": "getOwnedSheep getCapturedSheep computeTargetWeights pickWolfTarget shouldTriggerRaid getDefenseTier "
-               "buildDefenseBattle buildRescueBattle computeStepDamage resolveDefenseState resolveRescueState describeRescueReturn advanceTrackState"
+               "chapterForUnlockedLevel getChapterSpec buildDefenseBattle buildRescueBattle countShieldCrates countCageLayers "
+               "pickWeakTile createBattleRuntime didInterruptCounter isBattleWon computeStepDamage applyWolfCounterattack "
+               "resolveBattleTurn resolveDefenseState resolveRescueState describeRescueReturn advanceTrackState"
 }.items():
     check(all(re.search(r"\bfunction\s+" + method + r"\s*\(|\bconst\s+" + method + r"\s*=", files[name])
               for method in methods.split()), name + " logic entry points")
@@ -436,12 +438,10 @@ attempt = app_function("attempt")
 loop = re.search(r"for \(const \[index, step\] of outcome\.steps\.entries\(\)\) \{(.*?)^    \}",
                  attempt, re.M | re.S)
 battle_guard = re.escape("['defense','rescue'].includes(level.kind)")
-check(loop and re.search(r"await playStep\(.*?if \(" + battle_guard +
-                         r" && hp === 0\) \{\s*board = step\.board;\s*return battleResult\(true\);",
+check(loop and re.search(r"await playStep\(.*?if \(isWolfBattle && wolf\.isBattleWon\(level, hp, step\.board\)\) \{\s*board = step\.board;\s*return battleResult\(true\);",
                          loop.group(1), re.S), "lethal defense/rescue step settles immediately")
 before_shuffle, shuffle, _ = attempt.partition("if (outcome.reshuffled)")
-check(shuffle and re.search(r"board = outcome\.board;.*?if \(" + battle_guard +
-                            r" && \(!moves \|\| hp === 0\)\) return battleResult\(hp === 0\);",
+check(shuffle and re.search(r"board = turn\.board;.*?if \(turn\.won \|\| !moves\) return battleResult\(turn\.won\);",
                             before_shuffle, re.S), "battle ends before reshuffle on last move")
 raid = app_function("raid")
 theater = app_function("openTheater")
@@ -467,7 +467,7 @@ result = app_function("battleResult")
 check(result.count("openTheater(") == 4 and "button('再试一次', () => start(battle)" in result
       and 0 <= result.find("harvestGreeting = true") < result.find("if (!level) home()") < result.find("openTheater("),
       "M16 settlement before theater and direct rescue retries")
-check(all("wolf.buildDefenseBattle(owned(), config)" in body and
+check(all("wolf.buildDefenseBattle(owned(), config, wolfChapter())" in body and
           not re.search(r"\b(pickTarget|pickWolfTarget|sheepRow)\b", body) for body in (raid, quick)),
       "raid and quick defense start with the entire herd")
 check(len(re.findall(r"\bpickTarget\s*\(", app)) == 1 and
@@ -559,6 +559,16 @@ check(all(t in selftest for t in (
       "M28 斜向滑落绕过木栏/果筐/冰封、泥潭留原地、封闭兜底不留空格",
       "M28 24 关多尺寸异形棋盘（6×6 至 9×9）开局与洗牌稳定")),
       "M28 dynamic board, void and diagonal slide regression cases")
+check(len(wolf["chapters"]) == 4 and [c["chapter"] for c in wolf["chapters"]] == [1, 2, 3, 4] and
+      wolf["chapters"][1]["counterInterval"] == 3 and wolf["chapters"][3]["rows"] == 8 and wolf["chapters"][3]["cols"] == 9 and
+      "combatMechanics" in wolf and wolf["combatMechanics"]["weaknessMultiplier"] == 1.5 and
+      'id="wolfTraits"' in files["index.html"] and 'id="devWolfChapter"' in files["index.html"] and
+      all(t in selftest for t in (
+          "M29 主线章节驱动狼战升级（4章棋盘/障碍/奖励缩放与向后兼容）",
+          "M29 弱点色暴击与果筐护盾减伤/破甲机制",
+          "M29 破笼双条件营救与破笼反噬伤害",
+          "M29 狼王蓄力反击（2章泥/3章冰/4章回血混编）、特效打断与动态快照恢复")),
+      "M29 four-chapter wolf evolution wiring and regression cases")
 parser.feed(selftest)
 external = [t for t in parser.tags if "src" in t]
 check([t["src"] for t in external] == ["../" + s for s in scripts] and
@@ -1176,5 +1186,419 @@ for kind, tiers in windows.items():
         rate = wins[tier]/120
         check(low/100 <= rate <= high/100, f"{kind} {tier}: {wins[tier]}/120 ({rate:.1%}), target {low}-{high}%")
     check(wins["normal"] > wins["rare"] > wins["hidden"], kind + " rarity progression")
+
+
+def simulate_wolf_chapter(ch, kind, rarity, seed):
+    def index(n):
+        nonlocal seed
+        seed = (1664525*seed + 1013904223) & 0xffffffff
+        return seed*n >> 32
+
+    spec = wolf[kind + "ByRarity"][rarity]
+    mech = wolf["combatMechanics"]
+    R, C = ch["rows"], ch["cols"]
+    N = R * C
+    sim_rows = [list(range(i, i + C)) for i in range(0, N, C)]
+    sim_cols = [list(range(i, N, C)) for i in range(C)]
+    sim_triples = [[] for _ in range(N)]
+    for line in sim_rows + sim_cols:
+        for start in range(len(line) - 2):
+            triple = line[start:start + 3]
+            for i in triple:
+                sim_triples[i].append(tuple(j for j in triple if j != i))
+
+    VOID = -4
+    blocked = {C*r+c for r, c in ch["blocked"]}
+    voids = {C*r+c for r, c in ch.get("voids", [])}
+    crate = {C*r+c: n for r, c, n in ch["defenseCrates" if kind == "defense" else "rescueCrates"]}
+    ice = {C*r+c: n for r, c, n in ch["defenseIce" if kind == "defense" else "rescueIce"]}
+    mud = {}
+    has_shield = (kind == "defense" and ch["shield"] and bool(crate))
+    has_cage = (kind == "rescue" and ch["cageRescue"] and bool(crate or ice))
+    max_hp = round(spec["hp"] * ch["hpScale"])
+    hp = max_hp
+    total_moves = spec["moves"] + ch["extraMoves"]
+    colors = list(range(ch["tileCount"]))
+    cells = [i for i in range(N) if i not in blocked and i not in voids]
+    board = [BLOCKED if i in blocked else VOID if i in voids else -3 if i in crate else -9 for i in range(N)]
+    special = [None] * N
+    pairs = [(a, b) for a in cells for b in (a+C, a+1) if b in cells and (b == a+C or b%C)]
+
+    def swappable(i):
+        return board[i] not in (BLOCKED, VOID, -3) and ice.get(i, 0) <= 0
+
+    def is_solid(i):
+        return board[i] in (BLOCKED, -3) or ice.get(i, 0) > 0
+
+    def is_movable(i):
+        return board[i] is not None and board[i] not in (BLOCKED, VOID, -3) and ice.get(i, 0) <= 0
+
+    def swap(a, b):
+        board[a], board[b] = board[b], board[a]
+        special[a], special[b] = special[b], special[a]
+
+    def runs_now(preferred=()):
+        runs = []
+        for axis, group in ((ROW, sim_rows), (COL, sim_cols)):
+            for line in group:
+                if preferred and preferred[0] not in line and preferred[1] not in line:
+                    continue
+                L, s = len(line), 0
+                while s <= L - 3:
+                    e = s + 1
+                    col_v = board[line[s]]
+                    while e < L and board[line[e]] == col_v:
+                        e += 1
+                    if col_v >= 0 and e - s >= 3:
+                        runs.append((axis, line[s:e]))
+                    s = e
+        return runs
+
+    def legal_now():
+        out = []
+        for a, b in pairs:
+            if not swappable(a) or not swappable(b):
+                continue
+            if combines(special[a], special[b]):
+                out.append((a, b))
+                continue
+            x, y = board[a], board[b]
+            if x == y:
+                continue
+            board[a], board[b] = y, x
+            if (any(board[i] == y == board[j] for i, j in sim_triples[a]) or
+                    any(board[i] == x == board[j] for i, j in sim_triples[b])):
+                out.append((a, b))
+            board[a], board[b] = x, y
+        return out
+
+    def plan_step(preferred=()):
+        combo = preferred and swappable(preferred[0]) and swappable(preferred[1]) and combines(special[preferred[0]], special[preferred[1]])
+        targets, spawns, ice_hits, crate_hits, activated = set(), {}, set(), set(), set()
+
+        def enq(j):
+            if board[j] in (BLOCKED, VOID):
+                return
+            if board[j] == -3:
+                crate_hits.add(j)
+            elif ice.get(j, 0) > 0:
+                ice_hits.add(j)
+            elif j not in spawns:
+                targets.add(j)
+
+        def line_fx(j, axis):
+            for q in (sim_rows[j//C] if axis == ROW else sim_cols[j%C]):
+                enq(q)
+
+        def blast_fx(j, radius):
+            r0, c0 = divmod(j, C)
+            for rr in range(max(0, r0-radius), min(R, r0+radius+1)):
+                for cc in range(max(0, c0-radius), min(C, c0+radius+1)):
+                    enq(C*rr+cc)
+
+        def fire_fx(j, knd):
+            if knd in (ROW, COL):
+                line_fx(j, knd)
+            elif knd == RAINBOW:
+                cnt = Counter(v for v in board if v >= 0)
+                if cnt:
+                    clr = max(cnt, key=cnt.get)
+                    for q in range(N):
+                        if board[q] == clr:
+                            enq(q)
+            else:
+                blast_fx(j, 2 if knd == BIG else 1)
+
+        if not combo:
+            runs = runs_now(preferred)
+            if not runs:
+                return targets, spawns, ice_hits, crate_hits, activated, False
+            for grp, gcells in match_groups(runs):
+                item = spawn_for(grp, preferred)
+                if item and ice.get(item[0], 0) <= 0:
+                    spawns[item[0]] = item[1]
+                for q in gcells:
+                    enq(q)
+        else:
+            for q in preferred:
+                enq(q)
+            b, a = preferred
+            x, y = special[b], special[a]
+            if x == RAINBOW or y == RAINBOW:
+                other = a if x == RAINBOW else b
+                both = special[other] == RAINBOW
+                for q in range(N):
+                    if board[q] in (BLOCKED, VOID, -3) or (not both and board[q] != board[other]):
+                        continue
+                    enq(q)
+                    if not both and special[other] and ice.get(q, 0) <= 0:
+                        fire_fx(q, special[other])
+            elif x in (ROW, COL) or y in (ROW, COL):
+                wide = x not in (ROW, COL) or y not in (ROW, COL)
+                r0, c0 = divmod(b, C)
+                for d in (-1, 0, 1) if wide else (0,):
+                    if 0 <= r0+d < R:
+                        line_fx(C*(r0+d)+c0, ROW)
+                    if 0 <= c0+d < C:
+                        line_fx(C*r0+(c0+d), COL)
+            else:
+                blast_fx(b, 3 if BIG in (x, y) else 2)
+
+        order = list(targets)
+        k = 0
+        while k < len(order):
+            j = order[k]
+            k += 1
+            if special[j] and j not in activated:
+                activated.add(j)
+                if not combo or j not in preferred:
+                    fire_fx(j, special[j])
+                    for q in targets:
+                        if q not in order:
+                            order.append(q)
+        for j in list(targets) + list(ice_hits):
+            rr, cc = divmod(j, C)
+            for dr, dc in ((1,0),(-1,0),(0,1),(0,-1)):
+                nr, nc = rr+dr, cc+dc
+                if 0 <= nr < R and 0 <= nc < C and board[C*nr+nc] == -3:
+                    crate_hits.add(C*nr+nc)
+        return targets, spawns, ice_hits, crate_hits, activated, bool(combo)
+
+    def spawn_at(i, st):
+        pool = colors.copy()
+        if st >= 24:
+            r0, c0 = divmod(i, C)
+            if r0 + 2 < R and board[i+C] == board[i+2*C] and board[i+C] in pool:
+                pool.remove(board[i+C])
+            if c0 >= 2 and board[i-1] == board[i-2] and board[i-1] in pool:
+                pool.remove(board[i-1])
+        return pool[index(len(pool))], None
+
+    def settle(st):
+        for col in range(C):
+            s = 0
+            while s < R:
+                while s < R and is_solid(s*C + col):
+                    s += 1
+                if s >= R:
+                    break
+                e = s
+                while e + 1 < R and not is_solid((e+1)*C + col):
+                    e += 1
+                open_idx, live = [], []
+                for rr in range(e, s - 1, -1):
+                    idx = rr*C + col
+                    if board[idx] == VOID:
+                        continue
+                    open_idx.append(idx)
+                    if is_movable(idx):
+                        live.append((board[idx], special[idx]))
+                for ki, idx in enumerate(open_idx):
+                    if ki < len(live):
+                        board[idx], special[idx] = live[ki]
+                    elif s == 0:
+                        board[idx], special[idx] = spawn_at(idx, st)
+                    else:
+                        board[idx], special[idx] = None, None
+                s = e + 1
+
+    def slide(pi):
+        moved = False
+        for rr in range(1, R):
+            for cc in range(C):
+                idx = rr*C + cc
+                if board[idx] is not None:
+                    continue
+                for dc in ((-1, 1) if (rr + cc + pi) % 2 == 0 else (1, -1)):
+                    nc = cc + dc
+                    if 0 <= nc < C and is_movable((rr-1)*C + nc):
+                        d_idx = (rr-1)*C + nc
+                        board[idx], special[idx] = board[d_idx], special[d_idx]
+                        board[d_idx], special[d_idx] = None, None
+                        moved = True
+                        break
+        return moved
+
+    def generate():
+        for _ in range(24):
+            for i in cells:
+                if board[i] == -3:
+                    continue
+                pool = colors.copy()
+                if i%C >= 2 and board[i-1] == board[i-2] and board[i-1] in pool:
+                    pool.remove(board[i-1])
+                if i >= 2*C and board[i-C] == board[i-2*C] and board[i-C] in pool:
+                    pool.remove(board[i-C])
+                board[i] = pool[index(len(pool))]
+            mvs = legal_now()
+            if not runs_now() and mvs:
+                return mvs
+        for i in cells:
+            if board[i] != -3:
+                board[i] = (i//C + i%C) % 2
+        return legal_now()
+
+    def shuffle():
+        free = [i for i in cells if swappable(i)]
+        tiles = [(board[i], special[i]) for i in free]
+        for _ in range(48):
+            for i in range(len(free)-1, 0, -1):
+                j = index(i+1)
+                tiles[i], tiles[j] = tiles[j], tiles[i]
+            for i, tl in zip(free, tiles):
+                board[i], special[i] = tl
+            if not runs_now():
+                mvs = legal_now()
+                if mvs:
+                    return mvs
+        return generate()
+
+    def calc_dmg(targets, spawns, ice_hits, crate_hits, activated, st, weak, shield_active, shield_broken):
+        mud_h = sum(1 for j in targets if mud.get(j, 0) > 0)
+        base = (len(targets)*combat["perTileDamage"] + len(spawns)*combat["fourCritBonus"] +
+                len(activated)*combat["lineCritBonus"] + mud_h*combat["mudDamageBonus"] +
+                len(crate_hits)*mech["crateDamageBonus"] + len(ice_hits)*mech["iceDamageBonus"])
+        weak_hit = ch["weakness"] and weak is not None and any(board[j] == weak for j in targets)
+        sc = mech["shieldDamageScale"] if shield_active else mech["shieldBrokenBonus"] if shield_broken else 1.0
+        cb = (sum(1 for j in crate_hits if crate[j] == 1) + sum(1 for j in ice_hits if ice[j] == 1)) if has_cage else 0
+        return round(base * (1 + st * combat["comboStep"]) * (mech["weaknessMultiplier"] if weak_hit else 1.0) * sc) + cb * mech["cageBreakDamage"]
+
+    moves = generate()
+    weak = index(len(colors)) if ch["weakness"] else None
+    weak_left = mech["weaknessRotateMoves"] if ch["weakness"] else 0
+    counter_turns = ch["counterInterval"]
+    shield_broken = False
+    for _ in range(total_moves):
+        if not moves:
+            break
+        def score_move(pair):
+            swap(*pair)
+            t, sp, ih, chh, act, cmb = plan_step(pair[::-1])
+            d = calc_dmg(t, sp, ih, chh, act, 0, weak, has_shield and not shield_broken and bool(crate), shield_broken)
+            ob = (len(chh) + len(ih)) * (220 if (has_shield or has_cage) else 0)
+            intr = 180 if (ch["counterInterval"] > 0 and counter_turns <= 1 and (sp or act or cmb)) else 0
+            swap(*pair)
+            return d + ob + intr
+        a, b = max(moves, key=score_move)
+        swap(a, b)
+        p = plan_step((b, a))
+        st = 0
+        interrupted = False
+        while p[0] or p[2] or p[3]:
+            t, sp, ih, chh, act, cmb = p
+            if st >= 1 or sp or act or cmb:
+                interrupted = True
+            hp = max(0, hp - calc_dmg(t, sp, ih, chh, act, st, weak, has_shield and not shield_broken and bool(crate), shield_broken))
+            for j in t:
+                if j in mud:
+                    mud[j] -= 1
+                    if mud[j] <= 0:
+                        del mud[j]
+            for j in ih:
+                ice[j] -= 1
+                if ice[j] <= 0:
+                    del ice[j]
+            for j in chh:
+                crate[j] -= 1
+                if crate[j] <= 0:
+                    del crate[j]
+                    board[j] = None
+            if has_shield and not shield_broken and not crate:
+                shield_broken = True
+            if hp <= 0 and (not has_cage or (not crate and not ice)):
+                return True
+            for i, knd in sp.items():
+                special[i] = knd
+                if knd == RAINBOW:
+                    board[i] = WILD
+            for j in t:
+                board[j], special[j] = None, None
+            settle(st)
+            for pi in range(N):
+                if not slide(pi):
+                    break
+                settle(st)
+            for rr in range(R - 1, -1, -1):
+                for cc in range(C):
+                    idx = rr*C + cc
+                    if board[idx] is None:
+                        board[idx], special[idx] = spawn_at(idx, st)
+            st += 1
+            p = plan_step()
+        if ch["counterInterval"] > 0:
+            if interrupted:
+                hp = max(0, hp - mech["interruptBonusDamage"])
+                counter_turns = ch["counterInterval"]
+                if hp <= 0 and (not has_cage or (not crate and not ice)):
+                    return True
+            else:
+                counter_turns -= 1
+                if counter_turns <= 0:
+                    act = ch["counterAction"]
+                    cands = [i for i in cells if swappable(i) and not special[i] and board[i] >= 0]
+                    for i in range(len(cands)-1, 0, -1):
+                        j = index(i+1)
+                        cands[i], cands[j] = cands[j], cands[i]
+                    used = set()
+                    def add_mud(cnt):
+                        n = 0
+                        for idx in cands:
+                            if n >= cnt:
+                                break
+                            if idx not in used and mud.get(idx, 0) < 2:
+                                mud[idx] = min(2, mud.get(idx, 0) + 1)
+                                used.add(idx)
+                                n += 1
+                    def add_ice(cnt):
+                        n = 0
+                        for idx in cands:
+                            if n >= cnt:
+                                break
+                            if idx not in used and ice.get(idx, 0) <= 0:
+                                ice[idx] = 1
+                                if not legal_now():
+                                    del ice[idx]
+                                    continue
+                                used.add(idx)
+                                n += 1
+                        if n < cnt:
+                            add_mud(cnt - n)
+                    if act["kind"] == "mud":
+                        add_mud(act["count"])
+                    elif act["kind"] == "ice":
+                        add_ice(act["count"])
+                    else:
+                        add_ice(act["iceCount"])
+                        add_mud(act["mudCount"])
+                        hp = min(max_hp, hp + act["heal"])
+                    counter_turns = ch["counterInterval"]
+        if ch["weakness"]:
+            weak_left -= 1
+            if weak_left <= 0:
+                pool = [x for x in colors if x != weak]
+                weak = pool[index(len(pool))]
+                weak_left = mech["weaknessRotateMoves"]
+        moves = legal_now() or shuffle()
+    return False
+
+
+print("M29 Wolf Chapters (Defense/Rescue normal/rare/hidden, 120 games each):")
+ch_norm_def = []
+for ch in wolf["chapters"][1:]:
+    row_rates = {}
+    for kind in ("defense", "rescue"):
+        rates = {}
+        for rar in ("normal", "rare", "hidden"):
+            w = sum(simulate_wolf_chapter(ch, kind, rar, 20260401 + i) for i in range(120))
+            rates[rar] = w / 120
+        check(rates["normal"] > rates["rare"] > rates["hidden"],
+              f"M29 Ch{ch['chapter']} {kind} rarity order: {rates}")
+        row_rates[kind] = rates
+    ch_norm_def.append(sum(row_rates["defense"].values()) / 3)
+    print(f"  Ch{ch['chapter']} {ch['title']} ({ch['rows']}x{ch['cols']}): "
+          f"def {row_rates['defense']['normal']:.1%}/{row_rates['defense']['rare']:.1%}/{row_rates['defense']['hidden']:.1%} | "
+          f"res {row_rates['rescue']['normal']:.1%}/{row_rates['rescue']['rare']:.1%}/{row_rates['rescue']['hidden']:.1%}",
+          flush=True)
+check(ch_norm_def[0] >= 0.35 and ch_norm_def[-1] >= 0.15, f"M29 playable wolf bands: {ch_norm_def}")
 print(f"{len(errors)} failed")
 raise SystemExit(bool(errors))

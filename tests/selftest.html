@@ -2173,6 +2173,68 @@ addEventListener('DOMContentLoaded', () => {
       stable(next);
     }
   });
+  test('M29 主线章节驱动狼战升级（4章棋盘/障碍/奖励缩放与向后兼容）', () => {
+    check(W.chapterForUnlockedLevel(1) === 1 && W.chapterForUnlockedLevel(6) === 1);
+    check(W.chapterForUnlockedLevel(7) === 2 && W.chapterForUnlockedLevel(13) === 3 && W.chapterForUnlockedLevel(24) === 4);
+    const ch1 = W.buildDefenseBattle('normal', C);
+    check(ch1.chapter === 1 && ch1.rows === 7 && ch1.cols === 7 && ch1.battleMode === 'classic' && !ch1.hasShield);
+    const ch2 = W.buildDefenseBattle('normal', C, 2);
+    const ch3 = W.buildDefenseBattle('normal', C, 3);
+    const ch4 = W.buildDefenseBattle('normal', C, 4);
+    check(ch2.rows === 7 && ch2.cols === 8 && ch2.hasShield && ch2.hasWeakness && ch2.counterInterval === 3);
+    check(ch3.rows === 8 && ch3.cols === 8 && ch3.ice.length === 2 && ch3.rewardWool === 2);
+    check(ch4.rows === 8 && ch4.cols === 9 && ch4.hp > ch3.hp && ch3.hp > ch2.hp && ch2.hp > ch1.hp);
+    check(ch4.rewardCoinMult > ch3.rewardCoinMult && ch4.rewardWool === 3 && ch4.rewardAffectionBonus === 2);
+  });
+  test('M29 弱点色暴击与果筐护盾减伤/破甲机制', () => {
+    const step = { cleared: [pos(0,0),pos(0,1),pos(0,2)], clearedTypes: { apple: 3 }, spawned: [], activated: [], lines: [], mudCleared: [], crateCleared: [], iceCleared: [] };
+    const plain = W.computeStepDamage(step, 0, C.combat, { mechanics: C.combatMechanics, weakTile: 'leaf', shieldActive: false, shieldBroken: false, hasCage: false });
+    const weak = W.computeStepDamage(step, 0, C.combat, { mechanics: C.combatMechanics, weakTile: 'apple', shieldActive: false, shieldBroken: false, hasCage: false });
+    const shielded = W.computeStepDamage(step, 0, C.combat, { mechanics: C.combatMechanics, weakTile: 'leaf', shieldActive: true, shieldBroken: false, hasCage: false });
+    const broken = W.computeStepDamage(step, 0, C.combat, { mechanics: C.combatMechanics, weakTile: 'leaf', shieldActive: false, shieldBroken: true, hasCage: false });
+    check(weak.weakHit && weak.damage === Math.round(plain.damage * 1.5));
+    check(shielded.damage === Math.round(plain.damage * 0.75));
+    check(broken.damage === Math.round(plain.damage * 1.35));
+  });
+  test('M29 破笼双条件营救与破笼反噬伤害', () => {
+    const target = catalog.find(s => s.rarity === 'normal');
+    const battle = W.buildRescueBattle(target, C, 2);
+    check(battle.hasCage && battle.battleMode === 'cage_rescue' && battle.crate.length > 0);
+    const b = E.createBoard(battle.rows, battle.cols, types.slice(0, battle.tileCount), seeded(2901), battle);
+    check(!W.isBattleWon(battle, 0, b));
+    const clearedBoard = b.map(r => r.map(t => ({ ...t, crate: 0, ice: 0 })));
+    check(W.isBattleWon(battle, 0, clearedBoard));
+    const step = { cleared: [pos(0,0),pos(0,1),pos(0,2)], clearedTypes: { leaf: 3 }, spawned: [], activated: [], lines: [], mudCleared: [], crateCleared: [{ row: 2, col: 3, remaining: 0 }], iceCleared: [] };
+    const hit = W.computeStepDamage(step, 0, C.combat, { mechanics: C.combatMechanics, weakTile: null, shieldActive: false, shieldBroken: false, hasCage: true });
+    check(hit.cageBreaks === 1 && hit.isCrit && hit.damage >= 3*22 + 45 + 240);
+  });
+  test('M29 狼王蓄力反击（2章泥/3章冰/4章回血混编）、特效打断与动态快照恢复', () => {
+    const ch2 = W.buildDefenseBattle('normal', C, 2);
+    const b2 = E.createBoard(ch2.rows, ch2.cols, types.slice(0, ch2.tileCount), seeded(2902), ch2);
+    const c2 = W.applyWolfCounterattack(b2, ch2.counterAction, seeded(1));
+    check(c2.affected.length === 2 && c2.board.flat().filter(t => t.mud > 0).length === 2);
+    const ch3 = W.buildDefenseBattle('normal', C, 3);
+    const b3 = E.createBoard(ch3.rows, ch3.cols, types.slice(0, ch3.tileCount), seeded(2903), ch3);
+    const c3 = W.applyWolfCounterattack(b3, ch3.counterAction, seeded(2));
+    check(c3.affected.length === 2 && E.findValidMoves(c3.board).length > 0);
+    const ch4 = W.buildDefenseBattle('normal', C, 4);
+    const b4 = E.createBoard(ch4.rows, ch4.cols, types.slice(0, ch4.tileCount), seeded(2904), ch4);
+    const c4 = W.applyWolfCounterattack(b4, ch4.counterAction, seeded(3));
+    check(c4.heal === 140 && c4.affected.length >= 1 && E.findValidMoves(c4.board).length > 0);
+    // Interrupt resets counter & deals bonus damage
+    const rt = { weakTile: 'apple', weakMovesLeft: 2, counterTurns: 1, shieldBroken: false };
+    const outcome = { steps: [{ before: b2, board: b2, cleared: [pos(1,1),pos(1,2),pos(1,3)], clearedTypes: { leaf: 3 }, spawned: [{ row: 1, col: 2, special: 'row' }], activated: [], lines: [], mudCleared: [], crateCleared: [], iceCleared: [] }], board: b2 };
+    const resolved = W.resolveBattleTurn(ch2, rt, ch2.hp, outcome, C, types.slice(0, ch2.tileCount), 1, seeded(5), false);
+    check(resolved.interrupted && resolved.interruptDamage === 160 && resolved.runtime.counterTurns === 3);
+    // Snapshot round-trip for 8x9 Chapter 4 board
+    const store = memoryStore();
+    const snap = { kind: 'defense', tier: 'normal', chapter: 4, hp: ch4.hp - 100, maxHp: ch4.hp,
+      moves: ch4.moves - 1, initialMoves: ch4.moves, tileCount: ch4.tileCount, board: b4,
+      weakTile: 'berry', weakMovesLeft: 2, counterTurns: 2, shieldBroken: true };
+    const saved = store.saveActiveBattle(snap).activeBattle;
+    check(saved && saved.chapter === 4 && saved.board.length === 8 && saved.board[0].length === 9 &&
+      saved.weakTile === 'berry' && saved.counterTurns === 2 && saved.shieldBroken === true);
+  });
   const wolfStats = [];
   const bounds = {
     defense: { normal:[50,72], rare:[30,55], hidden:[15,40], empty:[55,78] },

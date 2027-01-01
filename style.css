@@ -132,9 +132,31 @@ summary { width: fit-content }
 .hud strong { font-size: 25px; vertical-align: middle; margin-left: 4px }
 #moves { color: #c4582a }
 #target { background: #ffedc2; padding: 6px 11px; border-radius: 22px; gap: 4px }
-#combatHud { position: relative; margin: 8px 6% 18px; font-size: 14px; color: #6c3850 }
-.hp-track { margin-top: 5px; height: 13px; border-radius: 10px; background: #eddfdc }
+#combatHud { position: relative; margin: 8px 6% 12px; font-size: 14px; color: #6c3850 }
+#hpText { grid-column: 2; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.hp-track { grid-column: 2; min-width: 0; margin-top: 5px; height: 13px; border-radius: 10px; background: #eddfdc }
 #hpFill { height: 100%; border-radius: inherit; background: #e06565; transition: width .25s }
+#wolfTraits { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-top: 6px }
+.wolf-trait {
+  display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px;
+  border-radius: 999px; font-size: 11px; font-weight: bold; line-height: 1.2;
+  border: 1px solid #d9cbb6; background: #fff9ec; color: #5b4328;
+}
+.wolf-trait .tile-art, .wolf-trait .tile-visual { width: 14px; height: 14px }
+.trait-weak { background: #fff0d8; border-color: #efbb6b; color: #8c4b0e }
+.trait-shield { background: #f2ebe1; border-color: #b89872; color: #5d3f1d }
+.trait-broken { background: #e1f5e3; border-color: #7cc487; color: #246335 }
+.trait-cage { background: #e4f3ff; border-color: #84c0eb; color: #1f5c87 }
+.trait-counter { background: #f4ebff; border-color: #c29df0; color: #5c318a }
+.trait-counter.urgent { background: #ffe4e0; border-color: #eb6d5e; color: #a1261a }
+#devWolfChapter {
+  border-radius: 12px; border: 1.5px solid #cbd9c3; background: #fffdf6;
+  color: #35543a; font: bold 12px "Microsoft YaHei", system-ui, sans-serif; padding: 5px 8px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .trait-counter.urgent { animation: urgentPulse 1s ease-in-out infinite }
+  @keyframes urgentPulse { 50% { transform: scale(1.04); box-shadow: 0 0 0 3px #eb6d5e33 } }
+}
 .damage { position: absolute; bottom: 0; right: 6%; z-index: 3; color: #c64236; font-weight: 900; font-size: 21px; text-shadow: 0 2px white; animation: rise .8s ease-out forwards }
 .crit { color: #9c2880; font-size: 24px }
 @keyframes rise { to { transform: translateY(-46px); opacity: 0 } }

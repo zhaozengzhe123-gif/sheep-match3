@@ -152,6 +152,13 @@
       </div>
       <h3>大灰狼事件一键触发</h3>
       <div class="tools">
+        <select id="devWolfChapter" aria-label="指定狼战章节">
+          <option value="0">狼战难度：跟随主线</option>
+          <option value="1">第 1 章 · 草地灰狼 (7×7)</option>
+          <option value="2">第 2 章 · 果园狡狼 (7×8)</option>
+          <option value="3">第 3 章 · 霜林冰狼 (8×8)</option>
+          <option value="4">第 4 章 · 星坡狼王 (8×9)</option>
+        </select>
         <button id="raid">触发狼来袭（开打防守战）</button>
         <button id="defenseLoss">一键防守失败（抓走 1 只羊）</button>
         <button id="defenseWin">一键防守胜利（击退狼）</button>
@@ -196,6 +203,7 @@
       <span id="wolfFace"></span>
       <b id="hpText"></b>
       <div class="hp-track"><div id="hpFill"></div></div>
+      <div id="wolfTraits" aria-live="polite" hidden></div>
     </div>
     <section id="companionBar" hidden>
       <div id="companionInfo"></div>

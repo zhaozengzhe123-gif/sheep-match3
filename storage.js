@@ -58,6 +58,8 @@
     if (!object(snapshot)) return null;
     const { kind, tier, targetSheepId, hp, maxHp, moves, initialMoves, tileCount, board,
       activeSheepId = data.activeSheepId, skillCharge = 0, skillUses = 0, expiresAt } = snapshot;
+    const chapter = [1,2,3,4].includes(snapshot.chapter) ? snapshot.chapter : 1;
+    const chSpec = game.DATA.WOLF_CONFIG?.chapters?.find(c => c.chapter === chapter) || { rows: 7, cols: 7 };
     if (expiresAt !== undefined && (!natural(expiresAt) || expiresAt <= now())) return null;
     if (kind === 'defense') {
       if (!['normal','rare','hidden','empty'].includes(tier) || targetSheepId != null) return null;
@@ -76,6 +78,7 @@
       if (!object(t) || ![0,1,2].includes(t.mud)) return false;
       if (t.ice !== undefined && ![0,1,2].includes(t.ice)) return false;
       if (t.crate !== undefined && ![0,1,2].includes(t.crate)) return false;
+      if (t.void === true) return t.blocked === true && t.uid === -2 && t.type === null && t.special === null && t.mud === 0;
       if (t.blocked === true) return t.uid === -1 && t.type === null && t.special === null && t.mud === 0;
       if (t.blocked || !natural(t.uid) || ids.has(t.uid)) return false;
       ids.add(t.uid);
@@ -83,9 +86,9 @@
       if (t.type === 'rainbow') return t.special === 'rainbow';
       return colors.has(t.type) && [null,'row','col','bomb','bigBomb'].includes(t.special);
     }
-    if (!Array.isArray(board) || board.length !== 7) return null;
+    if (!Array.isArray(board) || board.length !== chSpec.rows) return null;
     for (const row of board) {
-      if (!Array.isArray(row) || row.length !== 7) return null;
+      if (!Array.isArray(row) || row.length !== chSpec.cols) return null;
       for (const tile of row) if (!validCell(tile)) return null;
     }
     if (game.Engine.findMatches(board).length || !game.Engine.findValidMoves(board).length) return null;
@@ -94,9 +97,15 @@
       const count = snapshot.boosterUses?.[def.id];
       boosterUses[def.id] = natural(count) ? Math.min(count, def.maxPerGame) : 0;
     }
+    const extra = {};
+    if (snapshot.chapter !== undefined) extra.chapter = chapter;
+    if (snapshot.weakTile === null || colors.has(snapshot.weakTile)) extra.weakTile = snapshot.weakTile;
+    if (natural(snapshot.weakMovesLeft)) extra.weakMovesLeft = snapshot.weakMovesLeft;
+    if (natural(snapshot.counterTurns)) extra.counterTurns = snapshot.counterTurns;
+    if (typeof snapshot.shieldBroken === 'boolean') extra.shieldBroken = snapshot.shieldBroken;
     return { kind, ...(kind === 'defense' ? { tier } : { targetSheepId }),
       hp, maxHp, moves, initialMoves, tileCount, board, activeSheepId, skillCharge, skillUses, boosterUses,
-      ...(expiresAt === undefined ? {} : { expiresAt }) };
+      ...extra, ...(expiresAt === undefined ? {} : { expiresAt }) };
   }
 
   function normalize(raw, now, keepPreviousRotation = false) {

@@ -22,6 +22,7 @@
   const effects = $('effects');
   let state = 'idle', level, types, board, score, moves, hp, selected, pointer;
   let goalProgress = [], currentSpawnBias = null;
+  let battleRuntime = null;
   let refill, defaultTip;
   let companion, pastureBonus, skillRuntime, initialMoves, baseScore;
   let boosterUses = { hammer: 0, extraMoves: 0 }, hammerArmed = false;
@@ -941,8 +942,12 @@
     el.append(...children);
     return el;
   }
+  function wolfChapter() {
+    const picked = Number($('devWolfChapter')?.value || 0);
+    return picked >= 1 && picked <= 4 ? picked : wolf.chapterForUnlockedLevel(save.unlockedLevel);
+  }
   function raid() {
-    const battle = wolf.buildDefenseBattle(owned(), config);
+    const battle = wolf.buildDefenseBattle(owned(), config, wolfChapter());
     audio.wolfRaid();
     const vignette = node('div', '', 'raid-vignette');
     const scratch = node('div', '', 'raid-scratch');
@@ -968,8 +973,8 @@
     const goal = battle.hasOwnedSheep ? '守护 ' + flock.length + ' 只羊' : lost ? '赢取 5 次营救' : '空场练习';
     const warning = battle.hasOwnedSheep ? '驱赶失败将随机抓走 1 只小羊（放牧与稀有小羊概率更高）' :
       lost ? '守住空牧场即可重新解锁 5 次营救机会！' : '空场防守练习，击退大灰狼赢取奖励！';
-    const panel = briefPanel('⚠️ 牧场警报 · 大灰狼闯入！', '',
-      [['❤️ 狼血量', battle.hp], ['🐾 步数限制', battle.moves + ' 步'], ['🐑 防守目标', goal]], warning);
+    const panel = briefPanel('⚠️ 牧场警报 · ' + (battle.wolfIcon || '🐺') + ' ' + (battle.wolfTitle || '大灰狼') + '闯入！', '',
+      [['❤️ 狼血量', battle.hp], ['🐾 步数限制', battle.moves + ' 步'], ['📐 棋盘', battle.rows + '×' + battle.cols], ['🐑 防守目标', goal]], warning);
     openTheater('大灰狼来袭！', [vignette, scratch, paws, stage, panel],
       [button('⚔️ 立即迎战', () => start(battle), 'primary')]);
   }
@@ -984,7 +989,7 @@
     show('先营救哪一只？', lost.map(s => sheepRow(s, '营救 ›', () => showRescueRally(s))), [backHome()]);
   }
   function showRescueRally(sheep) {
-    const battle = wolf.buildRescueBattle(sheep, config);
+    const battle = wolf.buildRescueBattle(sheep, config, wolfChapter());
     audio.rescueRally();
     const active = Sheep.getActiveCompanion(SHEEP_CATALOG, save);
     const team = owned().filter(s => s.id !== active?.id).slice(0, 2);
@@ -996,8 +1001,9 @@
       scenePart('rally-hostage', avatar(sheep), node('span', '💦', 'raid-sweat')));
     const arena = scenePart('rally-arena', scenePart('rally-slash'), node('b', '⚔️ 营救宣言！', 'rally-badge'), left, right);
     const panel = briefPanel('🐾 带上伙伴 · 营救' + sheep.name, 'gold',
-      [['❤️ 狼血量', battle.hp], ['🐾 步数限制', battle.moves + ' 步'], ['🔑 剩余机会', save.wolfState.rescueChances + ' 次']],
-      '击败拦路的大灰狼，把' + sheep.name + '平安带回牧场！');
+      [['❤️ 狼血量', battle.hp], ['🐾 步数限制', battle.moves + ' 步'], ['📐 棋盘', battle.rows + '×' + battle.cols], ['🔑 剩余机会', save.wolfState.rescueChances + ' 次']],
+      battle.hasCage ? '打破全部牢笼并击退' + battle.wolfTitle + '，把' + sheep.name + '平安带回牧场！' :
+        '击败拦路的大灰狼，把' + sheep.name + '平安带回牧场！');
     openTheater('发起营救！', [arena, panel],
       [button('⚔️ 发起营救！', () => start(battle), 'primary'), backHome()], 'rally-fullscreen');
   }
@@ -1194,10 +1200,14 @@
     const beforeSave = save;
     if (defense) save = store.applyDefenseOutcome(snatched?.sheep.id ?? null, won, rewards);
     else save = store.applyRescueOutcome(sheep.id, won, rewards);
-    const coins = defense ? points(ECONOMY.defenseWinCoins) : points(ECONOMY.rescueWinCoins);
+    const baseCoins = defense ? points(ECONOMY.defenseWinCoins) : points(ECONOMY.rescueWinCoins);
+    const coins = Math.round(baseCoins * (battle.rewardCoinMult || 1));
+    const bonusWool = won ? (battle.rewardWool || 0) : 0;
+    const affectionGain = AFFECTION_CONFIG.rescueWinPoints + (battle.rewardAffectionBonus || 0);
     if (won) {
       save = store.addCoins(coins);
-      if (!defense) save = store.addAffection(sheep.id, AFFECTION_CONFIG.rescueWinPoints);
+      if (bonusWool > 0) save = store.addWool(bonusWool);
+      if (!defense) save = store.addAffection(sheep.id, affectionGain);
     }
     harvestGreeting = true;
     if (!level) home();
@@ -1208,17 +1218,19 @@
       const locName = pastureLabel(snatched.source);
       const panel = briefPanel('😭 ' + snatched.sheep.name + '被抓走了！', '',
         [['📍 被抓位置', locName],
-          ['🔑 营救机会', left + ' 次'], ['🏅 营救奖励', '好感 +' + AFFECTION_CONFIG.rescueWinPoints]],
+          ['🔑 营救机会', left + ' 次'], ['🏅 营救奖励', '好感 +' + affectionGain]],
         snatched.sheep.name + '从' + locName + '被抓走了！快去把它救回来吧！');
       return openTheater('大灰狼突破了防线', [captureStage(snatched.sheep), panel],
-        [button('⚔️ 立刻去营救', () => start(wolf.buildRescueBattle(snatched.sheep, config)), 'primary'),
+        [button('⚔️ 立刻去营救', () => start(wolf.buildRescueBattle(snatched.sheep, config, wolfChapter())), 'primary'),
           button('先回牧场', home)], 'capture-fullscreen');
     }
     if (defense && won) {
       audio.wolfFlee();
       const status = lost ? '解锁 +5 次营救' : battle.hasOwnedSheep ? '全员安全' : '空场大捷';
-      const panel = briefPanel('🎉 成功击退大灰狼！', 'gold',
-        [['⭐ 防守积分', '+' + rewards.defenseRewardPoints], ['🪙 金币奖励', '+' + coins], ['🐑 牧场状态', status]],
+      const stats = [['⭐ 防守积分', '+' + rewards.defenseRewardPoints], ['🪙 金币奖励', '+' + coins]];
+      if (bonusWool > 0) stats.push(['🧶 羊毛奖励', '+' + bonusWool]);
+      else stats.push(['🐑 牧场状态', status]);
+      const panel = briefPanel('🎉 成功击退' + (battle.wolfTitle || '大灰狼') + '！', 'gold', stats,
         lost ? '大灰狼溜走了！+5 次营救机会已解锁，当前剩余 ' + left + ' 次。' : '大灰狼顶着大包、夹着尾巴落荒而逃啦！');
       const actions = lost ? [button('⚔️ 立刻去营救', rescue, 'primary'), backHome()] : [button('回到晴晴牧场', home, 'primary')];
       return openTheater('成功击退大灰狼！', [...makeConfetti(), fleeLane(battle.hasOwnedSheep), panel], actions, 'victory-fullscreen');
@@ -1238,8 +1250,9 @@
       } else if (ret.reason === 'full') {
         message = pastureLabel(ret.originalPastureId) + '已满，' + sheep.name + '已先平安回到小羊仓库休息！';
       } else message = sheep.name + '已平安回到小羊仓库！';
-      const panel = briefPanel('💕 营救成功！欢迎回家', 'gold',
-        [['⭐ 营救积分', '+' + rewards.rescueRewardPoints], ['🪙 金币奖励', '+' + coins], ['❤️ 伙伴好感', '+' + AFFECTION_CONFIG.rescueWinPoints]],
+      const stats = [['⭐ 营救积分', '+' + rewards.rescueRewardPoints], ['🪙 金币奖励', '+' + coins], ['❤️ 伙伴好感', '+' + affectionGain]];
+      if (bonusWool > 0) stats.push(['🧶 羊毛奖励', '+' + bonusWool]);
+      const panel = briefPanel('💕 营救成功！欢迎回家', 'gold', stats,
         message + (left ? ' 剩余 ' + left + ' 次营救机会。' : ''));
       const canContinue = left && lost;
       const returnAction = button(ret.placed ? '带它回' + pastureLabel(ret.pastureId) : '回牧场看看', () => {
@@ -1302,10 +1315,41 @@
     if (level.kind === 'practice') return;
     $('moves').textContent = moves;
     if (level.kind !== 'level') {
-      $('hpText').textContent = '大灰狼 HP ' + hp + ' / ' + level.hp;
+      const icon = level.wolfIcon || '🐺', title = level.wolfTitle || '大灰狼';
+      $('hpText').textContent = icon + ' ' + title + ' HP ' + hp + ' / ' + level.hp;
       $('hpFill').style.width = hp / level.hp * 100 + '%';
+      const traits = [];
+      if (level.hasWeakness && battleRuntime?.weakTile) {
+        const weakDef = TILES.find(t => t.id === battleRuntime.weakTile);
+        const pill = node('span', '', 'wolf-trait trait-weak');
+        pill.append('🎯 弱点 ', weakDef ? tileVisual(weakDef) : battleRuntime.weakTile,
+          ' ×1.5 · 剩' + battleRuntime.weakMovesLeft + '步');
+        traits.push(pill);
+      }
+      if (level.hasShield) {
+        const leftCrates = wolf.countShieldCrates(board);
+        traits.push(leftCrates > 0
+          ? node('span', '🛡️ 护盾 ' + leftCrates + '层 (-25%)', 'wolf-trait trait-shield')
+          : node('span', '💥 已破甲 (+35%)', 'wolf-trait trait-broken'));
+      }
+      if (level.hasCage) {
+        const leftCage = wolf.countCageLayers(board);
+        traits.push(leftCage > 0
+          ? node('span', '🔒 牢笼 ' + leftCage + '层 (破笼重击)', 'wolf-trait trait-cage')
+          : node('span', '🔓 牢笼已破', 'wolf-trait trait-broken'));
+      }
+      if (level.counterInterval > 0) {
+        const ct = battleRuntime?.counterTurns ?? level.counterInterval;
+        const urgent = ct <= 1;
+        traits.push(node('span',
+          urgent ? '⚠️ 下步反击！特效可打断' : '⚡ 狼爪蓄力 ' + ct + '步',
+          urgent ? 'wolf-trait trait-counter urgent' : 'wolf-trait trait-counter'));
+      }
+      $('wolfTraits').hidden = !traits.length;
+      $('wolfTraits').replaceChildren(...traits);
       return;
     }
+    $('wolfTraits').hidden = true;
     $('score').textContent = score;
     const pity = engine.getSpawnBias(goalProgress, save.levelFailStreak[level.id] || 0, DATA.PITY_CONFIG);
     currentSpawnBias = Sheep.mergeSpawnBias(pity, companion, goalProgress);
@@ -1466,7 +1510,14 @@
         $('tip').textContent = '伙伴技能已就绪，点击「释放技能」不消耗步数！';
       }
       const best = engine.pickHintMove(board, { kind: level.kind, movesLeft: moves, goalProgress,
-        scoring: SCORING, wolfDamageFn: plan => combatStep(plan, 0).damage });
+        scoring: SCORING, wolfDamageFn: plan => {
+          const base = combatStep(plan, 0).damage;
+          const obstacleBonus = (level.hasShield || level.hasCage)
+            ? ((plan.crateCleared?.length || 0) + (plan.iceCleared?.length || 0)) * 220 : 0;
+          const interruptBonus = (level.counterInterval > 0 && (battleRuntime?.counterTurns || 0) <= 1 &&
+            (plan.spawned.length > 0 || (plan.activated?.length || 0) > 0 || Boolean(plan.combo))) ? 180 : 0;
+          return base + obstacleBonus + interruptBonus;
+        } });
       if (best) for (const p of [best.a,best.b]) cell(p).classList.add('hint-move');
     }, invalidStreak >= 2 ? 1800 : 5000);
   }
@@ -1571,6 +1622,8 @@
     refill = demo ? practiceRefill() : Math.random;
     board = snapshot?.board ?? (demo ? practiceBoard(lesson) :
       engine.createBoard(level.rows, level.cols, types, Math.random, level));
+    battleRuntime = (!normal && !demo)
+      ? wolf.createBattleRuntime(level, types.map(t => t.id), Math.random, snapshot) : null;
     goalProgress = normal ? engine.createGoalProgress(level, board) : [];
     currentSpawnBias = null;
     $('goalBar').hidden = !normal;
@@ -1590,8 +1643,10 @@
     if (!normal && !demo) $('wolfFace').append(wolfAvatar());
     $('combatHud').hidden = $('target').hidden = normal || demo;
     $('modeTitle').textContent = demo ? '特效练习' : normal ? '第 ' + item.id + ' 关 · ' + item.name :
-      item.kind === 'defense' ? '牧场防守战' : '小羊营救战';
-    $('mechanic').textContent = demo ? '不限步 · 不计入存档' : normal ? item.difficultyLabel + ' · ' + item.rows + '×' + item.cols : '特效暴击 · 连消增伤';
+      (item.wolfIcon || '🐺') + ' ' + (item.wolfTitle || '大灰狼') + ' · ' + (item.kind === 'defense' ? '防守战' : '营救战');
+    const modeDesc = item.battleMode === 'shield_counter' ? '第' + item.chapter + '章 · 破盾反击 · ' + item.rows + '×' + item.cols :
+      item.battleMode === 'cage_rescue' ? '第' + item.chapter + '章 · 破笼营救 · ' + item.rows + '×' + item.cols : '特效暴击 · 连消增伤';
+    $('mechanic').textContent = demo ? '不限步 · 不计入存档' : normal ? item.difficultyLabel + ' · ' + item.rows + '×' + item.cols : modeDesc;
     if (initialMoves > level.moves) $('mechanic').textContent += ' · +' + (initialMoves - level.moves) + ' 步';
     $('target').replaceChildren();
     if (item.kind === 'defense') {
@@ -1601,7 +1656,10 @@
       $('target').append('营救 ', avatar(sheep), sheep.name);
     }
     $('turnReport').textContent = demo ? '交换金框里的两个图块' : '点选或滑动交换 · 相邻特殊块可直接组合';
-    defaultTip = demo ? '重玩可还原棋盘 · 左右切换练习' : !normal ? '步数用完前把大灰狼的 HP 降到 0' :
+    defaultTip = demo ? '重玩可还原棋盘 · 左右切换练习' : !normal ?
+      (item.hasCage ? '打破全部牢笼并压空血条即可获救，特效或连消可打断反击' :
+        item.hasShield ? '击破果筐解除减伤，弱点色×1.5，特效或连消可打断反击' :
+          '步数用完前把大灰狼的 HP 降到 0') :
       (item.mud.length ? '每次消除剥去一层泥潭' : '完成收集即通关') +
         ' · 每剩一步加 ' + SCORING.moveBonus + ' 分';
     $('tip').textContent = defaultTip;
@@ -1639,7 +1697,12 @@
     return step.lines.length ? '直线消除' : '';
   }
   function combatStep(step, index) {
-    const hit = wolf.computeStepDamage(step, index, config.combat);
+    const isClassic = level.battleMode === 'classic' || (!level.hasWeakness && !level.hasShield && !level.hasCage && !level.counterInterval);
+    const shieldActive = Boolean(level.hasShield && !battleRuntime?.shieldBroken && wolf.countShieldCrates(step.before || board) > 0);
+    const hit = wolf.computeStepDamage(step, index, config.combat, isClassic ? null : {
+      mechanics: config.combatMechanics, weakTile: battleRuntime?.weakTile,
+      shieldActive, shieldBroken: battleRuntime?.shieldBroken, hasCage: level.hasCage
+    });
     return { ...hit, damage: Math.round(hit.damage * Sheep.getWolfDamageMultiplier(companion, goalProgress)) };
   }
   // The overlay is separate from the tiles so a drop cannot move a blast or its score.
@@ -1716,7 +1779,7 @@
     if (!combat) banner.append(node('strong', '+' + step.score));
     effects.append(banner);
   }
-  async function playStep(step, index, total) {
+  async function playStep(step, index, total, stepReport = null) {
     effects.replaceChildren();
     audio.clear(index);
     if (step.rainbows.length) audio.rainbow();
@@ -1729,7 +1792,7 @@
       shakeTimer = setTimeout(() => playArea.classList.remove('shake'), 240);
     }
     const battle = level.kind === 'defense' || level.kind === 'rescue';
-    const combat = battle ? combatStep(step, index) : null;
+    const combat = battle ? (stepReport || combatStep(step, index)) : null;
     if (level.kind === 'level') {
       baseScore += step.score;
       step = { ...step, score: Math.round(step.score * Sheep.getScoreMultiplier(companion, pastureBonus)) };
@@ -1742,10 +1805,11 @@
       score += step.score;
       if (level.kind === 'level') goalProgress = engine.applyStepToGoals(goalProgress, step, step.board);
     } else {
-      const { damage, isCrit } = combat;
+      const { damage, isCrit, weakHit, cageBreaks } = combat;
       wolfHit(isCrit);
       hp = Math.max(0, hp - damage);
-      const popup = node('span', (isCrit ? '暴击 ' : '') + '-' + damage, 'damage' + (isCrit ? ' crit' : ''));
+      const tag = cageBreaks > 0 ? '🔓 破笼 ' : weakHit ? '🎯 弱点 ' : isCrit ? '暴击 ' : '';
+      const popup = node('span', tag + '-' + damage, 'damage' + (isCrit ? ' crit' : ''));
       $('combatHud').append(popup);
       setTimeout(() => popup.remove(), 800);
     }
@@ -1784,18 +1848,23 @@
   // The engine already settled this turn. Checkpoint before animation so a reload
   // cannot undo the move, or let a player reroll a board during a cascade.
   let interruptedResult = null;
-  function checkpoint(outcome) {
-    const { kind, tier, targetSheep, tileCount } = level;
-    const damage = outcome.steps.reduce((sum,step,i) => sum + combatStep(step,i).damage, 0);
-    if (hp <= damage || !moves) {
-      interruptedResult = hp <= damage;
+  function checkpoint(outcome, turn = null) {
+    const { kind, tier, targetSheep, tileCount, chapter = 1 } = level;
+    const nextHp = turn ? turn.hp : hp - outcome.steps.reduce((sum,step,i) => sum + combatStep(step,i).damage, 0);
+    const nextBoard = turn ? turn.board : outcome.board;
+    const nextRt = turn ? turn.runtime : battleRuntime;
+    const won = turn ? turn.won : nextHp <= 0;
+    if (won || !moves) {
+      interruptedResult = won;
       return;
     }
     const cleared = outcome.steps.reduce((sum,step) => sum + step.cleared.length, 0);
     const runtime = Sheep.chargeSkill(skillRuntime, cleared);
     save = store.saveActiveBattle({
-      kind, tier, targetSheepId: targetSheep?.id, board: outcome.board, tileCount,
-      hp: hp - damage, maxHp: level.hp, moves, initialMoves, activeSheepId: save.activeSheepId,
+      kind, tier, targetSheepId: targetSheep?.id, board: nextBoard, tileCount, chapter,
+      hp: Math.max(1, nextHp), maxHp: level.hp, moves, initialMoves, activeSheepId: save.activeSheepId,
+      weakTile: nextRt?.weakTile ?? null, weakMovesLeft: nextRt?.weakMovesLeft ?? 0,
+      counterTurns: nextRt?.counterTurns ?? 0, shieldBroken: Boolean(nextRt?.shieldBroken),
       skillCharge: runtime?.charge ?? 0, skillUses: runtime?.uses ?? 0, boosterUses
     });
   }
@@ -1803,8 +1872,9 @@
     if (interruptedResult !== null) battleResult(interruptedResult);
   });
   function resumeBattle(snapshot) {
-    const battle = snapshot.kind === 'defense' ? wolf.buildDefenseBattle(snapshot.tier, config) :
-      wolf.buildRescueBattle(captured().find(s => s.id === snapshot.targetSheepId), config);
+    const ch = snapshot.chapter || 1;
+    const battle = snapshot.kind === 'defense' ? wolf.buildDefenseBattle(snapshot.tier, config, ch) :
+      wolf.buildRescueBattle(captured().find(s => s.id === snapshot.targetSheepId), config, ch);
     start({ ...battle, hp: snapshot.maxHp, tileCount: snapshot.tileCount }, snapshot);
     $('toast').textContent = '已恢复未完成的狼战斗';
     $('toast').hidden = false;
@@ -1851,26 +1921,68 @@
       audio.swap();
       if (level.kind !== 'practice') moves--;
     }
-    if (['defense','rescue'].includes(level.kind)) checkpoint(outcome);
+    const isWolfBattle = ['defense','rescue'].includes(level.kind);
+    const turn = isWolfBattle ? wolf.resolveBattleTurn(level, battleRuntime, hp, outcome, config,
+      types.map(t => t.id), Sheep.getWolfDamageMultiplier(companion, goalProgress), Math.random, Boolean(effect)) : null;
+    if (isWolfBattle) checkpoint(outcome, turn);
     if (!effect) await animateSwap(a, b, true);
     if (state !== 'resolving') return;
     hud();
     let total = 0;
     for (const [index, step] of outcome.steps.entries()) {
-      total = await playStep(step, index, total);
+      total = await playStep(step, index, total, turn?.stepReports[index] ?? null);
       if (state !== 'resolving') return;
       if (level.kind === 'level' && engine.areGoalsComplete(goalProgress)) {
         board = step.board;
         return levelResult();
       }
-      if (['defense','rescue'].includes(level.kind) && hp === 0) {
+      if (isWolfBattle && wolf.isBattleWon(level, hp, step.board)) {
         board = step.board;
         return battleResult(true);
       }
     }
-    board = outcome.board;
-    if (level.kind === 'level' && !moves) return levelResult();
-    if (['defense','rescue'].includes(level.kind) && (!moves || hp === 0)) return battleResult(hp === 0);
+    if (turn) {
+      board = turn.board;
+      battleRuntime = turn.runtime;
+      if (turn.shieldJustBroke) {
+        $('turnReport').textContent = '💥 果筐护盾击破！后续伤害 +35%！';
+        $('toast').textContent = '💥 护盾击破！伤害 +35%';
+        $('toast').hidden = false;
+        resumeTimer = setTimeout(() => { $('toast').hidden = true; }, 1300);
+      }
+      if (turn.interrupted) {
+        audio.skill();
+        hp = turn.hp;
+        const popup = node('span', '⚡ 打断 -' + turn.interruptDamage, 'damage crit');
+        $('combatHud').append(popup);
+        setTimeout(() => popup.remove(), 900);
+        $('turnReport').textContent = '⚡ 特效/连消打断狼爪反击！额外造成 ' + turn.interruptDamage + ' 伤害';
+        hud();
+        await wait(motion.matches ? 80 : 420);
+      } else if (turn.countered) {
+        audio.wolfRaid();
+        hp = turn.hp;
+        if (!motion.matches) {
+          clearTimeout(shakeTimer);
+          playArea.classList.add('shake');
+          shakeTimer = setTimeout(() => playArea.classList.remove('shake'), 260);
+        }
+        render(board);
+        hud();
+        $('toast').textContent = (level.wolfIcon || '🐺') + ' ' + turn.countered.label;
+        $('toast').hidden = false;
+        $('turnReport').textContent = '反击触发：' + turn.countered.label;
+        await wait(motion.matches ? 100 : 620);
+        $('toast').hidden = true;
+      } else {
+        hp = turn.hp;
+        hud();
+      }
+      if (turn.won || !moves) return battleResult(turn.won);
+    } else {
+      board = outcome.board;
+      if (level.kind === 'level' && !moves) return levelResult();
+    }
     if (outcome.reshuffled) {
       $('toast').textContent = '没有可走的步，已重新洗牌';
       $('toast').hidden = false;
@@ -1990,13 +2102,13 @@
     };
   }
   function quickDefense(won) {
-    battleResult(won, wolf.buildDefenseBattle(owned(), config));
+    battleResult(won, wolf.buildDefenseBattle(owned(), config, wolfChapter()));
   }
   function quickRescue(won) {
     const sheep = captured()[0];
     if (!sheep) return devToast('没有被抓的小羊，请先触发防守失败。');
     if (!save.wolfState.rescueChances) return devToast('营救已锁定，请先触发防守胜利。');
-    battleResult(won, wolf.buildRescueBattle(sheep, config));
+    battleResult(won, wolf.buildRescueBattle(sheep, config, wolfChapter()));
   }
   function quickLevel(won) {
     if (won) {
