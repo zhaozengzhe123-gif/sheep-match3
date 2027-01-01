@@ -60,6 +60,7 @@ MANIFEST = [
     ("bg-pasture", "assets/bg/pasture-bg.png", "background", (1120, 960)),
     ("bg-orchard", "assets/bg/orchard-bg.png", "background", (1120, 960)),
     ("bg-forest", "assets/bg/forest-bg.png", "background", (1120, 960)),
+    ("bg-starlight", "assets/bg/starlight-bg.png", "background", (1120, 960)),
     ("sheep-wheat", "assets/sheep/wheat.png", "sticker", (256, 256)),
     ("sheep-garland", "assets/sheep/garland.png", "sticker", (256, 256)),
     ("sheep-scarf", "assets/sheep/scarf.png", "sticker", (256, 256)),

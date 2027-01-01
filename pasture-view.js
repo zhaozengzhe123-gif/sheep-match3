@@ -18,8 +18,8 @@
     let activeChatter = null, talkingQuote = '';
     const sheepMeta = Object.fromEntries(SHEEP_CATALOG.map(s => [s.id, s]));
     const { AFFECTION_CONFIG, TAG_LABELS, PERSONALITIES, PASTURES, PASTURE_TIMES, PASTURE_WEATHERS, SHEEP_EXCHANGE_COST } = DATA;
-    const activePasture = () => ['orchard', 'forest'].includes(session.save.activePasture) ? session.save.activePasture : 'meadow';
-    const slotsKey = () => activePasture() === 'orchard' ? 'orchardSlots' : activePasture() === 'forest' ? 'forestSlots' : 'pastureSlots';
+    const activePasture = () => ['orchard', 'forest', 'starlight'].includes(session.save.activePasture) ? session.save.activePasture : 'meadow';
+    const slotsKey = () => activePasture() === 'orchard' ? 'orchardSlots' : activePasture() === 'forest' ? 'forestSlots' : activePasture() === 'starlight' ? 'starlightSlots' : 'pastureSlots';
     const activeSlots = () => session.save[slotsKey()];
     const activeDecor = () => session.save.decorPlacedByPasture?.[activePasture()] || session.save.decorPlaced;
     let currentPastureId = null;

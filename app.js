@@ -79,10 +79,11 @@
   };
   const owned = () => wolf.getOwnedSheep(SHEEP_CATALOG, save.sheepInventory);
   const captured = () => wolf.getCapturedSheep(SHEEP_CATALOG, save.sheepInventory);
-  const allPastureSlots = () => [...save.pastureSlots, ...(save.orchardSlots || []), ...(save.forestSlots || [])];
-  const currentPasture = () => ['orchard', 'forest'].includes(save.activePasture) ? save.activePasture : 'meadow';
+  const allPastureSlots = () => [...save.pastureSlots, ...(save.orchardSlots || []), ...(save.forestSlots || []), ...(save.starlightSlots || [])];
+  const currentPasture = () => ['orchard', 'forest', 'starlight'].includes(save.activePasture) ? save.activePasture : 'meadow';
   const currentPastureSlots = () => currentPasture() === 'orchard' ? save.orchardSlots :
-    currentPasture() === 'forest' ? save.forestSlots : save.pastureSlots;
+    currentPasture() === 'forest' ? save.forestSlots :
+    currentPasture() === 'starlight' ? save.starlightSlots : save.pastureSlots;
   const grazing = sheep => allPastureSlots().includes(sheep.id);
   const warehouseSheep = () => owned().filter(s => !grazing(s));
   const cell = p => grid.children[p.row * level.cols + p.col];
@@ -270,7 +271,7 @@
     $('count').textContent = owned().length + '/' + SHEEP_CATALOG.length;
     pasture.wallet();
     syncDailyBadge();
-    $('grazing').textContent = grazingCount + ' / ' + (save.pastureSlots.length + save.orchardSlots.length + save.forestSlots.length) + ' 放牧中';
+    $('grazing').textContent = grazingCount + ' / ' + (save.pastureSlots.length + save.orchardSlots.length + save.forestSlots.length + (save.starlightSlots?.length || 0)) + ' 放牧中';
     const restCount = warehouseSheep().length;
     $('openWarehouse').textContent = restCount ? '📦 仓库 (' + restCount + ')' : '📦 仓库';
     pasture.render(opts);
@@ -287,6 +288,7 @@
     const totalStars = Object.values(save.levelStars).reduce((a,b) => a+b, 0);
     $('starCount').textContent = '★ ' + totalStars + ' / ' + (LEVELS.length * 3);
     renderMilestones(totalStars);
+    renderDailyChallengeBtn();
     const currentItem = LEVELS.find(l => l.id === save.unlockedLevel) || LEVELS[0];
     selectedChapter = currentItem.chapter || 1;
     selectedLevelId = currentItem.id;
@@ -413,6 +415,25 @@
       btn.disabled = !ready;
       return btn;
     }));
+  }
+  function renderDailyChallengeBtn() {
+    const btn = $('dailyChallengeBtn');
+    if (!btn) return;
+    const today = store.getTodayKey();
+    const dc = save.dailyChallenge?.date === today ? save.dailyChallenge : { date: today, cleared: false, bestScore: 0, bestStars: 0 };
+    const rw = DATA.DAILY_CHALLENGE_REWARD;
+    btn.classList.toggle('is-cleared', Boolean(dc.cleared));
+    const left = node('span', '', 'dc-left');
+    left.append(node('b', '🌟 每日挑战（' + today.slice(5) + '）'),
+      node('small', dc.cleared
+        ? '✅ 已通关 · 最高 ' + dc.bestScore + ' 分 ' + '★'.repeat(dc.bestStars)
+        : '首通奖 🪙' + rw.coins + ' · 🧶' + rw.wool + ' · 🔨' + (rw.boosters?.hammer || 1)));
+    btn.replaceChildren(left, node('span', dc.cleared ? '刷高分 ›' : '挑战 ›', 'dc-cta'));
+    btn.onclick = () => {
+      if (state !== 'idle') return;
+      const daily = engine.buildDailyChallenge(store.getTodayKey(), TILES);
+      start({ ...daily, kind: 'level', isDaily: true });
+    };
   }
   function chapterOf(levelId) {
     return LEVELS.find(l => l.id === levelId)?.chapter || 1;
@@ -625,6 +646,8 @@
     if (idx !== -1) return { text: '蜜果果园', pastureId: 'orchard', index: idx };
     idx = (save.forestSlots || []).indexOf(s.id);
     if (idx !== -1) return { text: '雪绒林地', pastureId: 'forest', index: idx };
+    idx = (save.starlightSlots || []).indexOf(s.id);
+    if (idx !== -1) return { text: '星光山坡', pastureId: 'starlight', index: idx };
     return { text: '仓库', pastureId: null, index: -1 };
   }
   function syncDailyBadge() {
@@ -748,7 +771,8 @@
     if (!save.onboarding?.dismissed && !save.onboarding?.harvested) save = store.markAllWoolReady();
   }
   function swapIntoPasture(sheep, pastureId = currentPasture()) {
-    const slots = pastureId === 'orchard' ? save.orchardSlots : pastureId === 'forest' ? save.forestSlots : save.pastureSlots;
+    const slots = pastureId === 'orchard' ? save.orchardSlots : pastureId === 'forest' ? save.forestSlots :
+      pastureId === 'starlight' ? save.starlightSlots : save.pastureSlots;
     const pName = DATA.PASTURES.find(p => p.id === pastureId)?.name || '牧场';
     const rows = slots.map((id, i) => {
       const cur = SHEEP_CATALOG.find(s => s.id === id);
@@ -1021,10 +1045,11 @@
   }
 
   function pastureLabel(source) {
-    return source === 'meadow' ? '晴晴草地' : source === 'orchard' ? '蜜果果园' : source === 'forest' ? '雪绒林地' : '小羊仓库';
+    return source === 'meadow' ? '晴晴草地' : source === 'orchard' ? '蜜果果园' :
+      source === 'forest' ? '雪绒林地' : source === 'starlight' ? '星光山坡' : '小羊仓库';
   }
   const pickTarget = () => wolf.pickWolfTarget(SHEEP_CATALOG, save.sheepInventory,
-    { pastureSlots: save.pastureSlots, orchardSlots: save.orchardSlots, forestSlots: save.forestSlots }, config);
+    { pastureSlots: save.pastureSlots, orchardSlots: save.orchardSlots, forestSlots: save.forestSlots, starlightSlots: save.starlightSlots }, config);
   function openTheater(title, content, actions, themeClass = '') {
     for (const layer of content) {
       if (!layer.classList.contains('raid-panel')) layer.setAttribute('aria-hidden', 'true');
@@ -1215,7 +1240,9 @@
     const finalScore = score + moveBonusTotal;
     const n = engine.computeLevelStars(finalScore, level, complete);
     if (n) audio.win(); else audio.lose();
-    save = store.recordLevelResult(level.id, n, LEVELS.length);
+    const dailyRes = level.isDaily ? store.recordDailyChallengeResult(finalScore, n) : null;
+    if (dailyRes) save = dailyRes.save;
+    else save = store.recordLevelResult(level.id, n, LEVELS.length);
     harvestGreeting = true;
     const starRow = stars(n);
     starRow.classList.add('star-pop');
@@ -1274,6 +1301,22 @@
       }
     }
     let actions = [button('返回牧场', () => finishLevel(null, { levelCleared: complete }), 'primary')];
+    if (level.isDaily) {
+      if (complete) {
+        const rw = dailyRes.reward || DATA.DAILY_CHALLENGE_REWARD;
+        const msg = dailyRes.firstClearNow
+          ? '🎉 每日挑战首通！获赠 🪙 +' + rw.coins + ' · 🧶 +' + rw.wool + ' · 🔨 +' + (rw.boosters?.hammer || 1)
+          : (dailyRes.isNewBest ? '🏆 刷新今日最高分：' + finalScore + ' 分！' : '今日最高分：' + save.dailyChallenge.bestScore + ' 分');
+        content.push(node('p', msg, 'reward'));
+        if (companion) {
+          save = store.addAffection(companion.id, AFFECTION_CONFIG.levelWinPoints);
+          content.push(node('small', companion.name + ' · 好感 +' + AFFECTION_CONFIG.levelWinPoints));
+        }
+      }
+      actions.unshift(button(complete ? '再刷高分' : '再试一次', () => start(level), ''));
+      show(!n ? '每日挑战 · 还差一点' : '🌟 每日挑战通关！', content, actions, n > 0);
+      return;
+    }
     let claimedStarter = null;
     if (complete && level.id === DATA.ONBOARDING_CONFIG.starterLevelId && !save.starterSheepClaimed) {
       const starter = Sheep.pickStarterSheep(SHEEP_CATALOG, DATA.ONBOARDING_CONFIG);
@@ -1918,8 +1961,12 @@
     types = TILES.slice(0, level.tileCount);
     const lesson = demo ? lessons[level.id] : null;
     refill = demo ? practiceRefill() : Math.random;
+    let openSeed = item.seed >>> 0;
+    const openingRng = item.isDaily
+      ? () => (openSeed = (Math.imul(openSeed, 1664525) + 1013904223) >>> 0) / 4294967296
+      : Math.random;
     board = snapshot?.board ?? (demo ? practiceBoard(lesson) :
-      engine.createBoard(level.rows, level.cols, types, Math.random, level));
+      engine.createBoard(level.rows, level.cols, types, openingRng, level));
     battleRuntime = (!normal && !demo)
       ? wolf.createBattleRuntime(level, types.map(t => t.id), Math.random, snapshot) : null;
     goalProgress = normal ? engine.createGoalProgress(level, board) : [];
@@ -1955,7 +2002,7 @@
     $('wolfFace').replaceChildren();
     if (!normal && !demo) $('wolfFace').append(wolfAvatar());
     $('combatHud').hidden = $('target').hidden = normal || demo;
-    $('modeTitle').textContent = demo ? '特效练习' : normal ? '第 ' + item.id + ' 关 · ' + item.name :
+    $('modeTitle').textContent = demo ? '特效练习' : normal ? (item.isDaily ? '🌟 ' + item.name : '第 ' + item.id + ' 关 · ' + item.name) :
       (item.wolfIcon || '🐺') + ' ' + (item.wolfTitle || '大灰狼') + ' · ' + (item.kind === 'defense' ? '防守战' : '营救战');
     const modeDesc = item.battleMode === 'shield_counter' ? '第' + item.chapter + '章 · 破盾反击 · ' + item.rows + '×' + item.cols :
       item.battleMode === 'cage_rescue' ? '第' + item.chapter + '章 · 破笼营救 · ' + item.rows + '×' + item.cols : '特效暴击 · 连消增伤';
@@ -2653,6 +2700,11 @@
     });
   }
   game.App = { get state() { return state; } };
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
   home();
   if (save.activeBattle) resumeBattle(save.activeBattle);
 })();

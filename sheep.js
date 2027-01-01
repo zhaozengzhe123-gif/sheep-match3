@@ -51,7 +51,7 @@
   }
 
   function getGrazingSheep(catalog, save) {
-    const slots = new Set([...(save.pastureSlots || []), ...(save.orchardSlots || []), ...(save.forestSlots || [])]);
+    const slots = new Set([...(save.pastureSlots || []), ...(save.orchardSlots || []), ...(save.forestSlots || []), ...(save.starlightSlots || [])]);
     return catalog.filter(s => slots.has(s.id) && save.sheepInventory[s.id]?.status === 'owned');
   }
   function getActiveCompanion(catalog, save) {
@@ -152,7 +152,7 @@
   function getOnboardingStep(save) {
     const guide = save.onboarding;
     if (guide?.dismissed || guide?.rewardClaimed) return null;
-    const grazingCount = [...(save.pastureSlots || []), ...(save.orchardSlots || []), ...(save.forestSlots || [])].filter(Boolean).length;
+    const grazingCount = [...(save.pastureSlots || []), ...(save.orchardSlots || []), ...(save.forestSlots || []), ...(save.starlightSlots || [])].filter(Boolean).length;
     if (!save.starterSheepClaimed && !Object.keys(save.sheepInventory || {}).length) return 'clear_l1';
     if (!grazingCount) return 'place_sheep';
     if (!guide?.petted || !guide?.harvested) return 'interact';

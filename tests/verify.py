@@ -149,7 +149,7 @@ quests = data["DAILY_QUESTS"]
 check(len(quests) == 3 and [(q["id"], q["target"], q["coins"], q["wool"], q["boosters"]) for q in quests] ==
       [("pet",3,40,1,{}), ("harvest",2,50,0,{"hammer":1}), ("clear",1,60,2,{"extraMoves":1})] and
       data["DAILY_BONUS"] == {"coins":80, "wool":3, "boosters":{}}, "M23 daily quests and bonus")
-fields = """forestSlots sheepRecords stats wolfDefends wolfRescues maxCombo levelsCleared boosters dailyQuests starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
+fields = """starlightSlots dailyChallenge forestSlots sheepRecords stats wolfDefends wolfRescues maxCombo levelsCleared boosters dailyQuests starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
             trackProgress capturedFrom rescueBadges pastureSlots activeSheepId levelFirstThreeStarClaimed activeBattle wolfState rescueChances cooldownGames"""
 check(all(re.search(r"\b" + field + r"\s*:", files["storage.js"]) for field in fields.split()),
       "legacy save fields and per-level streaks")
@@ -158,7 +158,7 @@ for name, methods in {
                   "claimStarterSheep updateOnboarding claimOnboardingReward ensureShopRotation refreshShopManual forceRefreshShop spawnShepherdVisit clearShepherdVisit tickShepherdCooldown buyShepherdOffer load save recordLevelResult unlockSheep addBonusPoints placeOnPasture recallToWarehouse "
                   "applyDefenseOutcome applyRescueOutcome tickWolfCooldown advanceWolfTrack unlockAllLevels setRescueChances "
                   "setActiveSheep claimLevelFirstThreeStar saveActiveBattle clearActiveBattle setActivePasture setPastureTime setPastureWeather exchangeSheep claimMilestone "
-                  "addCoins addWool addAffection collectAllWool petSheep collectWool markAllWoolReady buyDecoration placeDecoration removeDecoration",
+                  "addCoins addWool addAffection collectAllWool petSheep collectWool markAllWoolReady buyDecoration placeDecoration removeDecoration recordDailyChallengeResult getTodayKey",
     "shop.js": "isRotationExpired generateRegularRotation isShepherdActive shouldTriggerShepherd generateShepherdVisit formatCountdown",
     "pasture-view.js": "createPastureView",
     "pasture.js": "computeCoverRect pickNonRepeatingLine buildDialoguePool pickConversation resolveSheepMood formatMoodLine triggerRescueCelebration isInWolfZone avoidWolfPoint enterReturningActor createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
@@ -167,7 +167,7 @@ for name, methods in {
                 "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
                 "getMudBonusAddon pickSkillTarget pickCompanionCheer formatSkillBadge recommendCompanion",
     "engine.js": "pickHintMove createBoard resolveSwap resolveSkillEffect findMatches findValidMoves reshuffle drawThreeStarReward drawGiftBoxReward calculateStars "
-                 "countMudLayers countIceLayers countCrateLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias extractGoalHits planMoveBonusShots",
+                 "countMudLayers countIceLayers countCrateLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias extractGoalHits planMoveBonusShots buildDailyChallenge",
     "wolf.js": "getOwnedSheep getCapturedSheep computeTargetWeights pickWolfTarget shouldTriggerRaid getDefenseTier "
                "chapterForUnlockedLevel getChapterSpec buildDefenseBattle buildRescueBattle countShieldCrates countCageLayers "
                "pickWeakTile createBattleRuntime didInterruptCounter isBattleWon computeStepDamage applyWolfCounterattack "
@@ -214,6 +214,7 @@ check(art == {
           "pastureBg": "assets/bg/pasture-bg.png",
           "orchardBg": "assets/bg/orchard-bg.png",
           "forestBg": "assets/bg/forest-bg.png",
+          "starlightBg": "assets/bg/starlight-bg.png",
           "wolfNormal": "assets/wolf/wolf-normal.png",
           "wolfHurt": "assets/wolf/wolf-hurt.png",
           "wolfPaw": "assets/wolf/wolf-paw.png",
@@ -308,10 +309,10 @@ check([(d["id"], d["cost"]["coins"], d["cost"]["wool"]) for d in decor] ==
       "eight decorative props and prices")
 check({d["id"] for d in decor if d.get("ground")} == {"picnic","flower"}, "ground decoration layer")
 urls = dict.fromkeys([*art.values(), *portraits.values(), *icons.values(), *(d["imageUrl"] for d in decor)])
-check(len(urls) == 46 and all(urls), "46 distinct illustration paths")
+check(len(urls) == 47 and all(urls), "47 distinct illustration paths")
 dimensions = {art["mapMeadow"]: (960, 720), art["mapOrchard"]: (960, 720),
               art["mapForest"]: (960, 720), art["mapStarlight"]: (960, 720),
-              art["forestBg"]: (1120, 960),
+              art["forestBg"]: (1120, 960), art["starlightBg"]: (1120, 960),
               art["tileCrate"]: (160, 160), art["tileIce"]: (160, 160), art["tileFence"]: (160, 160),
               art["wolfPaw"]: (384, 384), art["wolfLoom"]: (512, 512),
               art["wolfSmug"]: (512, 512), art["wolfPalms"]: (448, 448),
@@ -385,11 +386,11 @@ check("onboardingCard" in ids and all(token in app for token in (
 check({"chapterTabs","levelCard","levelInfo","pastureSwitch","timeToggle","milestones"} <= set(ids) and
       "giftBox" in app and "audio.giftOpen(" in app and "drawGiftBoxReward(" in app and
       "exchangeSheep(" in view and "claimMilestone(" in app and
-      len(data["PASTURES"]) == 3 and [p["id"] for p in data["PASTURES"]] == ["meadow","orchard","forest"] and
+      len(data["PASTURES"]) == 4 and [p["id"] for p in data["PASTURES"]] == ["meadow","orchard","forest","starlight"] and
       len(data["PASTURE_TIMES"]) == 3 and len(data["STAR_MILESTONES"]) == 6 and
       data["STAR_MILESTONES"][-1]["stars"] == 72 and
       data["GIFT_BOX_CONFIG"]["weights"]["sheepHidden"] < data["GIFT_BOX_CONFIG"]["weights"]["sheepNormalRare"],
-      "M27 map, three pastures, night mode, gift box, exchange and 72-star milestones")
+      "M27/M36 map, four pastures, night mode, gift box, exchange and 72-star milestones")
 check("game.PastureView =" in view and "game.PastureView.createPastureView(" in app
       and "requestAnimationFrame" not in app and all(t in view for t in ("requestAnimationFrame", "Pasture.perspectiveScale(",
       "Pasture.checkDecorOverlap(", "Pasture.findOpenDecorSpot(", "Pasture.getAffectionTier(", "store.collectAllWool(",
@@ -565,6 +566,13 @@ check(all(t in app for t in ("launchGoalFlyers(", "playMoveBonusFireworks(", "da
 check(all(t in audio for t in ("BGM_SCENES", "setBgmScene", "getBgmScene", "getBgmScenes", "pasture_night", "percPulse")) and
       "syncBgmScene(" in app and "audio.setBgmScene" in view,
       "M35 dynamic four-scene synthesized BGM")
+sw_text = (ROOT / "sw.js").read_text(encoding="utf-8") if (ROOT / "sw.js").is_file() else ""
+check(all(t in sw_text for t in ("CACHE_NAME", "skipWaiting", "clients.claim", "CORE_SHELL")) and
+      "serviceWorker.register('./sw.js')" in app and
+      isinstance(data.get("DAILY_CHALLENGE_REWARD"), dict) and
+      "dailyChallengeBtn" in ids and "dailyChallengeBtn" in refs and
+      all(t in files["style.css"] for t in (".daily-challenge-banner", ".pasture-starlight")),
+      "M36 fourth starlight pasture, daily challenge level and offline PWA service worker")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

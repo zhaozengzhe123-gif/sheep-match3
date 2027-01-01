@@ -11,15 +11,16 @@
   const fresh = nowMs => ({
     boosters: { hammer: game.DATA.BOOSTERS.hammer.starter, extraMoves: game.DATA.BOOSTERS.extraMoves.starter },
     dailyQuests: freshDaily(nowMs),
+    dailyChallenge: { date: localDayKey(nowMs), cleared: false, bestScore: 0, bestStars: 0, rewardClaimed: false },
     sheepRecords: {}, stats: { wolfDefends: 0, wolfRescues: 0, maxCombo: 0, levelsCleared: 0 },
     soundMuted: false, bgmEnabled: true, shopRotation: null, shepherdVisit: null, shepherdCooldown: 0,
     coins: 0, wool: 0, sheepAffection: {}, petCooldownAt: {}, woolReadyAt: {}, decorOwned: [], decorPlaced: [],
-    decorPlacedByPasture: { meadow: [], orchard: [], forest: [] }, activePasture: 'meadow', pastureTime: 'morning', pastureWeather: 'clear',
+    decorPlacedByPasture: { meadow: [], orchard: [], forest: [], starlight: [] }, activePasture: 'meadow', pastureTime: 'morning', pastureWeather: 'clear',
     claimedMilestones: [], starterSheepClaimed: false,
     onboarding: { dismissed: false, rewardClaimed: false, petted: false, harvested: false, battledWithCompanion: false },
     version: 1, unlockedLevel: 1, levelStars: {}, levelFailStreak: {}, bonusPoints: 0, sheepInventory: {},
     pastureSlots: [null, null, null, null, null], orchardSlots: [null, null, null, null, null],
-    forestSlots: [null, null, null, null, null],
+    forestSlots: [null, null, null, null, null], starlightSlots: [null, null, null, null, null],
     activeSheepId: null, levelFirstThreeStarClaimed: {}, activeBattle: null,
     wolfState: { rescueChances: 0, cooldownGames: 0, trackProgress: 0 }
   });
@@ -131,6 +132,13 @@
       }
       out.dailyQuests.bonusClaimed = daily.bonusClaimed === true;
     }
+    const dc = raw.dailyChallenge;
+    if (object(dc) && dc.date === out.dailyChallenge.date) {
+      out.dailyChallenge.cleared = dc.cleared === true;
+      out.dailyChallenge.rewardClaimed = dc.rewardClaimed === true;
+      if (natural(dc.bestScore)) out.dailyChallenge.bestScore = dc.bestScore;
+      if (natural(dc.bestStars)) out.dailyChallenge.bestStars = Math.min(3, dc.bestStars);
+    }
     const rotation = raw.shopRotation, visit = raw.shepherdVisit;
     const validIds = (ids, pool, count) => Array.isArray(ids) && ids.length === count &&
       new Set(ids).size === count && ids.every(id => pool.some(item => item.id === id));
@@ -185,6 +193,7 @@
     out.decorPlacedByPasture.meadow = normalizePlacedList(rawByPasture ? rawByPasture.meadow : raw.decorPlaced);
     out.decorPlacedByPasture.orchard = normalizePlacedList(rawByPasture?.orchard);
     out.decorPlacedByPasture.forest = normalizePlacedList(rawByPasture?.forest);
+    out.decorPlacedByPasture.starlight = normalizePlacedList(rawByPasture?.starlight);
     out.decorPlaced = out.decorPlacedByPasture.meadow.map(p => ({ ...p }));
     const activeDef = game.DATA.PASTURES.find(p => p.id === raw.activePasture);
     out.activePasture = activeDef && out.unlockedLevel >= activeDef.unlockLevel ? activeDef.id : 'meadow';
@@ -220,7 +229,7 @@
       }
       const origin = item.status === 'captured' && object(item.capturedFrom) ? item.capturedFrom : null;
       out.sheepInventory[id] = {
-        ...(['meadow', 'orchard', 'forest', 'warehouse'].includes(origin?.pastureId) ? {
+        ...(['meadow', 'orchard', 'forest', 'starlight', 'warehouse'].includes(origin?.pastureId) ? {
           capturedFrom: { pastureId: origin.pastureId,
             slotIndex: origin.pastureId !== 'warehouse' && natural(origin.slotIndex) && origin.slotIndex < 5
               ? origin.slotIndex : null }
@@ -262,13 +271,21 @@
         }
       });
     }
+    if (Array.isArray(raw.starlightSlots)) {
+      raw.starlightSlots.slice(0, out.starlightSlots.length).forEach((id, i) => {
+        if (typeof id === 'string' && out.sheepInventory[id]?.status === 'owned' && !seenGrazing.has(id)) {
+          out.starlightSlots[i] = id;
+          seenGrazing.add(id);
+        }
+      });
+    }
     for (const key of Object.keys(out.wolfState)) {
       if (natural(raw.wolfState?.[key])) out.wolfState[key] = raw.wolfState[key];
     }
     if (out.wolfState.rescueChances || !Object.values(out.sheepInventory).some(item => item.status === 'captured')) {
       out.wolfState.trackProgress = 0;
     }
-    const allGrazing = [...out.pastureSlots, ...out.orchardSlots, ...out.forestSlots];
+    const allGrazing = [...out.pastureSlots, ...out.orchardSlots, ...out.forestSlots, ...out.starlightSlots];
     // Sheep already grazing in pre-M7 saves can be harvested immediately.
     for (const id of allGrazing) if (id) out.woolReadyAt[id] ??= 0;
     out.activeSheepId = typeof raw.activeSheepId === 'string' && allGrazing.includes(raw.activeSheepId)
@@ -454,7 +471,7 @@
     }
     function collectAllWool(amountPerSheep, nextReadyAt) {
       const data = load(), time = now();
-      const allSlots = [...data.pastureSlots, ...data.orchardSlots, ...data.forestSlots];
+      const allSlots = [...data.pastureSlots, ...data.orchardSlots, ...data.forestSlots, ...data.starlightSlots];
       const harvestedIds = allSlots.filter(id => id && data.woolReadyAt[id] <= time);
       const count = harvestedIds.length;
       if (!count || !natural(amountPerSheep) || !amountPerSheep || !natural(nextReadyAt) ||
@@ -469,7 +486,7 @@
     }
     function collectWool(id, amount, nextReadyAt) {
       const data = load();
-      const allSlots = [...data.pastureSlots, ...data.orchardSlots, ...data.forestSlots];
+      const allSlots = [...data.pastureSlots, ...data.orchardSlots, ...data.forestSlots, ...data.starlightSlots];
       if (!allSlots.includes(id) || data.sheepInventory[id]?.status !== 'owned' ||
           data.woolReadyAt[id] > now() || !amount || !natural(amount) || !natural(data.wool + amount) ||
           !natural(nextReadyAt)) return data;
@@ -480,7 +497,7 @@
     }
     function markAllWoolReady() {
       const data = load(), time = now();
-      for (const id of [...data.pastureSlots, ...data.orchardSlots, ...data.forestSlots]) if (id) data.woolReadyAt[id] = time;
+      for (const id of [...data.pastureSlots, ...data.orchardSlots, ...data.forestSlots, ...data.starlightSlots]) if (id) data.woolReadyAt[id] = time;
       return save(data);
     }
     function buyDecoration(id, opts = {}) {
@@ -497,7 +514,7 @@
     }
     function placeDecoration(id, x, y, pastureId = 'meadow') {
       const data = load();
-      const key = ['orchard', 'forest'].includes(pastureId) ? pastureId : 'meadow';
+      const key = ['orchard', 'forest', 'starlight'].includes(pastureId) ? pastureId : 'meadow';
       if (!data.decorOwned.includes(id) || !Number.isFinite(x) || !Number.isFinite(y)) return data;
       const list = data.decorPlacedByPasture[key];
       const point = list.find(p => p.id === id);
@@ -508,7 +525,7 @@
     }
     function removeDecoration(id, pastureId = 'meadow') {
       const data = load();
-      const key = ['orchard', 'forest'].includes(pastureId) ? pastureId : 'meadow';
+      const key = ['orchard', 'forest', 'starlight'].includes(pastureId) ? pastureId : 'meadow';
       data.decorPlacedByPasture[key] = data.decorPlacedByPasture[key].filter(p => p.id !== id);
       if (key === 'meadow') data.decorPlaced = data.decorPlacedByPasture.meadow.map(p => ({ ...p }));
       return save(data);
@@ -560,12 +577,14 @@
       const def = game.DATA.PASTURES.find(p => p.id === pastureId);
       const unlocked = def && data.unlockedLevel >= def.unlockLevel;
       const targetKey = unlocked && pastureId === 'orchard' ? 'orchardSlots' :
-        unlocked && pastureId === 'forest' ? 'forestSlots' : 'pastureSlots';
+        unlocked && pastureId === 'forest' ? 'forestSlots' :
+        unlocked && pastureId === 'starlight' ? 'starlightSlots' : 'pastureSlots';
       if (typeof sheepId !== 'string' || data.sheepInventory[sheepId]?.status !== 'owned' ||
           !natural(slotIndex) || slotIndex >= data[targetKey].length) return data;
       data.pastureSlots = data.pastureSlots.map(id => id === sheepId ? null : id);
       data.orchardSlots = data.orchardSlots.map(id => id === sheepId ? null : id);
       data.forestSlots = data.forestSlots.map(id => id === sheepId ? null : id);
+      data.starlightSlots = data.starlightSlots.map(id => id === sheepId ? null : id);
       data[targetKey][slotIndex] = sheepId;
       data.woolReadyAt[sheepId] ??= now() + game.DATA.ECONOMY.woolCooldownMs;
       return save(data);
@@ -575,12 +594,13 @@
       data.pastureSlots = data.pastureSlots.map(id => id === sheepId ? null : id);
       data.orchardSlots = data.orchardSlots.map(id => id === sheepId ? null : id);
       data.forestSlots = data.forestSlots.map(id => id === sheepId ? null : id);
+      data.starlightSlots = data.starlightSlots.map(id => id === sheepId ? null : id);
       data.activeBattle = null;
       return save(data);
     }
     function setActiveSheep(sheepId) {
       const data = load();
-      const allSlots = [...data.pastureSlots, ...data.orchardSlots, ...data.forestSlots];
+      const allSlots = [...data.pastureSlots, ...data.orchardSlots, ...data.forestSlots, ...data.starlightSlots];
       if (typeof sheepId !== 'string' || !allSlots.includes(sheepId)) return data;
       data.activeSheepId = sheepId;
       return save(data);
@@ -695,8 +715,35 @@
       data.wolfState.cooldownGames = Math.max(0, data.wolfState.cooldownGames - 1);
       return save(data);
     }
+    function recordDailyChallengeResult(finalScore, stars, reward = game.DATA.DAILY_CHALLENGE_REWARD) {
+      const data = load();
+      const today = localDayKey(now());
+      if (data.dailyChallenge.date !== today) {
+        data.dailyChallenge = { date: today, cleared: false, bestScore: 0, bestStars: 0, rewardClaimed: false };
+      }
+      const dc = data.dailyChallenge;
+      const isNewBest = natural(finalScore) && finalScore > dc.bestScore;
+      if (isNewBest) dc.bestScore = finalScore;
+      if (natural(stars) && stars > dc.bestStars) dc.bestStars = Math.min(3, stars);
+      let firstClearNow = false;
+      if (stars > 0) {
+        dc.cleared = true;
+        if (!dc.rewardClaimed) {
+          dc.rewardClaimed = true;
+          firstClearNow = true;
+          data.coins += reward?.coins || 0;
+          data.wool += reward?.wool || 0;
+          for (const [bId, cnt] of Object.entries(reward?.boosters || {})) {
+            if (Object.hasOwn(data.boosters, bId) && natural(cnt)) data.boosters[bId] += cnt;
+          }
+          data.dailyQuests.progress.clear++;
+        }
+      }
+      return { save: save(data), firstClearNow, isNewBest, reward };
+    }
+    function getTodayKey() { return localDayKey(now()); }
     return { claimStarterSheep, updateOnboarding, claimOnboardingReward,
-      setSheepNickname, recordSheepBattle, recordMaxCombo,
+      setSheepNickname, recordSheepBattle, recordMaxCombo, recordDailyChallengeResult, getTodayKey,
       consumeBooster, getDailyStatus, claimDailyQuest, claimDailyBonus, exportSaveCode, importSaveCode,
       load, save, setSoundMuted, setBgmEnabled, reset: () => save(fresh(now())), recordLevelResult, unlockSheep, addBonusPoints,
       addCoins, addWool, petSheep, addAffection, collectAllWool, collectWool, markAllWoolReady, buyDecoration, placeDecoration, removeDecoration,

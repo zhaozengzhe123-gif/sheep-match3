@@ -632,8 +632,85 @@
     return shots;
   }
 
+  function buildDailyChallenge(dateKey, tiles = game.DATA.TILES) {
+    const key = typeof dateKey === 'string' && dateKey.trim() ? dateKey.trim() : '2027-01-01';
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193);
+    hash = hash >>> 0;
+    let seed = hash || 1337;
+    const rng = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const templates = [
+      {
+        rows: 7, cols: 8, moves: 18,
+        voids: [[0,0],[0,7],[6,0],[6,7]],
+        mud: [[2,3,1],[2,4,1],[4,3,1],[4,4,1]],
+        crate: [[3,2,1],[3,5,1]], ice: []
+      },
+      {
+        rows: 8, cols: 8, moves: 19,
+        voids: [[0,0],[0,7],[7,0],[7,7]],
+        mud: [[3,3,1],[4,4,1]],
+        crate: [[2,4,1],[5,3,1]],
+        ice: [[2,2,1],[3,5,1],[4,2,1],[5,5,1]]
+      },
+      {
+        rows: 8, cols: 8, moves: 20,
+        voids: [[3,3],[3,4],[4,3],[4,4]],
+        mud: [[2,2,1],[5,5,1]],
+        crate: [[2,3,1],[2,4,1],[5,3,1],[5,4,1]],
+        ice: [[3,2,1],[4,5,1]]
+      },
+      {
+        rows: 8, cols: 9, moves: 20,
+        voids: [[0,4],[1,4],[6,4],[7,4]],
+        mud: [[3,4,1],[4,4,1]],
+        crate: [[2,2,1],[5,6,1]],
+        ice: [[2,6,1],[5,2,1],[3,2,1],[4,6,1]]
+      },
+      {
+        rows: 7, cols: 9, moves: 18,
+        voids: [[0,0],[0,8],[6,0],[6,8]],
+        mud: [[3,4,2]],
+        crate: [[2,3,1],[2,5,1],[4,3,1],[4,5,1]],
+        ice: [[3,2,1],[3,6,1]]
+      }
+    ];
+    const tpl = templates[Math.floor(rng() * templates.length)];
+    const tileCount = 5 + (rng() > 0.5 ? 1 : 0);
+    const pool = tiles.slice(0, tileCount);
+    const collectTile = pool[Math.floor(rng() * pool.length)]?.id || 'leaf';
+    const goals = [];
+    if (tpl.mud.length) goals.push({ type: 'mud' });
+    if (tpl.crate.length) goals.push({ type: 'crate' });
+    if (tpl.ice.length) goals.push({ type: 'ice' });
+    if (goals.length < 3) goals.push({ type: 'collect', tile: collectTile, count: 14 });
+    return {
+      id: 9000 + (hash % 900),
+      chapter: (hash % 4) + 1,
+      tier: 'hard',
+      name: '每日挑战 · ' + key.slice(5),
+      difficultyLabel: '每日限定 · 异形挑战',
+      rows: tpl.rows,
+      cols: tpl.cols,
+      tileCount,
+      moves: tpl.moves,
+      minInitialMoves: 2,
+      voids: tpl.voids.map(p => p.slice()),
+      blocked: [],
+      mud: tpl.mud.map(p => p.slice()),
+      crate: tpl.crate.map(p => p.slice()),
+      ice: tpl.ice.map(p => p.slice()),
+      goals,
+      targetScore: 1300,
+      stars: [1300, 2300, 3000],
+      isDaily: true,
+      dateKey: key,
+      seed: hash || 1337
+    };
+  }
+
   game.Engine = { pickHintMove, createBoard, findMatches, findValidMoves, areAdjacent, resolveSwap, resolveSkillEffect,
     countMudLayers, countIceLayers, countCrateLayers, createGoalProgress, applyStepToGoals, areGoalsComplete, computeLevelStars, getSpawnBias,
-    extractGoalHits, planMoveBonusShots,
+    extractGoalHits, planMoveBonusShots, buildDailyChallenge,
     calculateStars, drawThreeStarReward, drawGiftBoxReward, reshuffle };
 })();

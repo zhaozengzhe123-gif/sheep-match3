@@ -7,14 +7,16 @@
       .sort((a, b) => inventory[a.id].capturedAt - inventory[b.id].capturedAt);
 
   function sheepOrigin(slotsOrMap, id) {
-    const { pastureSlots = [], orchardSlots = [], forestSlots = [] } = Array.isArray(slotsOrMap)
+    const { pastureSlots = [], orchardSlots = [], forestSlots = [], starlightSlots = [] } = Array.isArray(slotsOrMap)
       ? { pastureSlots: slotsOrMap } : slotsOrMap;
     const meadow = pastureSlots.indexOf(id);
     if (meadow >= 0) return { pastureId: 'meadow', slotIndex: meadow };
     const orchard = orchardSlots.indexOf(id);
     if (orchard >= 0) return { pastureId: 'orchard', slotIndex: orchard };
     const forest = forestSlots.indexOf(id);
-    return forest >= 0 ? { pastureId: 'forest', slotIndex: forest }
+    if (forest >= 0) return { pastureId: 'forest', slotIndex: forest };
+    const starlight = starlightSlots.indexOf(id);
+    return starlight >= 0 ? { pastureId: 'starlight', slotIndex: starlight }
       : { pastureId: 'warehouse', slotIndex: null };
   }
 
@@ -38,14 +40,14 @@
   }
 
   function shouldTriggerRaid(save, catalog, wolfConfig, rng = Math.random) {
-    const { sheepInventory, pastureSlots, orchardSlots = [], forestSlots = [], wolfState } = save;
+    const { sheepInventory, pastureSlots, orchardSlots = [], forestSlots = [], starlightSlots = [], wolfState } = save;
     const owned = getOwnedSheep(catalog, sheepInventory);
     // Emergency defense takes priority even during the cooldown.
     if (!owned.length) {
       return wolfState.rescueChances === 0 && getCapturedSheep(catalog, sheepInventory).length > 0;
     }
     if (wolfState.cooldownGames > 0) return false;
-    const allSlots = [...pastureSlots, ...orchardSlots, ...forestSlots];
+    const allSlots = [...pastureSlots, ...orchardSlots, ...forestSlots, ...starlightSlots];
     const grazing = owned.some(s => allSlots.includes(s.id));
     return rng() < wolfConfig.raidChance[grazing ? 'pasture' : 'warehouse'];
   }
@@ -286,6 +288,7 @@
     return { ...save, sheepInventory, pastureSlots: save.pastureSlots.slice(),
       orchardSlots: Array.isArray(save.orchardSlots) ? save.orchardSlots.slice() : [null, null, null, null, null],
       forestSlots: Array.isArray(save.forestSlots) ? save.forestSlots.slice() : [null, null, null, null, null],
+      starlightSlots: Array.isArray(save.starlightSlots) ? save.starlightSlots.slice() : [null, null, null, null, null],
       wolfState: { ...save.wolfState } };
   }
   const hasCaptives = data => Object.values(data.sheepInventory).some(item => item.status === 'captured');
@@ -310,6 +313,7 @@
         next.pastureSlots = next.pastureSlots.map(id => id === capturedSheepId ? null : id);
         next.orchardSlots = next.orchardSlots.map(id => id === capturedSheepId ? null : id);
         next.forestSlots = next.forestSlots.map(id => id === capturedSheepId ? null : id);
+        next.starlightSlots = next.starlightSlots.map(id => id === capturedSheepId ? null : id);
       }
       wolfState.rescueChances = wolfConfig.captureRescueChances;
     }
@@ -327,9 +331,10 @@
       target.capturedAt = null;
       target.rescueBadges++;
       next.bonusPoints += wolfConfig.rescueRewardPoints;
-      if (origin?.pastureId === 'meadow' || origin?.pastureId === 'orchard' || origin?.pastureId === 'forest') {
+      if (origin?.pastureId === 'meadow' || origin?.pastureId === 'orchard' || origin?.pastureId === 'forest' || origin?.pastureId === 'starlight') {
         const slots = origin.pastureId === 'orchard' ? next.orchardSlots :
-          origin.pastureId === 'forest' ? next.forestSlots : next.pastureSlots;
+          origin.pastureId === 'forest' ? next.forestSlots :
+          origin.pastureId === 'starlight' ? next.starlightSlots : next.pastureSlots;
         const index = Number.isInteger(origin.slotIndex) && slots[origin.slotIndex] === null
           ? origin.slotIndex : slots.indexOf(null);
         if (index >= 0) {

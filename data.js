@@ -41,7 +41,7 @@
     },
     ART: { mapMeadow: 'assets/bg/map-meadow.png', mapOrchard: 'assets/bg/map-orchard.png',
       mapForest: 'assets/bg/map-forest.png', mapStarlight: 'assets/bg/map-starlight.png',
-      shepherd: 'assets/npc/shepherd.png', brandSheep: 'assets/sheep/cloud.png', pastureBg: 'assets/bg/pasture-bg.png', orchardBg: 'assets/bg/orchard-bg.png', forestBg: 'assets/bg/forest-bg.png', wolfNormal: 'assets/wolf/wolf-normal.png', wolfHurt: 'assets/wolf/wolf-hurt.png',
+      shepherd: 'assets/npc/shepherd.png', brandSheep: 'assets/sheep/cloud.png', pastureBg: 'assets/bg/pasture-bg.png', orchardBg: 'assets/bg/orchard-bg.png', forestBg: 'assets/bg/forest-bg.png', starlightBg: 'assets/bg/starlight-bg.png', wolfNormal: 'assets/wolf/wolf-normal.png', wolfHurt: 'assets/wolf/wolf-hurt.png',
       wolfPaw: 'assets/wolf/wolf-paw.png', wolfLoom: 'assets/wolf/wolf-loom.png',
       wolfSmug: 'assets/wolf/wolf-smug.png', wolfPalms: 'assets/wolf/wolf-palms.png',
       wolfFlee: 'assets/wolf/wolf-flee.png', wolfWalkaway: 'assets/wolf/wolf-walkaway.png',
@@ -50,8 +50,10 @@
     PASTURES: [
       { id: 'meadow', name: '晴晴草地', icon: '🌿', bgUrl: 'assets/bg/pasture-bg.png', unlockLevel: 1 },
       { id: 'orchard', name: '蜜果果园', icon: '🍎', bgUrl: 'assets/bg/orchard-bg.png', unlockLevel: 7 },
-      { id: 'forest', name: '雪绒林地', icon: '❄️', bgUrl: 'assets/bg/forest-bg.png', unlockLevel: 13 }
+      { id: 'forest', name: '雪绒林地', icon: '❄️', bgUrl: 'assets/bg/forest-bg.png', unlockLevel: 13 },
+      { id: 'starlight', name: '星光山坡', icon: '🌙', bgUrl: 'assets/bg/starlight-bg.png', unlockLevel: 19 }
     ],
+    DAILY_CHALLENGE_REWARD: { coins: 120, wool: 5, boosters: { hammer: 1 } },
     DIFFICULTY_TIERS: {
       easy: { label: '轻松', icon: '🌱', bonusCoins: 0 },
       normal: { label: '普通', icon: '⭐', bonusCoins: 0 },

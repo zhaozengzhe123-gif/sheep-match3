@@ -2328,6 +2328,46 @@ addEventListener('DOMContentLoaded', () => {
     for (const s of scenes) check(bgmAudio.setBgmScene(s) === s && bgmAudio.getBgmScene() === s);
     check(bgmAudio.setBgmScene('unknown_scene') === 'pasture' && bgmAudio.getBgmScene() === 'pasture');
   });
+  test('M36 第四座星光牧场（槽位/装饰/抓捕营救回位/存档往返）', () => {
+    check(D.PASTURES.length === 4 && D.PASTURES.map(p => p.id).join(',') === 'meadow,orchard,forest,starlight');
+    check(D.PASTURES[3].unlockLevel === 19 && D.ART.starlightBg === 'assets/bg/starlight-bg.png');
+    const store = memoryStore();
+    store.unlockAllLevels();
+    store.unlockSheep('night');
+    store.placeOnPasture('night', 2, 'starlight');
+    check(store.load().starlightSlots[2] === 'night');
+    store.addCoins(200);
+    store.buyDecoration('picnic');
+    store.placeDecoration('picnic', 0.5, 0.7, 'starlight');
+    check(store.load().decorPlacedByPasture.starlight.some(d => d.id === 'picnic'));
+    store.applyDefenseOutcome('night', false, C);
+    check(store.load().sheepInventory.night.capturedFrom.pastureId === 'starlight');
+    check(store.load().starlightSlots[2] === null);
+    store.applyRescueOutcome('night', true, C);
+    check(store.load().starlightSlots[2] === 'night');
+    const restored = memoryStore().importSaveCode(store.exportSaveCode());
+    check(restored.ok && restored.save.starlightSlots[2] === 'night' &&
+      restored.save.decorPlacedByPasture.starlight.some(d => d.id === 'picnic'));
+  });
+  test('M36 每日挑战关确定性生成与首通奖励不重复', () => {
+    const a = E.buildDailyChallenge('2027-01-01', types);
+    const b = E.buildDailyChallenge('2027-01-01', types);
+    const c = E.buildDailyChallenge('2027-01-02', types);
+    check(a.isDaily && a.rows === b.rows && a.cols === b.cols && JSON.stringify(a.goals) === JSON.stringify(b.goals));
+    check(a.seed !== c.seed);
+    let seed = a.seed >>> 0;
+    const rng = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const board = E.createBoard(a.rows, a.cols, types.slice(0, a.tileCount), rng, a);
+    check(board.length === a.rows && board[0].length === a.cols);
+    const store = memoryStore();
+    const first = store.recordDailyChallengeResult(2500, 3);
+    check(first.firstClearNow && first.isNewBest && first.save.coins === 120 && first.save.wool === 5 &&
+      first.save.boosters.hammer === D.BOOSTERS.hammer.starter + 1);
+    const second = store.recordDailyChallengeResult(2800, 3);
+    check(!second.firstClearNow && second.isNewBest && second.save.coins === 120 &&
+      second.save.dailyChallenge.bestScore === 2800);
+    check(Object.keys(second.save.levelStars).length === 0);
+  });
   const wolfStats = [];
   const bounds = {
     defense: { normal:[50,72], rare:[30,55], hidden:[15,40], empty:[55,78] },
