@@ -324,10 +324,15 @@
       grid.classList.toggle('hammer-targeting', hammerArmed);
       if ($('boosterBar').hidden) return;
       const canShuffle = board.flat().filter(t => t && !t.blocked && !(t.crate > 0) && !(t.ice > 0)).length >= 2;
-      for (const [id, btn] of [['hammer', $('useHammer')], ['shuffle', $('useShuffle')], ['extraMoves', $('useExtraMoves')]]) {
+      for (const [id, btn, icon] of [
+        ['hammer', $('useHammer'), 'ico_hammer'],
+        ['shuffle', $('useShuffle'), 'ico_pinwheel'],
+        ['extraMoves', $('useExtraMoves'), 'ico_candy']
+      ]) {
         const def = DATA.BOOSTERS[id], stock = session.save.boosters[id], used = boosterUses[id];
-        const prefix = def.icon + (id === 'extraMoves' ? '+3' : '');
-        btn.textContent = prefix + (stock > 0 ? ' ×' + stock : ' ' + def.coins + '🪙');
+        btn.replaceChildren(ui.ico(icon), id === 'extraMoves' ? '+3' : '');
+        if (stock > 0) btn.append(' ×' + stock);
+        else btn.append(' ' + def.coins, ui.ico('ico_coin'));
         btn.setAttribute('aria-label', def.name + (stock > 0 ? ' 剩余 ' + stock + ' 个' : ' ' + def.coins + ' 金币 ' + def.wool + ' 羊毛'));
         btn.title = def.desc + (stock > 0 ? '' : '（消耗 ' + def.coins + '🪙 ' + def.wool + '🧶）') + ' · 本局已用 ' + used + '/' + def.maxPerGame;
         btn.disabled = state !== 'idle' || used >= def.maxPerGame ||

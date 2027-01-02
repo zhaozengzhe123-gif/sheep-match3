@@ -5,6 +5,13 @@
   const { LEVELS, TILES, SHEEP_CATALOG, WOLF_CONFIG: config } = DATA;
   const store = game.Storage.createStore();
   const $ = id => document.getElementById(id);
+  const svgNS = 'http://www.w3.org/2000/svg';
+  function ico(name, cls = '') {
+    const svg = $('uiIconTemplate').content.firstElementChild.cloneNode(true);
+    if (cls) svg.classList.add(cls);
+    svg.firstElementChild.setAttribute('href', '#' + name);
+    return svg;
+  }
   const modal = $('modal'), effects = $('effects');
   const labels = ['绿叶', '苹果', '铃铛', '毛线', '星星', '草莓'];
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -37,7 +44,7 @@
     const bgmOn = save.bgmEnabled !== false;
     audio.setBgmEnabled(bgmOn);
     for (const btn of soundButtons) {
-      btn.textContent = save.soundMuted ? '🔇' : '🔊';
+      btn.replaceChildren(ico(save.soundMuted ? 'ico_sound_off' : 'ico_sound_on'));
       btn.title = save.soundMuted ? '开启音效' : '关闭音效';
       btn.setAttribute('aria-pressed', String(save.soundMuted));
     }
@@ -198,7 +205,7 @@
     get pendingRaid() { return pendingRaid; }, set pendingRaid(value) { pendingRaid = value; },
     get interruptedResult() { return interruptedResult; }, set interruptedResult(value) { interruptedResult = value; }
   };
-  const ui = { $, modal, motion, node, button, illustrated, avatar, badge, sheepRow, stars };
+  const ui = { $, modal, motion, node, button, illustrated, avatar, badge, sheepRow, stars, ico };
   let pasture, modals, battleCtrl, rewardView;
   const ctx = {
     store, session, ui, audio, mobile,
@@ -286,9 +293,9 @@
     syncSound();
     pastureBonus = Sheep.computePastureBonus(SHEEP_CATALOG, save, DATA.PASTURE_CONFIG);
     const { grazingCount, scoreRatio, battlePointsRatio, wolfExtraMoves, activeSynergies } = pastureBonus;
-    $('pastureBonus').textContent = grazingCount
-      ? '✨ +' + percentText(scoreRatio) + (activeSynergies.length ? ' · ' + activeSynergies.length + '羁绊' : '') + ' ▾'
-      : '✨ 放牧加成 ▾';
+    $('pastureBonus').replaceChildren(ico('ico_spark'), grazingCount
+      ? ' +' + percentText(scoreRatio) + (activeSynergies.length ? ' · ' + activeSynergies.length + '羁绊' : '') + ' ▾'
+      : ' 放牧加成 ▾');
     const popTitle = node('div', '', 'bonus-pop-head');
     popTitle.append(node('b', '放牧加成详情'), node('small', grazingCount ? grazingCount + ' 只小羊生效' : '暂未放牧'));
     const statList = node('div', '', 'bonus-pop-stats');
@@ -314,7 +321,7 @@
     syncDailyBadge();
     $('grazing').textContent = grazingCount + ' / ' + (save.pastureSlots.length + save.orchardSlots.length + save.forestSlots.length + (save.starlightSlots?.length || 0)) + ' 放牧中';
     const restCount = warehouseSheep().length;
-    $('openWarehouse').textContent = restCount ? '📦 仓库 (' + restCount + ')' : '📦 仓库';
+    $('openWarehouse').replaceChildren(ico('ico_crate'), restCount ? ' 仓库 (' + restCount + ')' : ' 仓库');
     pasture.render(opts);
     mobileTab('pasture');
     const lost = captured(), left = save.wolfState.rescueChances;
@@ -430,8 +437,7 @@
     const activeChapter = chapters.find(c => c.id === selectedChapter) || chapters[0];
     $('chapterTabs').replaceChildren(...chapters.map(ch => {
       const locked = save.unlockedLevel < ch.range[0];
-      const label = (locked ? '🔒 ' : '') + ch.name;
-      const btn = button(label, () => {
+      const btn = button(ch.name, () => {
         selectedChapter = ch.id;
         const chLevels = LEVELS.filter(l => l.chapter === ch.id);
         const target = chLevels.find(l => l.id === save.unlockedLevel) ||
@@ -439,6 +445,7 @@
         selectedLevelId = target.id;
         renderAdventureMap();
       }, ch.id === activeChapter.id ? 'chapter-tab active' : locked ? 'chapter-tab locked' : 'chapter-tab');
+      if (locked) btn.prepend(ico('ico_lock'), ' ');
       btn.setAttribute('aria-pressed', String(ch.id === activeChapter.id));
       return btn;
     }));
@@ -450,21 +457,33 @@
     background.alt = '';
     background.onerror = () => { background.hidden = true; };
     if (activeChapter.bgUrl) background.src = activeChapter.bgUrl;
-    const svgNS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(svgNS, 'svg');
     svg.setAttribute('viewBox', '0 0 100 100');
     svg.setAttribute('preserveAspectRatio', 'none');
     svg.setAttribute('class', 'map-trail');
     svg.setAttribute('aria-hidden', 'true');
-    function trail(items, cls) {
-      if (items.length < 2) return;
+    const points = chLevels.map(item => item.mapPos);
+    const tangents = points.map((point, i) => {
+      const prev = points[i - 1] || point, next = points[i + 1] || point;
+      const dx = next[0] - prev[0], dy = next[1] - prev[1], length = Math.hypot(dx, dy);
+      return [dx / length, dy / length];
+    });
+    const segments = points.slice(1).map((end, i) => {
+      const start = points[i], reach = Math.hypot(end[0] - start[0], end[1] - start[1]) / 4;
+      const a = start.map((value, axis) => value + reach * tangents[i][axis]);
+      const b = end.map((value, axis) => value - reach * tangents[i + 1][axis]);
+      const mid = a.map((value, axis) => (value + b[axis]) / 2);
+      return ' Q ' + a.join(' ') + ' ' + mid.join(' ') + ' Q ' + b.join(' ') + ' ' + end.join(' ');
+    });
+    function trail(count, cls) {
+      if (count < 2) return;
       const path = document.createElementNS(svgNS, 'path');
       path.setAttribute('class', cls);
-      path.setAttribute('d', 'M' + items.map(item => item.mapPos.join(' ')).join(' L'));
+      path.setAttribute('d', 'M ' + points[0].join(' ') + segments.slice(0, count - 1).join(''));
       svg.append(path);
     }
-    trail(chLevels, 'trail-locked');
-    trail(chLevels.filter(item => item.id <= save.unlockedLevel), 'trail-lit');
+    trail(chLevels.length, 'trail-locked');
+    trail(chLevels.filter(item => item.id <= save.unlockedLevel).length, 'trail-lit');
     const fog = [];
     const caption = node('small', activeChapter.desc || '', 'chapter-desc');
     const pins = chLevels.map(item => {
@@ -490,7 +509,7 @@
       }
       pin.setAttribute('aria-label', '第 ' + item.id + ' 关 ' + item.name + (unlocked ? '' : '（未解锁）'));
       pin.setAttribute('aria-current', String(isSelected));
-      pin.append(node('span', unlocked ? String(item.id) : '🔒', 'pin-num'));
+      pin.append(unlocked ? node('span', String(item.id), 'pin-num') : ico('ico_lock', 'pin-num'));
       if (unlocked && (item.tier === 'boss' || item.tier === 'hard')) {
         const tierIcon = DATA.DIFFICULTY_TIERS[item.tier]?.icon;
         if (tierIcon) pin.append(node('span', tierIcon, 'pin-tier'));
@@ -511,8 +530,16 @@
       const activeCompanion = Sheep.getActiveCompanion(SHEEP_CATALOG, save);
       const marker = node('span', '', 'map-companion');
       const [x, y] = currentItem.mapPos;
-      marker.style.left = 'calc(' + x + '% ' + (x < 50 ? '+' : '-') + ' var(--companion-gap))';
-      marker.style.top = y + '%';
+      const neighbors = chLevels.filter(item => item !== currentItem);
+      const offsets = [[1, 0], [-1, 0], [0, 1], [0, -1], [.71, .71], [-.71, .71], [.71, -.71], [-.71, -.71]];
+      const clearance = ([dx, dy]) => {
+        const mx = x + 14 * dx, my = y + 19 * dy;
+        return Math.min(mx, 100 - mx, (my - 8) * .75, (100 - my) * .75,
+          ...neighbors.map(({ mapPos: [nx, ny] }) => Math.hypot(mx - nx, (my - ny) * .75) - 8));
+      };
+      const [dx, dy] = offsets.reduce((best, offset) => clearance(offset) > clearance(best) ? offset : best);
+      marker.style.left = 'clamp(20px, calc(' + x + '% + var(--companion-gap) * ' + dx + '), 100% - 20px)';
+      marker.style.top = 'clamp(20px, calc(' + y + '% + var(--companion-gap) * ' + dy + '), 100% - 20px)';
       marker.setAttribute('aria-hidden', 'true');
       marker.append(illustrated(activeCompanion?.avatarUrl || DATA.ART.brandSheep,
         activeCompanion?.icon || '🐑', 'map-companion-img'));

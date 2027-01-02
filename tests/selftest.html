@@ -484,6 +484,23 @@ addEventListener('DOMContentLoaded', () => {
     check(D.CHAPTERS[0].bgUrl === 'assets/bg/map-meadow.png' && D.CHAPTERS[1].bgUrl === 'assets/bg/map-orchard.png');
     check(D.LEVELS.every(l => l.mapPos.length === 2 && l.mapPos.every(n => n >= 10 && n <= 90)));
   });
+  test('M42 四章地图坐标与星星里程碑', () => {
+    check(D.CHAPTERS.length === 4);
+    for (const chapter of D.CHAPTERS) {
+      const levels = D.LEVELS.filter(level => level.chapter === chapter.id);
+      check(levels.length === 6);
+      levels.forEach(({ mapPos }, index) => {
+        check(mapPos.length === 2 && mapPos.every(value => value >= 10 && value <= 90));
+        for (const other of levels.slice(index + 1)) {
+          check(Math.hypot(mapPos[0] - other.mapPos[0], mapPos[1] - other.mapPos[1]) >= 18);
+        }
+      });
+    }
+    const milestones = D.STAR_MILESTONES;
+    check(milestones.length === 6 &&
+      milestones.every((ms, index) => ms.stars > (milestones[index - 1]?.stars || 0)));
+    check(milestones.at(-1).stars === D.LEVELS.length * 3);
+  });
   test('M14 打盹、打滚、唤醒和两座牧场的休闲表情', () => {
     const sim = P.createSimulation({sheepIds:['a'], rng:()=>.5});
     const a = sim.actors[0];

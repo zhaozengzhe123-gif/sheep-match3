@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sheep-match3-v2.21-m41';
+const CACHE_NAME = 'sheep-match3-v2.22-m42';
 const CORE_SHELL = [
   './',
   './index.html',

@@ -615,8 +615,17 @@ check("game.GameController =" in files["game-controller.js"] and
       all(fn not in files["app.js"] for fn in ("function start(", "function attempt(", "function playStep(",
           "function render(", "function hud(", "function renderBoosters(", "function playMoveBonusFireworks(")) and
       len(files["app.js"].splitlines()) < 750 and
-      all(t in sw_text for t in ("./game-controller.js", "sheep-match3-v2.21-m41")),
+      all(t in sw_text for t in ("./game-controller.js", "sheep-match3-v2.")),
       "M41 game-controller.js extraction and slim app.js entry point")
+check(all(t in files["style.css"] for t in (".ui-ico", "::-webkit-progress-value", "::-moz-progress-bar",
+          ".milestone-rail", ".milestone-rail-fill")) and
+      'class="ui-ico"' in files["index.html"] and
+      all(t in files["reward.js"] for t in ("milestone-rail", "milestone-rail-fill")) and
+      "' Q '" in files["app.js"] and "sheep-match3-v2.22-m42" in sw_text,
+      "M42 Storybook UI icons, custom meters, milestone rail, curved trails and cache")
+check(all((a["mapPos"][0] - b["mapPos"][0]) ** 2 + (a["mapPos"][1] - b["mapPos"][1]) ** 2 >= 22 ** 2
+          for i, a in enumerate(levels) for b in levels[i + 1:] if a["chapter"] == b["chapter"]),
+      "M42 adventure map pins are at least 22 units apart within each chapter")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

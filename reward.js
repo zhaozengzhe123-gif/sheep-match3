@@ -52,12 +52,23 @@
 
     function renderMilestones(totalStars) {
       const pasture = getPasture();
-      $('milestones').replaceChildren(...DATA.STAR_MILESTONES.map(ms => {
+      const milestones = DATA.STAR_MILESTONES;
+      const rail = node('div', '', 'milestone-rail');
+      const fill = node('div', '', 'milestone-rail-fill');
+      rail.setAttribute('aria-hidden', 'true');
+      const next = milestones.findIndex(ms => totalStars < ms.stars);
+      const previous = milestones[next - 1]?.stars || 0;
+      // The first tick is half a column from the edge. Subsequent ticks are one column apart.
+      const position = next === -1 ? milestones.length - .5 : next === 0
+        ? .5 * totalStars / milestones[0].stars
+        : next - .5 + (totalStars - previous) / (milestones[next].stars - previous);
+      fill.style.width = (100 * position / (milestones.length - .5)) + '%';
+      rail.append(fill);
+      $('milestones').replaceChildren(rail, ...milestones.map(ms => {
         const claimed = session.save.claimedMilestones.includes(ms.stars);
         const ready = !claimed && totalStars >= ms.stars;
         const cls = 'milestone-pill' + (claimed ? ' claimed' : ready ? ' ready' : '');
-        const text = claimed ? '✓ ' + ms.stars + '★' : ms.guaranteedSheep ? '🎁 ' + ms.stars + '★' : ms.stars + '★';
-        const btn = button(text, () => {
+        const btn = button('', () => {
           if (claimed || !ready) return;
           const res = store.claimMilestone(ms.stars);
           if (!res.ok) return;
@@ -81,6 +92,9 @@
             show(ms.label, [node('p', '获得 🪙 +' + ms.coins + ' · 羊毛 +' + ms.wool, 'reward')], [backHome()], true);
           }
         }, cls);
+        const tick = node('span', '', 'milestone-tick' + (ms.guaranteedSheep && !claimed ? ' is-gift' : ''));
+        tick.append(ui.ico(claimed ? 'ico_check' : ms.guaranteedSheep ? 'ico_gift' : 'ico_star'));
+        btn.append(tick, node('span', ms.stars + '★'));
         btn.title = ms.label;
         btn.disabled = !ready;
         return btn;
@@ -97,10 +111,13 @@
       const rw = DATA.DAILY_CHALLENGE_REWARD;
       btn.classList.toggle('is-cleared', Boolean(dc.cleared));
       const left = node('span', '', 'dc-left');
-      left.append(node('b', '🌟 每日挑战（' + today.slice(5) + '）'),
-        node('small', dc.cleared
-          ? '✅ 已通关 · 最高 ' + dc.bestScore + ' 分 ' + '★'.repeat(dc.bestStars)
-          : '首通奖 🪙' + rw.coins + ' · 🧶' + rw.wool + ' · 🔨' + (rw.boosters?.hammer || 1)));
+      const title = node('b', '');
+      title.append(ui.ico('ico_spark'), ' 每日挑战（' + today.slice(5) + '）');
+      const status = node('small', '');
+      if (dc.cleared) status.append(ui.ico('ico_check'), ' 已通关 · 最高 ' + dc.bestScore + ' 分 ' + '★'.repeat(dc.bestStars));
+      else status.append('首通奖 ', ui.ico('ico_coin'), String(rw.coins), ' · ',
+        getPasture().woolVisual(), String(rw.wool), ' · ', ui.ico('ico_hammer'), String(rw.boosters?.hammer || 1));
+      left.append(title, status);
       btn.replaceChildren(left, node('span', dc.cleared ? '刷高分 ›' : '挑战 ›', 'dc-cta'));
       btn.onclick = () => {
         if (getPlayState().state !== 'idle') return;

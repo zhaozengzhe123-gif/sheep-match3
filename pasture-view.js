@@ -18,6 +18,9 @@
     let activeChatter = null, talkingQuote = '';
     const sheepMeta = Object.fromEntries(SHEEP_CATALOG.map(s => [s.id, s]));
     const { AFFECTION_CONFIG, TAG_LABELS, PERSONALITIES, PASTURES, PASTURE_TIMES, PASTURE_WEATHERS, SHEEP_EXCHANGE_COST } = DATA;
+    const timeIcons = ['ico_day', 'ico_dusk', 'ico_moon'];
+    const weatherIcons = ['ico_clear', 'ico_rain', 'ico_leaf', 'ico_snow'];
+    const pastureIcons = ['ico_home', 'ico_leaf', 'ico_snow', 'ico_moon'];
     const activePasture = () => ['orchard', 'forest', 'starlight'].includes(session.save.activePasture) ? session.save.activePasture : 'meadow';
     const slotsOf = id => session.save[id === 'orchard' ? 'orchardSlots' : id === 'forest' ? 'forestSlots' : id === 'starlight' ? 'starlightSlots' : 'pastureSlots'] || [];
     const slotsKey = () => activePasture() === 'orchard' ? 'orchardSlots' : activePasture() === 'forest' ? 'forestSlots' : activePasture() === 'starlight' ? 'starlightSlots' : 'pastureSlots';
@@ -306,7 +309,7 @@
       hideBubble();
       arranging = on;
       stage.classList.toggle('arranging', on);
-      $('arrangeDecor').textContent = on ? '✅ 完成布置' : '⇄ 调整位置';
+      $('arrangeDecor').replaceChildren(ui.ico(on ? 'ico_check' : 'ico_move'), on ? ' 完成布置' : ' 调整位置');
       $('arrangeDecor').setAttribute('aria-pressed', String(on));
       $('arrangeDecor').hidden = !activeDecor().length;
     }
@@ -677,20 +680,22 @@
       for (const p of PASTURES) panel.classList.toggle('pasture-' + p.id, p.id === pId);
       const wDef = PASTURE_WEATHERS.find(w => w.id === session.save.pastureWeather) || PASTURE_WEATHERS[0];
       for (const w of PASTURE_WEATHERS) panel.classList.toggle('weather-' + w.id, w === wDef);
-      $('weatherToggle').textContent = wDef.icon + ' ' + wDef.name;
+      const weatherIcon = weatherIcons[PASTURE_WEATHERS.indexOf(wDef)];
+      $('weatherToggle').replaceChildren(ui.ico(weatherIcon), ' ' + wDef.name);
       for (const t of PASTURE_TIMES) panel.classList.toggle('time-' + t.id, t.id === session.save.pastureTime);
       const tDef = PASTURE_TIMES.find(t => t.id === session.save.pastureTime) || PASTURE_TIMES[0];
-      $('timeToggle').textContent = tDef.icon + ' ' + tDef.name;
-      $('fsTime').textContent = tDef.icon;
+      const timeIcon = timeIcons[PASTURE_TIMES.indexOf(tDef)];
+      $('timeToggle').replaceChildren(ui.ico(timeIcon), ' ' + tDef.name);
+      $('fsTime').replaceChildren(ui.ico(timeIcon));
       $('fsTime').title = '昼夜：' + tDef.name;
-      $('fsWeather').textContent = wDef.icon;
+      $('fsWeather').replaceChildren(ui.ico(weatherIcon));
       $('fsWeather').title = '天气：' + wDef.name;
       const unlockedPastures = PASTURES.filter(p => session.save.unlockedLevel >= p.unlockLevel);
       const canSwitchPasture = unlockedPastures.length > 1;
       const nextPasture = canSwitchPasture ? unlockedPastures[(unlockedPastures.findIndex(p => p.id === pId) + 1) % unlockedPastures.length] : null;
       $('fsPasture').hidden = !canSwitchPasture;
       if (nextPasture) {
-        $('fsPasture').textContent = nextPasture.icon;
+        $('fsPasture').replaceChildren(ui.ico(pastureIcons[PASTURES.indexOf(nextPasture)]));
         $('fsPasture').title = '切到' + nextPasture.name;
         $('fsPasture').setAttribute('aria-label', '切到' + nextPasture.name);
       }
@@ -702,7 +707,9 @@
       trigger.setAttribute('aria-haspopup', 'listbox');
       trigger.setAttribute('aria-expanded', 'false');
       trigger.setAttribute('aria-label', '切换牧场，当前' + def.name);
-      trigger.append(node('span', def.icon + ' ' + def.name, 'pasture-dropdown-label'));
+      const label = node('span', '', 'pasture-dropdown-label');
+      label.append(ui.ico(pastureIcons[PASTURES.indexOf(def)]), ' ' + def.name);
+      trigger.append(label);
       if (otherPastureReady) trigger.append(node('span', '', 'pasture-ready-dot'));
       trigger.append(node('span', '▾', 'pasture-caret'));
       const menu = node('div', '', 'pasture-dropdown-menu');
@@ -717,7 +724,7 @@
         $('pastureTopBar')?.classList.toggle('menu-open', pastureMenuOpen);
         audio.select();
       };
-      menu.replaceChildren(...PASTURES.map(p => {
+      menu.replaceChildren(...PASTURES.map((p, i) => {
         const unlocked = session.save.unlockedLevel >= p.unlockLevel;
         const selected = p.id === pId;
         const opt = button('', () => {
@@ -730,12 +737,15 @@
         opt.type = 'button';
         opt.setAttribute('role', 'option');
         opt.setAttribute('aria-selected', String(selected));
-        const left = node('span', (unlocked ? p.icon : '🔒') + ' ' + p.name, 'pasture-option-name');
+        const left = node('span', '', 'pasture-option-name');
+        left.append(ui.ico(unlocked ? pastureIcons[i] : 'ico_lock'), ' ' + p.name);
         const count = slotsOf(p.id).filter(Boolean).length;
         const metaText = unlocked
-          ? count + '/5' + (hasReadyBubble(p.id) ? ' 🧶' : '') + (selected ? ' ✓' : '')
+          ? count + '/5'
           : '第 ' + (p.unlockLevel - 1) + ' 关解锁';
         const meta = node('small', metaText, 'pasture-option-meta');
+        if (unlocked && hasReadyBubble(p.id)) meta.append(' ', woolVisual());
+        if (selected) meta.append(' ', ui.ico('ico_check'));
         opt.append(left, meta);
         return opt;
       }));
