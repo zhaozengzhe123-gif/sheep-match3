@@ -4,7 +4,7 @@
     const { store, session, ui, audio, getPasture, home, syncBgmScene, closeBonusPopover, stopTicker,
       makeHeadshot, tileVisual, crateVisual, mudVisual, iceVisual, fenceVisual, wolfAvatar, wolfHit, clearWolfHitTimer,
       battleResult, levelResult, mobile, helpers } = ctx;
-    const { $, modal, motion, node, avatar } = ui;
+    const { $, modal, motion, node, avatar, enterView } = ui;
     const { captured, labels } = helpers;
     const { DATA, Engine: engine, Wolf: wolf, Sheep } = game;
     const { TILES, SCORING, SHEEP_CATALOG, WOLF_CONFIG: config } = DATA;
@@ -668,6 +668,7 @@
       setBusy(false);
       syncBgmScene();
       if (!demo && companion) speakCompanion(normal ? 'start' : 'wolfStart', 'cheer');
+      enterView(playEl);
       playEl.scrollTop = 0;
       window.scrollTo({ top: 0, behavior: 'auto' });
     }

@@ -2,7 +2,7 @@
   const game = globalThis.SheepMatch3 = globalThis.SheepMatch3 || {};
   function createModalsView(ctx) {
     const { store, session, ui, audio, getPasture, home, show, resumeBattle, updateDevStatus, helpers } = ctx;
-    const { $, modal, node, button, illustrated, avatar, badge, sheepRow } = ui;
+    const { $, modal, node, button, illustrated, avatar, badge, sheepRow, ico } = ui;
     const { currentPasture, currentPastureSlots, owned, grazing, warehouseSheep, pastureLabel } = helpers;
     const { DATA, Sheep, Shop } = game;
     const { LEVELS, SCORING, SHEEP_CATALOG, ECONOMY } = DATA;
@@ -130,19 +130,31 @@
       dossier.append(node('h3', '🏡 牧场小档案'), tiles, node('div',
         '🐑 小羊 ' + stats.sheepOwned + '/' + stats.sheepTotal + ' · 🎨 装饰 ' + stats.decorOwned + '/' + stats.decorTotal +
         ' · ★ 星星 ' + stats.totalStars + '/' + stats.maxStars, 'dossier-collect'));
-      const entries = SHEEP_CATALOG.map(s => {
+      const grid = node('div', '', 'card-grid album-grid');
+      for (const s of SHEEP_CATALOG) {
         const item = save.sheepInventory[s.id];
-        if (!item) return node('div', '🔒　未获得 · ' + s.rarityLabel, 'entry locked');
+        const cls = 'entry album-card rarity-' + s.rarity;
+        if (!item) {
+          const card = node('div', '', cls + ' locked');
+          card.append(ico('ico_lock'), node('span', '未相遇 · ' + s.rarityLabel));
+          grid.append(card);
+          continue;
+        }
         const loc = sheepLocation(s);
         const tier = game.Pasture.getAffectionTier(save.sheepAffection[s.id]);
         const crown = tier.level >= DATA.PROFILE_CONFIG.bestFriendBadgeLevel ? ' ' + DATA.PROFILE_CONFIG.bestFriendBadgeIcon : '';
-        return sheepRow(s, loc.text + ' · 🏅' + item.rescueBadges,
-          item.status === 'owned' ? (loc.pastureId ? () => visit(s, loc.index, loc.pastureId) : () => visitWarehouse(s)) : null,
-          Sheep.formatSheepDisplayName(s, save) + crown);
-      });
-      entries.push(node('p', '每关首次三星可拆🎁惊喜礼盒（金币、羊毛或小羊）。重复三星奖 ' + SCORING.repeatThreeStarBonus +
-        ' 积分与 ' + ECONOMY.repeatThreeStarCoins + ' 金币，也可在商店「邀请小羊」直接兑换！'));
-      show('小羊图鉴', [dossier, ...entries], [button('查看仓库', openWarehouse), button('邀请小羊', () => pasture.shop('', 'sheep')),
+        const card = button('', () => {
+          if (item.status === 'captured') return renderSheepProfile(s, { location: 'captured' });
+          if (loc.pastureId) return visit(s, loc.index, loc.pastureId);
+          visitWarehouse(s);
+        }, cls);
+        card.append(avatar(s), node('b', Sheep.formatSheepDisplayName(s, save) + crown),
+          badge(s), node('small', loc.text + ' · 🏅' + item.rescueBadges));
+        grid.append(card);
+      }
+      const tip = node('p', '每关首次三星可拆🎁惊喜礼盒（金币、羊毛或小羊）。重复三星奖 ' + SCORING.repeatThreeStarBonus +
+        ' 积分与 ' + ECONOMY.repeatThreeStarCoins + ' 金币，也可在商店「邀请小羊」直接兑换！');
+      show('小羊图鉴', [dossier, grid, tip], [button('查看仓库', openWarehouse), button('邀请小羊', () => pasture.shop('', 'sheep')),
         button('💾 存档备份', openBackupModal), backHome()]);
     }
 
@@ -175,6 +187,7 @@
       const save = session.save;
       const pasture = getPasture();
       const grazingHere = profileCtx.location === 'pasture';
+      const captured = profileCtx.location === 'captured';
       const tier = game.Pasture.getAffectionTier(save.sheepAffection[sheep.id]);
       const mood = grazingHere ? DATA.SHEEP_MOODS[pasture.getActorMood(sheep.id)] : null;
       const profile = Sheep.buildSheepProfile(sheep, SHEEP_CATALOG, save, tier, mood);
@@ -194,7 +207,7 @@
       input.setAttribute('aria-label', '小羊的小名');
       const edit = button('✏️ 改小名', () => toggleEditor(editor.hidden));
       edit.setAttribute('aria-expanded', 'false');
-      head.append(edit);
+      if (!captured) head.append(edit);
       function toggleEditor(open) {
         editor.hidden = !open;
         edit.setAttribute('aria-expanded', String(open));
@@ -227,7 +240,7 @@
       const friend = profile.bestFriend;
       for (const [label, value] of [
         ['性格', profile.personalityName],
-        ['当前心情', grazingHere ? profile.moodIcon + ' ' + profile.moodLabel : '😴 仓库休息'],
+        ['当前心情', grazingHere ? profile.moodIcon + ' ' + profile.moodLabel : captured ? '等待营救' : '😴 仓库休息'],
         ['好感度', tier.current + ' / ' + (tier.nextMin ?? '已满级')],
         ['陪伴天数', profile.companionDays + ' 天'],
         ['最好的朋友', friend ? friend.name + (friend.owned ? ' ✓' : '（未相遇）') : '待相遇'],
@@ -255,7 +268,9 @@
       const info = [head, editor, intro, pasture.profile(sheep), grid, diary,
         node('div', '「' + profile.signatureLine + '」', 'profile-signature')];
       const actions = [];
-      if (grazingHere) {
+      if (captured) {
+        actions.push(button('返回图鉴', album));
+      } else if (grazingHere) {
         if (save.activeSheepId === sheep.id) head.append(node('small', '★ 当前出战中', 'deployed'));
         else actions.push(button('设为出战伙伴', () => { store.setActiveSheep(sheep.id); home(); }, 'primary'));
         actions.push(button('移回仓库', () => { store.recallToWarehouse(sheep.id); home(); }),
@@ -333,25 +348,22 @@
       timer.append(clock);
       const balance = node('p', '🪙 ' + save.coins + '　', 'balance');
       balance.append(pasture.woolVisual(), ' ' + save.wool + '　' + message);
+      const grid = node('div', '', 'card-grid shop-grid');
       const rows = visitData.offers.map(o => {
-        const row = node('div', '', 'shop-row');
         const sheep = o.kind === 'sheep' ? SHEEP_CATALOG.find(s => s.id === o.itemId) : null;
         const decor = o.kind === 'decor' ? DATA.DECORATIONS.find(d => d.id === o.itemId) : null;
-        const visual = sheep ? avatar(sheep) : decor ? illustrated(decor.imageUrl, decor.icon, 'decor-visual') :
-          node('span', o.grantCoins ? '🪙' : '🎁', 'decor-visual');
-        const info = node('div', '');
-        info.append(node('span', o.tag, 'offer-tag'), node('b', sheep?.name || decor?.name || o.label),
-          node('small', sheep?.skill.desc || decor?.desc || o.desc));
-        function price(coins, fiber, original) {
-          const line = node(original ? 'del' : 'strong', '🪙 ' + coins + ' ', original ? 'price-orig' : '');
-          line.append(pasture.woolVisual(), ' ' + fiber);
-          info.append(line);
-        }
-        if (o.discount < 1) price(o.origCoins, o.origWool, true);
-        price(o.coins, o.wool, false);
-        const actions = node('div', '', 'shop-actions');
         const purchased = visitData.purchasedIds.includes(o.offerId);
         const ownedItem = sheep ? save.sheepInventory[o.itemId] : decor && save.decorOwned.includes(o.itemId);
+        const row = node('div', '', 'shop-row story-card' + (sheep ? ' rarity-' + sheep.rarity : '') +
+          (decor?.hidden ? ' is-hidden-decor' : '') + (purchased || ownedItem ? ' is-owned' : ''));
+        const visual = sheep ? avatar(sheep) : decor ? illustrated(decor.imageUrl, decor.icon, 'decor-visual') :
+          node('span', o.grantCoins ? '🪙' : '🎁', 'decor-visual');
+        const info = node('div', '', 'card-copy');
+        info.append(node('b', sheep?.name || decor?.name || o.label),
+          node('small', sheep?.skill.desc || decor?.desc || o.desc));
+        if (o.discount < 1) info.append(pasture.shopPrice(o.origCoins, o.origWool, true));
+        info.append(pasture.shopPrice(o.coins, o.wool));
+        const actions = node('div', '', 'shop-actions');
         if (purchased || ownedItem) {
           actions.append(node('span', purchased ? '已购' : '已拥有', 'exchange-badge'));
           if (decor && purchased) {
@@ -366,10 +378,11 @@
           pasture.wallet();
           openShepherdShop(result.ok ? '换购成功' : result.reason);
         }, 'primary'));
-        row.append(visual, info, actions);
+        row.append(node('span', o.tag, 'offer-tag card-badge'), visual, info, actions);
         return row;
       });
-      show('神秘牧羊人', [welcome, timer, balance, ...rows], [backHome()]);
+      grid.append(...rows);
+      show('神秘牧羊人', [welcome, timer, balance, grid], [backHome()]);
       startTicker();
     }
 
@@ -389,19 +402,22 @@
       tabs.append(sheepTab, decorTab);
       if (decorations) {
         const rows = DATA.DECORATIONS.filter(d => save.decorOwned.includes(d.id)).map(d => {
-          const row = node('div', '', 'shop-row');
-          const info = node('div', '');
+          const row = node('div', '', 'shop-row story-card is-owned' + (d.hidden ? ' is-hidden-decor' : ''));
+          const info = node('div', '', 'card-copy');
           info.append(node('b', d.name));
-          if (d.hidden) info.append(node('small', '✨ 隐藏限定', 'hidden-badge'));
+          if (d.hidden) row.append(node('span', '✨ 隐藏限定', 'hidden-badge card-badge'));
           const onStage = save.decorPlacedByPasture[pId].some(p => p.id === d.id);
-          info.append(node('small', pName + (onStage ? ' · 已摆放' : ' · 未摆放')));
-          row.append(illustrated(d.imageUrl, d.icon, 'decor-visual'), info,
-            onStage ? button('收起', () => { store.removeDecoration(d.id, pId); home(); }) :
-              button('摆放', () => placeOwned(d.id), 'primary'));
+          info.append(node('small', pName + (onStage ? ' · 已摆放' : ' · 未摆放'), 'decor-status'));
+          const actions = node('div', '', 'shop-actions');
+          actions.append(onStage ? button('收起', () => { store.removeDecoration(d.id, pId); home(); }) :
+            button('摆放', () => placeOwned(d.id), 'primary'));
+          row.append(illustrated(d.imageUrl, d.icon, 'decor-visual'), info, actions);
           return row;
         });
-        if (!rows.length) rows.push(button('前往牧场商店 ›', () => pasture.shop()));
-        return show('牧场仓库', [tabs, ...rows], [backHome()]);
+        if (!rows.length) return show('牧场仓库', [tabs, button('前往牧场商店 ›', () => pasture.shop())], [backHome()]);
+        const grid = node('div', '', 'card-grid shop-grid decor-grid');
+        grid.append(...rows);
+        return show('牧场仓库', [tabs, grid], [backHome()]);
       }
       const grazingCount = slots.filter(Boolean).length;
       const freeSlot = slots.indexOf(null);
@@ -410,20 +426,22 @@
         : owned().length ? '仓库里现在没有休息的小羊，大家都在牧场晒太阳啦！'
           : '还没有小羊，去闯关开礼盒或攒资源邀请第一只小羊吧！', 'warehouse-summary')];
       if (resting.length) {
+        const grid = node('div', '', 'card-grid warehouse-grid');
         resting.forEach(s => {
-          const row = node('div', '', 'warehouse-row');
+          const row = node('div', '', 'warehouse-row rarity-' + s.rarity);
           const mainBtn = button('', () => visitWarehouse(s), 'warehouse-main');
           const info = node('div', '');
           const title = node('div', '', 'warehouse-title');
-          title.append(node('b', s.name), badge(s));
+          title.append(node('b', Sheep.formatSheepDisplayName(s, save)), badge(s));
           info.append(title, node('small', s.skill.name + ' · ' + s.skill.desc));
           mainBtn.append(avatar(s), info);
           const quick = freeSlot !== -1
             ? button('放到' + pName + ' ›', () => { placeGrazingSheep(s.id, freeSlot, pId); home(); }, 'primary')
             : button('替换上场 ›', () => swapIntoPasture(s, pId), 'primary');
           row.append(mainBtn, quick);
-          content.push(row);
+          grid.append(row);
         });
+        content.push(grid);
       }
       show('小羊仓库', [tabs, ...content], [button('查看图鉴', album), backHome()]);
     }

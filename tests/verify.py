@@ -634,9 +634,19 @@ check(art.get("tileMud") == "assets/tiles/mud.png" and "DATA.ART.tileMud" in fil
       "boss-hit" in files["app.js"] and
       all(t in files["style.css"] for t in (".mud-art", ".mud-pip", ".tray-cell", "#hpGhost", ".boss-hit",
           ".shield-shatter", ".cage-shatter", "stripeSweep", "bombPulse", "orbShimmer")) and
-      "sheep-match3-v2.23-m43" in sw_text and "./assets/tiles/mud.png" in sw_text and
+      "sheep-match3-v2." in sw_text and "./assets/tiles/mud.png" in sw_text and
       len(files["app.js"].splitlines()) <= 720,
       "M43 watercolor mud, shaped board tray, special glow, boss stage and cache")
+check(all(t in files["style.css"] for t in (
+          ".card-grid", ".story-card", ".album-grid", ".warehouse-grid", "dialogPopIn",
+          "viewFadeSlide", "lanternBreath", 'data-decor-id="house"')) and
+      "card-grid shop-grid" in view and "shop-row story-card" in view and
+      all(t in files["modals-view.js"] for t in (
+          "card-grid shop-grid", "shop-row story-card", "card-grid album-grid",
+          "card-grid warehouse-grid", "card-grid shop-grid decor-grid")) and
+      all("enterView(" in app_function(fn) for fn in ("home", "mobileTab", "start")) and
+      "el.dataset.decorId === 'house'" in view and "sheep-match3-v2.24-m44" in sw_text,
+      "M44 storybook card grids, motion, lit pasture and cache")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

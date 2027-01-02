@@ -82,6 +82,11 @@
       const yarnTile = TILES.find(x => x.id === 'yarn');
       return illustrated(yarnTile?.iconUrl, yarnTile?.icon || '🧶', 'wool-icon');
     }
+    function shopPrice(coins, fiber, original = false) {
+      const line = node(original ? 'del' : 'strong', '', original ? 'price-orig' : 'card-price');
+      line.append(ui.ico('ico_coin'), String(coins), woolVisual(), String(fiber));
+      return line;
+    }
     $('woolIcon').replaceChildren(woolVisual());
     function wallet() {
       $('coins').textContent = session.save.coins;
@@ -562,7 +567,10 @@
             if (ready(img)) ctx.drawImage(img, ax + dw * 0.26 + i * gap, ay - size - dh * 0.08, size, size);
           });
         }
-        if ((dusk || afterDark) && el.classList.contains('glow-night')) {
+        const houseLit = (dusk || afterDark) && el.dataset.decorId === 'house';
+        if (houseLit) {
+          glow(ax, ay - dh * 0.46, dw * 0.73, '#ffc4649c');
+        } else if ((dusk || afterDark) && el.classList.contains('glow-night')) {
           glow(ax, ay - dh / 2, dw * 0.9, '#ffdf65dc');
         }
         const img = el.querySelector(isWolf ? '.wolf-sprite img' : 'img');
@@ -577,6 +585,7 @@
         }
         ctx.drawImage(img, -dw / 2, -dh, dw, dh);
         ctx.restore();
+        if (houseLit) glow(ax + dw * 0.06, ay - dh * 0.43, dw * 0.35, '#ffdc8877');
         if (!cleanView && actorViews.has(a.id)) pill(game.Sheep.formatSheepShortName(sheepMeta[a.id], session.save), ax, ay, 11 * scale);
       }
       function drawSpeechBubble(text, cx, bottomY, isConvo) {
@@ -912,46 +921,40 @@
       tabs.append(decorTab, sheepTab);
       const balance = node('p', '', 'balance');
       balance.append('🪙 ' + session.save.coins + '　', woolVisual(), ' ' + session.save.wool + (message ? '　' + message : ''));
+      const grid = node('div', '', 'card-grid shop-grid');
       if (tab === 'sheep') {
         const rows = rotation.sheepIds.map(id => {
           const s = sheepMeta[id];
           const owned = Object.hasOwn(session.save.sheepInventory, s.id);
           const cost = SHEEP_EXCHANGE_COST[s.rarity];
-          const row = node('div', '', 'shop-row');
-          const info = node('div', '');
-          const title = node('b', s.name + ' · ' + s.rarityLabel);
-          info.append(title, node('small', s.skill.name + ' · ' + s.skill.desc));
-          if (!owned) {
-            const price = node('strong', '');
-            price.append('🪙 ' + cost.coins + '　', woolVisual(), ' ' + cost.wool);
-            info.append(price);
-          }
-          const right = owned ? node('span', '已拥有', 'exchange-badge') : button('立即邀请', () => {
+          const row = node('div', '', 'shop-row story-card rarity-' + s.rarity + (owned ? ' is-owned' : ''));
+          const info = node('div', '', 'card-copy');
+          info.append(node('b', s.name), node('small', s.skill.name + ' · ' + s.skill.desc));
+          if (!owned) info.append(shopPrice(cost.coins, cost.wool));
+          const actions = node('div', '', 'shop-actions');
+          actions.append(owned ? node('span', '已拥有', 'exchange-badge') : button('立即邀请', () => {
             const result = store.exchangeSheep(s.id);
             session.save = result.save;
             wallet();
             if (!result.ok) return shop(result.reason, 'sheep');
             audio.giftOpen(s.rarity === 'hidden');
             shop('🎉 成功邀请' + s.name + '！已送入仓库', 'sheep');
-          }, 'primary');
-          row.append(avatar(s), info, right);
+          }, 'primary'));
+          row.append(node('span', s.rarityLabel, 'card-badge'), avatar(s), info, actions);
           return row;
         });
-        return show('牧场商店', [tabs, balance, timer, ...rows,
+        grid.append(...rows);
+        return show('牧场商店', [tabs, balance, timer, grid,
           node('small', '✨ 隐藏小羊可通过三星礼盒或偶遇「神秘牧羊人」结缘！')], [backHome()]);
       }
       const rows = rotation.decorIds.map(id => {
         const def = DECORATIONS.find(d => d.id === id);
         const owned = session.save.decorOwned.includes(def.id);
 
-        const row = node('div', '', 'shop-row');
-        const info = node('div', '');
+        const row = node('div', '', 'shop-row story-card' + (def.hidden ? ' is-hidden-decor' : '') + (owned ? ' is-owned' : ''));
+        const info = node('div', '', 'card-copy');
         info.append(node('b', def.name), node('small', def.desc));
-        if (!owned) {
-          const price = node('strong', '');
-          price.append('🪙 ' + def.cost.coins + '　', woolVisual(), ' ' + def.cost.wool);
-          info.append(price);
-        }
+        if (!owned) info.append(shopPrice(def.cost.coins, def.cost.wool));
         function buy(placeNow) {
           const result = store.buyDecoration(def.id);
           session.save = result.save;
@@ -979,10 +982,12 @@
           add('购买', () => buy(false));
           if (session.save.coins >= def.cost.coins && session.save.wool >= def.cost.wool) add('购买并摆放', () => buy(true), true);
         }
+        if (def.hidden) row.append(node('span', '✨ 隐藏限定', 'hidden-badge card-badge'));
         row.append(illustrated(def.imageUrl, def.icon, 'decor-visual'), info, actions);
         return row;
       });
-      show('牧场商店', [tabs, balance, timer, ...rows],
+      grid.append(...rows);
+      show('牧场商店', [tabs, balance, timer, grid],
         [button('📦 仓库装饰库', () => openWarehouse('decor')), backHome()]);
     }
     function pause() {
@@ -992,7 +997,7 @@
       hideBubble();
     }
     return { render: renderStage, syncShepherdTimer, resume: resumeStage, pause, exitFullscreen: () => setFullscreen(false),
-      wallet, shop, profile, getActorMood, placed, toast, woolVisual };
+      wallet, shop, profile, getActorMood, placed, toast, woolVisual, shopPrice };
   }
   game.PastureView = { createPastureView };
 })();

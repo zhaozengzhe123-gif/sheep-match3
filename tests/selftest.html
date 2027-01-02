@@ -1219,6 +1219,26 @@ addEventListener('DOMContentLoaded', () => {
       check(W.countCageLayers(rescueBoard) === cageLayers, '牢笼层数 · 第' + chapter + '章');
     }
   });
+  test('M44 八件牧场装饰都有绘本插画和说明', () => {
+    check(D.DECORATIONS.length === 8 && new Set(D.DECORATIONS.map(d => d.id)).size === 8);
+    for (const d of D.DECORATIONS) {
+      check(d.imageUrl === 'assets/decor/' + d.id + '.png' && typeof d.desc === 'string' && d.desc.trim(), d.name);
+    }
+  });
+  test('M44 十二只小羊均匀覆盖三个稀有度档位', () => {
+    check(catalog.length === 12 && new Set(catalog.map(s => s.id)).size === 12);
+    for (const tier of ['normal', 'rare', 'hidden']) {
+      check(catalog.filter(s => s.rarity === tier && s.rarityLabel?.trim()).length === 4, tier);
+    }
+  });
+  test('M44 晨光、黄昏和星夜的氛围配置齐全', () => {
+    const times = [['morning', '晨光', '☀️'], ['dusk', '黄昏', '🌇'], ['night', '星夜', '🌙']];
+    check(D.PASTURE_TIMES.length === times.length);
+    for (const [index, [id, name, icon]] of times.entries()) {
+      const time = D.PASTURE_TIMES[index];
+      check(time.id === id && time.name === name && time.icon === icon, name);
+    }
+  });
   test('按羊群最高稀有度确定防守档位，开战时不指定小羊', () => {
     const normal = catalog.find(s => s.rarity === 'normal');
     const rare = catalog.find(s => s.rarity === 'rare');

@@ -16,6 +16,7 @@
   const labels = ['绿叶', '苹果', '铃铛', '毛线', '星星', '草莓'];
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const mobile = window.matchMedia('(max-width: 740px)');
+  const enterView = el => { if (motion.matches) return; el.classList.remove('view-enter'); void el.offsetWidth; el.classList.add('view-enter'); };
   const percentText = ratio => Math.round(100 * ratio) + '%';
 
   let save = store.load();
@@ -214,7 +215,7 @@
     get pendingRaid() { return pendingRaid; }, set pendingRaid(value) { pendingRaid = value; },
     get interruptedResult() { return interruptedResult; }, set interruptedResult(value) { interruptedResult = value; }
   };
-  const ui = { $, modal, motion, node, button, illustrated, avatar, badge, sheepRow, stars, ico };
+  const ui = { $, modal, motion, node, button, illustrated, avatar, badge, sheepRow, stars, ico, enterView };
   let pasture, modals, battleCtrl, rewardView;
   const ctx = {
     store, session, ui, audio, mobile,
@@ -247,13 +248,15 @@
     openShepherd: openShepherdShop, openRescue: rescue, session, ui
   });
 
-  function mobileTab(tab) {
+  function mobileTab(tab, animate = true) {
+    const changed = $('dashboard').dataset.mobileTab !== tab;
     if (tab !== 'pasture') pasture.exitFullscreen?.();
     $('homeView').dataset.mobileTab = $('dashboard').dataset.mobileTab = tab;
     $('tabPasture').setAttribute('aria-current', tab === 'pasture' ? 'page' : 'false');
     $('tabLevels').setAttribute('aria-current', tab === 'levels' ? 'page' : 'false');
     if (tab === 'pasture') pasture.resume();
     else pasture.pause();
+    if (mobile.matches && animate && changed) enterView(tab === 'pasture' ? $('meadowPanel') : $('dashboard').querySelector('.selector'));
     if (mobile.matches) window.scrollTo(0, 0);
   }
   $('tabPasture').onclick = () => mobileTab('pasture');
@@ -282,6 +285,7 @@
   }
 
   function home(opts = {}) {
+    const returning = $('homeView').hidden;
     if (harvestGreeting) {
       if (save.pastureSlots.some(Boolean)) store.markAllWoolReady();
       harvestGreeting = false;
@@ -332,7 +336,7 @@
     const restCount = warehouseSheep().length;
     $('openWarehouse').replaceChildren(ico('ico_crate'), restCount ? ' 仓库 (' + restCount + ')' : ' 仓库');
     pasture.render(opts);
-    mobileTab('pasture');
+    mobileTab('pasture', !returning);
     const lost = captured(), left = save.wolfState.rescueChances;
     $('hint').hidden = false;
     const track = save.wolfState.trackProgress || 0, goal = config.trackGoal || 3;
@@ -352,6 +356,7 @@
     renderAdventureMap();
     $('quickPlay').textContent = '继续挑战第 ' + save.unlockedLevel + ' 关 ›';
     renderOnboarding();
+    if (returning) enterView($('dashboard'));
     if (pendingRaid && !modal.open) {
       pendingRaid = false;
       raid();
