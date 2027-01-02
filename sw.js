@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sheep-match3-v2.18-m38';
+const CACHE_NAME = 'sheep-match3-v2.19-m39';
 const CORE_SHELL = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const CORE_SHELL = [
   './shop.js',
   './audio.js',
   './pasture-view.js',
+  './modals-view.js',
   './app.js'
 ];
 

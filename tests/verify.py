@@ -7,7 +7,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-scripts = ["data.js", "storage.js", "engine.js", "wolf.js", "sheep.js", "pasture.js", "shop.js", "audio.js", "pasture-view.js", "app.js"]
+scripts = ["data.js", "storage.js", "engine.js", "wolf.js", "sheep.js", "pasture.js", "shop.js", "audio.js", "pasture-view.js", "modals-view.js", "app.js"]
 required = scripts + ["index.html", "style.css", "README.md", "tests/selftest.html", "tests/verify.py"]
 errors = []
 
@@ -125,7 +125,7 @@ pasture = data["PASTURE_CONFIG"]
 check(pasture["scoreBonusPerSheep"] == .04 and pasture["battlePointsPerSheep"] == .03 and
       {"meadow_chorus","starlight_guard"} <= {b["id"] for b in pasture["synergies"]} and
       all(b["tag"] and b["minCount"] > 0 and b["effect"] for b in pasture["synergies"]), "pasture and synergies")
-for name in ("sheep.js", "engine.js", "wolf.js", "pasture.js", "shop.js", "pasture-view.js", "app.js"):
+for name in ("sheep.js", "engine.js", "wolf.js", "pasture.js", "shop.js", "pasture-view.js", "modals-view.js", "app.js"):
     code = files[name]
     if name not in ("pasture.js", "pasture-view.js", "app.js"):
         code = re.sub(r"""(?:chosen|kind)\s*[:=]+\s*'wool'|\[\s*'wool',""", "kind: 'fiber'", code)
@@ -161,6 +161,7 @@ for name, methods in {
                   "addCoins addWool addAffection collectAllWool petSheep collectWool markAllWoolReady buyDecoration placeDecoration removeDecoration recordDailyChallengeResult getTodayKey",
     "shop.js": "isRotationExpired generateRegularRotation isShepherdActive shouldTriggerShepherd generateShepherdVisit formatCountdown",
     "pasture-view.js": "createPastureView",
+    "modals-view.js": "createModalsView",
     "pasture.js": "computeCoverRect pickNonRepeatingLine buildDialoguePool pickConversation resolveSheepMood formatMoodLine triggerRescueCelebration isInWolfZone avoidWolfPoint enterReturningActor createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
     "sheep.js": "sanitizeNickname formatSheepDisplayName formatSheepShortName computeCompanionDays buildSheepProfile computePastureStats "
                 "pickStarterSheep getOnboardingStep getGrazingSheep getActiveCompanion computePastureBonus createSkillRuntime chargeSkill "
@@ -181,7 +182,7 @@ runtime = "\n".join(files[name] for name in scripts + ["index.html", "style.css"
 check(not re.search(r"new\s+Audio\b|<audio\b|\blog[-_ ]?in\b|\bsign[-_ ]?in\b|登录|\.(mp3|wav|ogg)\b",
                     runtime, re.I), "no login or external audio")
 audio = files["audio.js"]
-app = files["app.js"]
+app = files["app.js"] + "\n" + files["modals-view.js"]
 view = files["pasture-view.js"]
 ui = app + "\n" + view
 methods = "select swap invalid clear special shuffle blast rainbow skill wolfRaid wolfCapture wolfFlee rescueRally rescueFarewell wolfHit win lose sheepTap woolCollect decorPlace giftOpen".split()
@@ -434,8 +435,8 @@ check(all(kind in files["engine.js"] and kind in app for kind in ("rainbow", "bo
 
 
 def app_function(name):
-    """Read one function at the outer indentation level of the app closure."""
-    match = re.search(r"^  (?:async )?function " + name + r"\(.*?^  \}", app, re.M | re.S)
+    """Read one function at the outer indentation level of the app or modal closure."""
+    match = re.search(r"^(?P<ind> {2,4})(?:async )?function " + name + r"\(.*?^(?P=ind)\}", app, re.M | re.S)
     return match.group() if match else ""
 
 
@@ -579,14 +580,21 @@ check(isinstance(data.get("WIN_STREAK_CONFIG"), dict) and
       all(t in app for t in ("applyWinStreakBoosters(", "getWinStreakTier(", "audio.shuffle(", "audio.haptic(", "streak-badge", "moves-critical")) and
       all(t in audio for t in ("HAPTIC_PATTERNS", "function haptic(", "shuffle()")) and
       all(t in files["style.css"] for t in (".moves-critical", ".streak-badge", ".streak-result", ".streak-planted")) and
-      ("sheep-match3-v2.17-m37" in sw_text or "sheep-match3-v2.18-m38" in sw_text),
+      ("sheep-match3-v2.17-m37" in sw_text or "sheep-match3-v2.18-m38" in sw_text or "sheep-match3-v2.19-m39" in sw_text),
       "M37 win streak opening boosters, windmill shuffle booster and haptic/low-move feel")
 check(all(t in files["storage.js"] for t in ("dailyChallengeClaimedDates", "isCrossDay", "settledDate")) and
       "level.dateKey" in app and
       all(t in view for t in ("pasture-dropdown-btn", "pasture-dropdown-menu", "pasture-option", "closePastureMenu")) and
       all(t in files["style.css"] for t in (".pasture-dropdown-btn", ".pasture-dropdown-menu", ".pasture-option")) and
-      "sheep-match3-v2.18-m38" in sw_text,
+      ("sheep-match3-v2.18-m38" in sw_text or "sheep-match3-v2.19-m39" in sw_text),
       "M38 cross-day daily challenge date settlement and unified pasture dropdown selector")
+check("game.ModalsView =" in files["modals-view.js"] and
+      "game.ModalsView.createModalsView(" in files["app.js"] and
+      "requestAnimationFrame" not in files["modals-view.js"] and
+      all(fn not in files["app.js"] for fn in ("function openDailyQuests(", "function openBackupModal(", "function album(",
+          "function renderSheepProfile(", "function openShepherdShop(", "function openWarehouse(")) and
+      "./modals-view.js" in sw_text and "sheep-match3-v2.19-m39" in sw_text,
+      "M39 modals-view.js extraction and shared app ctx")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and
