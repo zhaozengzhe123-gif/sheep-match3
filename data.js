@@ -54,7 +54,8 @@
       wolfSmug: 'assets/wolf/wolf-smug.png', wolfPalms: 'assets/wolf/wolf-palms.png',
       wolfFlee: 'assets/wolf/wolf-flee.png', wolfWalkaway: 'assets/wolf/wolf-walkaway.png',
       wolfPasture: 'assets/wolf/wolf-pasture.png',
-      tileCrate: 'assets/tiles/crate.png', tileIce: 'assets/tiles/ice.png', tileFence: 'assets/tiles/fence.png' },
+      tileCrate: 'assets/tiles/crate.png', tileIce: 'assets/tiles/ice.png', tileFence: 'assets/tiles/fence.png',
+      tileMud: 'assets/tiles/mud.png' },
     PASTURES: [
       { id: 'meadow', name: '晴晴草地', icon: '🌿', bgUrl: 'assets/bg/pasture-bg.png', unlockLevel: 1 },
       { id: 'orchard', name: '蜜果果园', icon: '🍎', bgUrl: 'assets/bg/orchard-bg.png', unlockLevel: 7 },

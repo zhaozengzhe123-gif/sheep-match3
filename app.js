@@ -122,6 +122,7 @@
     return visual;
   }
   const crateVisual = () => illustrated(DATA.ART.tileCrate, '🍯', 'tile-visual crate-art');
+  const mudVisual = () => illustrated(DATA.ART.tileMud, '🟫', 'tile-visual mud-art');
   const iceVisual = () => illustrated(DATA.ART.tileIce, '❄️', 'ice-art');
   const fenceVisual = () => illustrated(DATA.ART.tileFence, '🪵', 'tile-visual fence-art');
   function wolfAvatar(hurt = false) {
@@ -131,10 +132,18 @@
   function wolfHit(isCrit) {
     audio.wolfHit(isCrit);
     clearTimeout(hitTimer);
+    const hud = $('combatHud');
+    hud.classList.remove('boss-hit', 'boss-crit');
     const face = wolfAvatar(true);
     if (!motion.matches) face.classList.add('wobble');
     $('wolfFace').replaceChildren(face);
-    hitTimer = setTimeout(() => $('wolfFace').replaceChildren(wolfAvatar()), 420);
+    void hud.offsetWidth;
+    hud.classList.add('boss-hit');
+    hud.classList.toggle('boss-crit', isCrit);
+    hitTimer = setTimeout(() => {
+      hud.classList.remove('boss-hit', 'boss-crit');
+      $('wolfFace').replaceChildren(wolfAvatar());
+    }, 420);
   }
   const badge = s => node('small', s.rarityLabel, 'rarity ' + s.rarity);
   function sheepRow(s, detail, action, displayName = s.name) {
@@ -212,7 +221,7 @@
     getPasture: () => pasture,
     home, show, syncBgmScene, closeBonusPopover,
     stopTicker: () => modals.stopTicker(),
-    makeHeadshot, tileVisual, crateVisual, iceVisual, fenceVisual,
+    makeHeadshot, tileVisual, crateVisual, mudVisual, iceVisual, fenceVisual,
     wolfAvatar, wolfHit, clearWolfHitTimer: () => clearTimeout(hitTimer),
     buildCompanionSwitcher: (...a) => buildCompanionSwitcher(...a),
     start: (...a) => gameCtrl.start(...a),

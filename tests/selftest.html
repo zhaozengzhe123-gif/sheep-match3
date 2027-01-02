@@ -1194,6 +1194,31 @@ addEventListener('DOMContentLoaded', () => {
     check(store.applyDefenseOutcome(null,true,C).wolfState.rescueChances === 5);
     check(store.applyDefenseOutcome(null,false,C).wolfState.rescueChances === 5);
   });
+  test('M43 水彩泥潭资源与四章棋盘地形分布', () => {
+    check(D.ART.tileMud === 'assets/tiles/mud.png');
+    const terrainByChapter = [[4,2], [3,6], [1,6], [6,6]];
+    for (const [index, [mudLevels, shapedLevels]] of terrainByChapter.entries()) {
+      const levels = D.LEVELS.filter(l => l.chapter === index + 1);
+      check(levels.filter(l => l.mud.length).length === mudLevels, '泥潭关卡 · 第' + (index + 1) + '章');
+      check(levels.filter(l => l.voids.length).length === shapedLevels, '异形关卡 · 第' + (index + 1) + '章');
+    }
+  });
+  test('M43 四章狼战护盾与牢笼初始层数', () => {
+    const target = starterFlock[0];
+    const layersByChapter = [[0,0], [4,4], [4,6], [6,6]];
+    for (const [index, [shieldLayers, cageLayers]] of layersByChapter.entries()) {
+      const chapter = index + 1;
+      const defense = W.buildDefenseBattle([target], C, chapter);
+      const rescue = W.buildRescueBattle(target, C, chapter);
+      const opening = battle => E.createBoard(battle.rows, battle.cols, types.slice(0, battle.tileCount), seeded(43), battle);
+      const defenseBoard = opening(defense);
+      const rescueBoard = opening(rescue);
+      check(defense.hasShield === (shieldLayers > 0) && !defense.hasCage, '防守 · 第' + chapter + '章');
+      check(rescue.hasCage === (cageLayers > 0) && !rescue.hasShield, '营救 · 第' + chapter + '章');
+      check(W.countShieldCrates(defenseBoard) === shieldLayers, '护盾层数 · 第' + chapter + '章');
+      check(W.countCageLayers(rescueBoard) === cageLayers, '牢笼层数 · 第' + chapter + '章');
+    }
+  });
   test('按羊群最高稀有度确定防守档位，开战时不指定小羊', () => {
     const normal = catalog.find(s => s.rarity === 'normal');
     const rare = catalog.find(s => s.rarity === 'rare');

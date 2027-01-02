@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sheep-match3-v2.22-m42';
+const CACHE_NAME = 'sheep-match3-v2.23-m43';
 const CORE_SHELL = [
   './',
   './index.html',
@@ -17,7 +17,8 @@ const CORE_SHELL = [
   './battle-controller.js',
   './reward.js',
   './game-controller.js',
-  './app.js'
+  './app.js',
+  './assets/tiles/mud.png'
 ];
 
 self.addEventListener('install', event => {

@@ -231,6 +231,7 @@ check(art == {
           "tileCrate": "assets/tiles/crate.png",
           "tileIce": "assets/tiles/ice.png",
           "tileFence": "assets/tiles/fence.png",
+          "tileMud": "assets/tiles/mud.png",
       } and
       portraits == {s["id"]: f"assets/sheep/{s['id']}.png" for s in catalog} and
       icons == {t["id"]: f"assets/tiles/{t['id']}.png" for t in tiles},
@@ -313,11 +314,12 @@ check([(d["id"], d["cost"]["coins"], d["cost"]["wool"]) for d in decor] ==
       "eight decorative props and prices")
 check({d["id"] for d in decor if d.get("ground")} == {"picnic","flower"}, "ground decoration layer")
 urls = dict.fromkeys([*art.values(), *portraits.values(), *icons.values(), *(d["imageUrl"] for d in decor)])
-check(len(urls) == 47 and all(urls), "47 distinct illustration paths")
+check(len(urls) == 48 and all(urls), "48 distinct illustration paths")
 dimensions = {art["mapMeadow"]: (960, 720), art["mapOrchard"]: (960, 720),
               art["mapForest"]: (960, 720), art["mapStarlight"]: (960, 720),
               art["forestBg"]: (1120, 960), art["starlightBg"]: (1120, 960),
               art["tileCrate"]: (160, 160), art["tileIce"]: (160, 160), art["tileFence"]: (160, 160),
+              art["tileMud"]: (160, 160),
               art["wolfPaw"]: (384, 384), art["wolfLoom"]: (512, 512),
               art["wolfSmug"]: (512, 512), art["wolfPalms"]: (448, 448),
               art["wolfFlee"]: (512, 512), art["wolfWalkaway"]: (512, 512),
@@ -621,11 +623,20 @@ check(all(t in files["style.css"] for t in (".ui-ico", "::-webkit-progress-value
           ".milestone-rail", ".milestone-rail-fill")) and
       'class="ui-ico"' in files["index.html"] and
       all(t in files["reward.js"] for t in ("milestone-rail", "milestone-rail-fill")) and
-      "' Q '" in files["app.js"] and "sheep-match3-v2.22-m42" in sw_text,
+      "' Q '" in files["app.js"] and "sheep-match3-v2." in sw_text,
       "M42 Storybook UI icons, custom meters, milestone rail, curved trails and cache")
 check(all((a["mapPos"][0] - b["mapPos"][0]) ** 2 + (a["mapPos"][1] - b["mapPos"][1]) ** 2 >= 22 ** 2
           for i, a in enumerate(levels) for b in levels[i + 1:] if a["chapter"] == b["chapter"]),
       "M42 adventure map pins are at least 22 units apart within each chapter")
+check(art.get("tileMud") == "assets/tiles/mud.png" and "DATA.ART.tileMud" in files["app.js"] and
+      {"boardTray", "hpGhost"} <= set(ids) and {"boardTray", "hpGhost"} <= refs and
+      all(t in files["game-controller.js"] for t in ("mudVisual(", "lastTraySig", "tray-cell", "shield-shatter", "cage-shatter")) and
+      "boss-hit" in files["app.js"] and
+      all(t in files["style.css"] for t in (".mud-art", ".mud-pip", ".tray-cell", "#hpGhost", ".boss-hit",
+          ".shield-shatter", ".cage-shatter", "stripeSweep", "bombPulse", "orbShimmer")) and
+      "sheep-match3-v2.23-m43" in sw_text and "./assets/tiles/mud.png" in sw_text and
+      len(files["app.js"].splitlines()) <= 720,
+      "M43 watercolor mud, shaped board tray, special glow, boss stage and cache")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

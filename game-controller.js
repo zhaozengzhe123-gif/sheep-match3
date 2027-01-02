@@ -2,7 +2,7 @@
   const game = globalThis.SheepMatch3 = globalThis.SheepMatch3 || {};
   function createGameController(ctx) {
     const { store, session, ui, audio, getPasture, home, syncBgmScene, closeBonusPopover, stopTicker,
-      makeHeadshot, tileVisual, crateVisual, iceVisual, fenceVisual, wolfAvatar, wolfHit, clearWolfHitTimer,
+      makeHeadshot, tileVisual, crateVisual, mudVisual, iceVisual, fenceVisual, wolfAvatar, wolfHit, clearWolfHitTimer,
       battleResult, levelResult, mobile, helpers } = ctx;
     const { $, modal, motion, node, avatar } = ui;
     const { captured, labels } = helpers;
@@ -10,6 +10,7 @@
     const { TILES, SCORING, SHEEP_CATALOG, WOLF_CONFIG: config } = DATA;
 
     const grid = $('grid'), effects = $('effects'), playArea = grid.parentElement;
+    const boardTray = $('boardTray'), combatHud = $('combatHud');
     const wait = ms => new Promise(done => setTimeout(done, ms));
     const specialNames = { row:'横消', col:'竖消', bomb:'炸弹', bigBomb:'大炸弹', rainbow:'彩虹球' };
     const specialTips = {
@@ -43,11 +44,11 @@
     let refill, defaultTip, companion, skillRuntime, initialMoves, baseScore;
     let boosterUses = { hammer: 0, shuffle: 0, extraMoves: 0 }, hammerArmed = false;
     let hintTimer, shakeTimer, resumeTimer, speechTimer, reactTimer;
-    let recentCheers = [], lowMovesCheered = false, portraitKey = '';
+    let recentCheers = [], lowMovesCheered = false, portraitKey = '', lastTraySig = '';
     let idleCheerCooldownUntil = 0, hintShownForTurn = false, criticalMovesNudged = false, invalidStreak = 0;
 
     const cell = p => grid.children[p.row * level.cols + p.col];
-    const piece = p => cell(p).firstElementChild;
+    const piece = p => cell(p).querySelector('.piece');
 
     function clearCompanionSpeech() {
       clearTimeout(speechTimer);
@@ -185,7 +186,7 @@
       $('companionInfo').replaceChildren(nameEl, meta);
     }
 
-    function hud() {
+    function hud(currentBoard = board) {
       renderCompanion();
       if (level.kind === 'practice') return;
       $('moves').textContent = moves;
@@ -199,7 +200,9 @@
       if (level.kind !== 'level') {
         const icon = level.wolfIcon || '🐺', title = level.wolfTitle || '大灰狼';
         $('hpText').textContent = icon + ' ' + title + ' HP ' + hp + ' / ' + level.hp;
-        $('hpFill').style.width = hp / level.hp * 100 + '%';
+        const hpWidth = hp / level.hp * 100 + '%';
+        $('hpFill').style.width = hpWidth;
+        $('hpGhost').style.width = hpWidth;
         const traits = [];
         if (level.hasWeakness && battleRuntime?.weakTile) {
           const weakDef = TILES.find(t => t.id === battleRuntime.weakTile);
@@ -209,13 +212,13 @@
           traits.push(pill);
         }
         if (level.hasShield) {
-          const leftCrates = wolf.countShieldCrates(board);
+          const leftCrates = wolf.countShieldCrates(currentBoard);
           traits.push(leftCrates > 0
             ? node('span', '🛡️ 护盾 ' + leftCrates + '层 (-25%)', 'wolf-trait trait-shield')
             : node('span', '💥 已破甲 (+35%)', 'wolf-trait trait-broken'));
         }
         if (level.hasCage) {
-          const leftCage = wolf.countCageLayers(board);
+          const leftCage = wolf.countCageLayers(currentBoard);
           traits.push(leftCage > 0
             ? node('span', '🔒 牢笼 ' + leftCage + '层 (破笼重击)', 'wolf-trait trait-cage')
             : node('span', '🔓 牢笼已破', 'wolf-trait trait-broken'));
@@ -244,7 +247,7 @@
         const goalName = g.type === 'mud' ? '泥潭' : g.type === 'crate' ? '蜜果筐' : g.type === 'ice' ? '霜雪冰封' : labels[TILES.findIndex(t => t.id === g.tile)];
         chip.setAttribute('aria-label', goalName + ' ' + g.current + '/' + g.target);
         chip.title = goalName + ' ' + g.current + '/' + g.target;
-        const icon = g.type === 'mud' ? node('i', '', 'mud-dot') :
+        const icon = g.type === 'mud' ? mudVisual() :
           g.type === 'crate' ? crateVisual() :
           g.type === 'ice' ? iceVisual() : tileVisual(TILES.find(t => t.id === g.tile));
         chip.append(icon, node('b', done ? '✓' : String(left)));
@@ -269,8 +272,16 @@
       playArea.style.setProperty('--rows', String(rowsLen));
       grid.style.setProperty('--cols', String(colsLen));
       grid.style.setProperty('--rows', String(rowsLen));
-      grid.classList.toggle('shaped', data.some(line => line.some(t => t.void)));
-      grid.replaceChildren(...data.flat().map((tile, index) => {
+      const isShaped = data.some(line => line.some(t => t.void));
+      const tiles = data.flat();
+      const traySig = isShaped ? rowsLen + '×' + colsLen + ':' + tiles.map(t => t.void ? 1 : 0).join('') : '';
+      grid.classList.toggle('shaped', isShaped);
+      boardTray.hidden = !isShaped;
+      if (traySig !== lastTraySig) {
+        boardTray.replaceChildren(...(isShaped ? tiles.map(t => node('div', '', t.void ? 'tray-void' : 'tray-cell')) : []));
+        lastTraySig = traySig;
+      }
+      grid.replaceChildren(...tiles.map((tile, index) => {
         const el = node('button', '', 'tile');
         el.dataset.index = index;
         if (tile.void) {
@@ -297,7 +308,12 @@
         const icon = node('span', '', 'piece');
         if (TILES[i] && tile.special !== 'rainbow') icon.append(tileVisual(TILES[i]));
         el.style.setProperty('--tint', TILES[i]?.tint || '#fff0c3');
-        if (tile.mud) el.classList.add(tile.mud >= 2 ? 'mud2' : 'mud1');
+        if (tile.mud > 0) {
+          el.classList.add(tile.mud >= 2 ? 'mud2' : 'mud1');
+          const mud = mudVisual();
+          mud.setAttribute('aria-hidden', 'true');
+          el.append(mud);
+        }
         if (tile.ice > 0) {
           el.classList.add(tile.ice >= 2 ? 'ice2' : 'ice1');
           icon.append(iceVisual(), node('i', tile.ice >= 2 ? '2' : '❄', 'ice-pip'));
@@ -313,6 +329,7 @@
           icon.append(node('i', tile.special === 'bomb' ? '3' : '5', 'fuse'));
         }
         el.append(icon);
+        if (tile.mud >= 2) el.append(node('i', '2', 'mud-pip'));
         return el;
       }));
     }
@@ -581,6 +598,7 @@
       $('homeView').hidden = true;
       const playEl = $('playView');
       playEl.hidden = false;
+      playEl.classList.toggle('is-wolf-battle', !normal && !demo);
       playEl.classList.remove('theme-meadow', 'theme-orchard', 'theme-forest', 'theme-starlight', 'theme-wolf');
       if (normal) {
         const ch = DATA.CHAPTERS.find(c => c.id === item.chapter) || DATA.CHAPTERS[0];
@@ -599,9 +617,12 @@
       $('restart').hidden = !normal && !demo;
       $('levelHud').hidden = $('track').hidden = !normal;
       clearWolfHitTimer();
+      combatHud.classList.remove('boss-hit', 'boss-crit', 'shield-shatter', 'cage-shatter');
+      combatHud.querySelectorAll('.shatter-banner, .damage').forEach(el => el.remove());
+      $('hpGhost').style.width = '100%';
       $('wolfFace').replaceChildren();
       if (!normal && !demo) $('wolfFace').append(wolfAvatar());
-      $('combatHud').hidden = $('target').hidden = normal || demo;
+      combatHud.hidden = $('target').hidden = normal || demo;
       $('modeTitle').textContent = demo ? '特效练习' : normal ? (item.isDaily ? '🌟 ' + item.name : '第 ' + item.id + ' 关 · ' + item.name) :
         (item.wolfIcon || '🐺') + ' ' + (item.wolfTitle || '大灰狼') + ' · ' + (item.kind === 'defense' ? '防守战' : '营救战');
       const modeDesc = item.battleMode === 'shield_counter' ? '第' + item.chapter + '章 · 破盾反击 · ' + item.rows + '×' + item.cols :
@@ -624,7 +645,12 @@
         (item.mud.length ? '每次消除剥去一层泥潭' : '完成收集即通关') +
           ' · 每剩一步加 ' + SCORING.moveBonus + ' 分';
       $('tip').textContent = defaultTip;
+      if (!combatHud.hidden) combatHud.classList.add('hp-reset');
       hud();
+      if (!combatHud.hidden) {
+        void combatHud.offsetWidth;
+        combatHud.classList.remove('hp-reset');
+      }
       render(board);
       if (streakBonus?.planted?.length) {
         for (const p of streakBonus.planted) cell(p)?.classList.add('new-special', 'streak-planted');
@@ -646,18 +672,29 @@
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
 
-    function animateSwap(a, b, valid) {
+    async function animateSwap(a, b, valid) {
       if (motion.matches) return wait(40);
+      const duration = valid ? 170 : 270;
       for (const [from, to] of [[a, b], [b, a]]) {
         const el = piece(from);
         const dx = cell(to).offsetLeft - cell(from).offsetLeft;
         const dy = cell(to).offsetTop - cell(from).offsetTop;
-        const frames = [{ transform: 'none' }, { transform: 'translate(' + dx + 'px,' + dy + 'px)' }];
-        if (!valid) frames.push(frames[0]);
-        el.style.zIndex = 2;
-        el.animate(frames, { duration: valid ? 150 : 280, fill: 'forwards', easing: 'ease-in-out' });
+        const translate = (x, y) => 'translate(' + x + 'px,' + y + 'px)';
+        const frames = valid ? [
+          { transform: 'none' },
+          { transform: translate(dx / 2, dy / 2 - 5) + ' scale(1.07)', offset: .5 },
+          { transform: translate(dx, dy) }
+        ] : [
+          { transform: 'none', easing: 'ease-out' },
+          { transform: translate(dx, dy) + ' scale(1.04)', offset: .4, easing: 'ease-in-out' },
+          { transform: translate(-dx * .09, -dy * .09) + ' scale(.96)', offset: .78, easing: 'ease-out' },
+          { transform: 'none' }
+        ];
+        el.style.zIndex = 4;
+        el.animate(frames, { duration, fill: valid ? 'forwards' : 'none' });
       }
-      return wait(valid ? 160 : 290);
+      await wait(duration + 10);
+      if (!valid) for (const p of [a, b]) piece(p).style.zIndex = '';
     }
 
     function effectLabel(step) {
@@ -720,8 +757,9 @@
           dot.style.setProperty('--rot', ((i * 55) % 180) + 'deg');
           dot.style.setProperty('--p-color', color);
         }
-        piece(p)?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' },
-          { transform: 'scale(.3)', opacity: 0 }], { duration: 200, fill: 'forwards' });
+        piece(p)?.animate([{ transform: 'scale(1)', opacity: 1, easing: 'ease-out' },
+          { transform: 'scale(1.18)', opacity: 1, offset: .38, easing: 'ease-in' },
+          { transform: 'scale(.2)', opacity: 0 }], { duration: 200, fill: 'forwards' });
       }
       for (const [list, color] of [[step.crateCleared || [], '#d9913b'], [step.iceCleared || [], '#79cfff']]) {
         for (const p of list) {
@@ -734,6 +772,14 @@
             dot.style.setProperty('--rot', ((i * 65) % 180) + 'deg');
             dot.style.setProperty('--p-color', color);
           }
+        }
+      }
+      for (const [hits, selector] of [[step.crateCleared, '.crate-art'], [step.iceCleared, '.ice-art'], [step.mudCleared, '.mud-art']]) {
+        for (const p of hits) {
+          cell(p).querySelector(selector)?.animate([
+            { transform: 'none' }, { transform: 'translateX(-2px) rotate(-3deg)' },
+            { transform: 'translateX(2px) rotate(3deg)' }, { transform: 'none' }
+          ], { duration: 180, easing: 'ease-out' });
         }
       }
     }
@@ -782,7 +828,7 @@
         const ey = dr.top + dr.height / 2 - playRect.top;
         const dx = ex - sx, dy = ey - sy;
         const flyer = node('span', '', 'goal-flyer');
-        const icon = hit.type === 'mud' ? node('i', '', 'mud-dot') :
+        const icon = hit.type === 'mud' ? mudVisual() :
           hit.type === 'crate' ? crateVisual() :
           hit.type === 'ice' ? iceVisual() : tileVisual(TILES.find(t => t.id === hit.tile));
         flyer.append(icon);
@@ -876,6 +922,17 @@
       clearPlayFX();
     }
 
+    function showShatter(className, message) {
+      const banner = node('span', message, 'shatter-banner');
+      combatHud.classList.add(className);
+      combatHud.append(banner);
+      setTimeout(() => {
+        if (!banner.isConnected) return;
+        combatHud.classList.remove(className);
+        banner.remove();
+      }, 1050);
+    }
+
     async function playStep(step, index, total, stepReport = null) {
       effects.replaceChildren();
       audio.clear(index);
@@ -912,12 +969,22 @@
         hp = Math.max(0, hp - damage);
         const tag = cageBreaks > 0 ? '🔓 破笼 ' : weakHit ? '🎯 弱点 ' : isCrit ? '暴击 ' : '';
         const popup = node('span', tag + '-' + damage, 'damage' + (isCrit ? ' crit' : ''));
-        $('combatHud').append(popup);
+        combatHud.append(popup);
         setTimeout(() => popup.remove(), 800);
+        if (level.hasShield) {
+          const prevShieldCrates = wolf.countShieldCrates(step.before);
+          const nowShieldCrates = wolf.countShieldCrates(step.board);
+          if (prevShieldCrates > 0 && nowShieldCrates === 0) showShatter('shield-shatter', '💥 破盾！增伤+35%');
+        }
+        if (level.hasCage) {
+          const prevCageLayers = wolf.countCageLayers(step.before);
+          const nowCageLayers = wolf.countCageLayers(step.board);
+          if (prevCageLayers > 0 && nowCageLayers === 0) showShatter('cage-shatter', '🔓 牢笼已破！');
+        }
       }
       const wasReady = Boolean(skillRuntime?.ready);
       skillRuntime = Sheep.chargeSkill(skillRuntime, step.cleared.length);
-      hud();
+      hud(step.board);
       if (prevGoals) launchGoalFlyers(step, prevGoals, goalProgress);
       if (!wasReady && skillRuntime?.ready) speakCompanion('skillReady', 'cheer');
       else if (companion && (index >= 1 || step.rainbows.length || step.blasts.length || step.combo)) speakCompanion('combo', 'cheer');
@@ -930,25 +997,25 @@
         if (t && !t.blocked && t.uid > 0) oldPos.set(t.uid, { row: r, col: c });
       }));
       const created = new Set(step.spawned.map(p => step.before[p.row][p.col].uid));
+      const fallDuration = 270;
+      let lastLanding = 0;
       step.board.forEach((line, row) => line.forEach((tile, col) => {
         if (tile.blocked || tile.crate > 0 || tile.ice > 0) return;
         const old = oldPos.get(tile.uid);
-        if (old) {
-          const dx = (old.col - col) * pitchX, dy = (old.row - row) * pitchY;
-          if (dx || dy) piece({ row, col })?.animate([
-            { transform: 'translate(' + dx + 'px,' + dy + 'px)' },
-            { transform: 'none' }
-          ], { duration: 230, easing: 'ease-out' });
-        } else {
-          const drop = Math.max(1, Math.min(row + 1, 4));
-          piece({ row, col })?.animate([
-            { transform: 'translateY(-' + drop * pitchY + 'px)', opacity: 0 },
-            { transform: 'none', opacity: 1 }
-          ], { duration: 230, easing: 'ease-out' });
-        }
         if (created.has(tile.uid)) cell({ row, col }).classList.add('new-special');
+        const dx = old ? (old.col - col) * pitchX : 0;
+        const dy = (old ? old.row - row : -Math.min(row + 1, 4)) * pitchY;
+        if (!dx && !dy) return;
+        const delay = col * 12;
+        piece({ row, col })?.animate([
+          { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.94,1.06)', opacity: old ? 1 : 0, easing: 'ease-in' },
+          { transform: 'translateY(2px) scale(1.07,.92)', opacity: 1, offset: .64, easing: 'ease-out' },
+          { transform: 'scale(.98,1.02)', offset: .84 },
+          { transform: 'none' }
+        ], { duration: fallDuration, delay, fill: 'backwards' });
+        lastLanding = Math.max(lastLanding, fallDuration + delay);
       }));
-      await wait(240);
+      if (lastLanding) await wait(lastLanding + 10);
       return total;
     }
 
@@ -1006,10 +1073,6 @@
         await animateSwap(a, b, false);
         $('turnReport').textContent = '这一步不能消除，再试试其他交换';
         if (invalidStreak >= 2 && companion) speakCompanion('invalid', 'pat');
-        for (const p of [a, b]) {
-          piece(p).getAnimations().forEach(anim => anim.cancel());
-          piece(p).style.zIndex = '';
-        }
         setBusy(false);
         return;
       }
@@ -1051,9 +1114,6 @@
         battleRuntime = turn.runtime;
         if (turn.shieldJustBroke) {
           $('turnReport').textContent = '💥 果筐护盾击破！后续伤害 +35%！';
-          $('toast').textContent = '💥 护盾击破！伤害 +35%';
-          $('toast').hidden = false;
-          resumeTimer = setTimeout(() => { $('toast').hidden = true; }, 1300);
           if (companion) speakCompanion('interrupt', 'cheer');
         }
         if (turn.interrupted) {
@@ -1061,7 +1121,7 @@
           audio.haptic('crit');
           hp = turn.hp;
           const popup = node('span', '⚡ 打断 -' + turn.interruptDamage, 'damage crit');
-          $('combatHud').append(popup);
+          combatHud.append(popup);
           setTimeout(() => popup.remove(), 900);
           $('turnReport').textContent = '⚡ 特效/连消打断狼爪反击！额外造成 ' + turn.interruptDamage + ' 伤害';
           if (companion) speakCompanion('interrupt', 'cheer');
