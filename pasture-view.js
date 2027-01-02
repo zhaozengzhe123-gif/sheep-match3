@@ -7,7 +7,7 @@
     const backHome = () => button('返回牧场', home);
     // Pasture coordinates are normalized to the stage, including during a resize.
     const { Pasture } = game;
-    const { PASTURE_STAGE: settings, DECORATIONS, ECONOMY } = DATA;
+    const { PASTURE_STAGE: settings, DECORATIONS, ECONOMY, SNACK_CONFIG } = DATA;
     const stage = $('pastureStage'), bubble = $('sheepBubble');
     const actorViews = new Map(), decorViews = new Map();
     let sim, frame, wakeTimer, lastTime, bubbleTimer, talking, drag, arranging = false;
@@ -193,16 +193,21 @@
       hideBubble();
       for (const id of ids) {
         session.save = store.addAffection(id, AFFECTION_CONFIG.woolHarvestPoints);
-        updateAura(id);
+        if (actorViews.has(id)) updateAura(id);
       }
       wallet();
       audio.woolCollect();
       pastureFx({ x: actor?.x ?? 0.5, y: actor?.y ?? 0.7, symbol: '+' + total, wool: true });
+      if (!actor) applyThemeAndBg();
       resumeStage();
     }
     const bulk = $('harvestAll');
     bulk.onclick = () => harvest();
-    let readyCount = -1;
+    let readyCounts = [], bulkLabel, updateMenuReadiness;
+    function pastureReadyCounts() {
+      const now = Date.now();
+      return PASTURES.map(p => slotsOf(p.id).filter(id => id && session.save.woolReadyAt[id] <= now).length);
+    }
     function syncShepherdTimer() {
       if (!shepherdView) return false;
       const visit = session.save.shepherdVisit, now = Date.now();
@@ -378,11 +383,19 @@
     }
     function paintStage() {
       const w = stage.clientWidth, h = stage.clientHeight;
-      const count = sim.actors.filter(a => a.woolReady).length;
-      if (count !== readyCount) {
-        readyCount = count;
-        bulk.hidden = !count;
-        bulk.replaceChildren(woolVisual(), ' 收羊毛 ×' + count);
+      const counts = pastureReadyCounts();
+      const currentIndex = PASTURES.findIndex(p => p.id === activePasture());
+      const totalReady = counts.reduce((total, count) => total + count, 0);
+      const otherReady = totalReady > counts[currentIndex];
+      const label = (otherReady ? ' 全区收毛 ×' : ' 收羊毛 ×') + totalReady;
+      if (bulkLabel !== label) {
+        bulkLabel = label;
+        bulk.hidden = totalReady === 0;
+        bulk.replaceChildren(woolVisual(), label);
+      }
+      if (counts.some((count, i) => count !== readyCounts[i])) {
+        readyCounts = counts;
+        updateMenuReadiness?.(counts);
       }
       Pasture.sortByDepth(depthItems).forEach(({ item: a, view, el }, i) => {
         el.style.transform = 'translate3d(' + a.x*w + 'px,' + a.y*h + 'px,0) translate(-50%,-100%) scale(' + Pasture.perspectiveScale(a.y) + ')';
@@ -438,7 +451,10 @@
       paintStage();
       fx.forEach(pastureFx);
       if (chatter && !talking) showAmbientChatter(chatter);
-      if (!sim.actors.length && !sim.shepherd && !sim.wolf) return;
+      if (!sim.actors.length && !sim.shepherd && !sim.wolf) {
+        if (PASTURES.some(p => slotsOf(p.id).some(Boolean))) wakeTimer = setTimeout(() => pastureTick(performance.now()), 1000);
+        return;
+      }
       if (motion.matches) wakeTimer = setTimeout(() => pastureTick(performance.now()), 250);
       else frame = requestAnimationFrame(pastureTick);
     }
@@ -708,9 +724,6 @@
         $('fsPasture').title = '切到' + nextPasture.name;
         $('fsPasture').setAttribute('aria-label', '切到' + nextPasture.name);
       }
-      const nowMs = Date.now();
-      const hasReadyBubble = id => slotsOf(id).some(sid => sid && session.save.woolReadyAt[sid] <= nowMs);
-      const otherPastureReady = PASTURES.some(p => p.id !== pId && session.save.unlockedLevel >= p.unlockLevel && hasReadyBubble(p.id));
       const trigger = node('button', '', 'pasture-dropdown-btn');
       trigger.type = 'button';
       trigger.setAttribute('aria-haspopup', 'listbox');
@@ -718,12 +731,12 @@
       trigger.setAttribute('aria-label', '切换牧场，当前' + def.name);
       const label = node('span', '', 'pasture-dropdown-label');
       label.append(ui.ico(pastureIcons[PASTURES.indexOf(def)]), ' ' + def.name);
-      trigger.append(label);
-      if (otherPastureReady) trigger.append(node('span', '', 'pasture-ready-dot'));
-      trigger.append(node('span', '▾', 'pasture-caret'));
+      const dot = node('span', '', 'pasture-ready-dot');
+      trigger.append(label, dot, node('span', '▾', 'pasture-caret'));
       const menu = node('div', '', 'pasture-dropdown-menu');
-      menu.setAttribute('role', 'listbox');
-      menu.setAttribute('aria-label', '选择牧场');
+      const options = node('div', '', 'pasture-menu-options');
+      options.setAttribute('role', 'listbox');
+      options.setAttribute('aria-label', '选择牧场');
       menu.hidden = true;
       trigger.onclick = e => {
         e.stopPropagation();
@@ -733,7 +746,8 @@
         $('pastureTopBar')?.classList.toggle('menu-open', pastureMenuOpen);
         audio.select();
       };
-      menu.replaceChildren(...PASTURES.map((p, i) => {
+      const readyLabels = [];
+      options.replaceChildren(...PASTURES.map((p, i) => {
         const unlocked = session.save.unlockedLevel >= p.unlockLevel;
         const selected = p.id === pId;
         const opt = button('', () => {
@@ -748,16 +762,37 @@
         opt.setAttribute('aria-selected', String(selected));
         const left = node('span', '', 'pasture-option-name');
         left.append(ui.ico(unlocked ? pastureIcons[i] : 'ico_lock'), ' ' + p.name);
-        const count = slotsOf(p.id).filter(Boolean).length;
+        const slots = slotsOf(p.id);
         const metaText = unlocked
-          ? count + '/5'
+          ? slots.filter(Boolean).length + '/' + slots.length
           : '第 ' + (p.unlockLevel - 1) + ' 关解锁';
         const meta = node('small', metaText, 'pasture-option-meta');
-        if (unlocked && hasReadyBubble(p.id)) meta.append(' ', woolVisual());
+        if (unlocked) {
+          const ready = node('span', '', 'pasture-option-ready');
+          readyLabels[i] = ready;
+          meta.append(ready);
+        }
         if (selected) meta.append(' ', ui.ico('ico_check'));
         opt.append(left, meta);
         return opt;
       }));
+      const summary = node('div', '', 'pasture-menu-summary');
+      const totalGrazing = PASTURES.flatMap(p => slotsOf(p.id)).filter(Boolean).length;
+      const collect = button('', () => { harvest(); closePastureMenu(); });
+      collect.type = 'button';
+      summary.append(node('span', '总放牧 ' + totalGrazing + '/' + SHEEP_CATALOG.length), collect);
+      menu.append(options, summary);
+      updateMenuReadiness = counts => {
+        readyLabels.forEach((el, i) => {
+          el.hidden = !counts[i];
+          if (counts[i]) el.replaceChildren(woolVisual(), '×' + counts[i]);
+        });
+        dot.hidden = !counts.some((count, i) => count && PASTURES[i].id !== pId);
+        const total = counts.reduce((sum, count) => sum + count, 0);
+        collect.hidden = !total;
+        collect.textContent = '全牧场收毛 ×' + total;
+      };
+      updateMenuReadiness(pastureReadyCounts());
       pastureMenuOpen = false;
       $('pastureTopBar')?.classList.remove('menu-open');
       $('pastureSwitch').replaceChildren(trigger, menu);
@@ -901,27 +936,60 @@
     function shop(message = '', tab = 'decor') {
       session.save = store.ensureShopRotation().save;
       const rotation = session.save.shopRotation;
+      const allRegularSheepOwned = SHEEP_CATALOG.filter(s => s.rarity !== 'hidden').every(s => Object.hasOwn(session.save.sheepInventory, s.id));
+      const allRegularDecorOwned = DECORATIONS.filter(d => !d.hidden).every(d => session.save.decorOwned.includes(d.id));
       const timer = node('div', '', 'shop-timer-bar');
       const clock = node('span', game.Shop.formatCountdown(rotation.expiresAt - Date.now()));
       clock.id = 'shopCountdown';
       clock.dataset.tab = tab;
       const refresh = button('🔄 换一批 (' + DATA.SHOP_CONFIG.manualRefreshCoins + '🪙)', () => {
-        const result = store.refreshShopManual();
+        const result = store.refreshShopManual(tab);
         session.save = result.save;
         wallet();
         shop(result.ok ? '已换新商品' : result.reason, tab);
       });
+      if (tab === 'decor' && allRegularDecorOwned) {
+        refresh.disabled = true;
+        refresh.textContent = '已集齐';
+      }
       timer.append('⏳ 下次刷新 ', clock, refresh);
-      startTicker();
       const tabs = node('div', '', 'shop-tabs');
       const decorTab = button('🎨 装饰小铺', () => shop('', 'decor'));
       decorTab.setAttribute('aria-pressed', String(tab === 'decor'));
-      const sheepTab = button('🐑 邀请小羊', () => shop('', 'sheep'));
+      const sheepTab = button(allRegularSheepOwned ? '🍰 零食铺' : '🐑 邀请小羊', () => shop('', 'sheep'));
       sheepTab.setAttribute('aria-pressed', String(tab === 'sheep'));
       tabs.append(decorTab, sheepTab);
       const balance = node('p', '', 'balance');
       balance.append('🪙 ' + session.save.coins + '　', woolVisual(), ' ' + session.save.wool + (message ? '　' + message : ''));
       const grid = node('div', '', 'card-grid shop-grid');
+      if (tab === 'sheep' && allRegularSheepOwned) {
+        const grazing = new Set(PASTURES.flatMap(p => slotsOf(p.id)));
+        const affection = id => session.save.sheepAffection[id] || 0;
+        const sheep = SHEEP_CATALOG.filter(s => session.save.sheepInventory[s.id]?.status === 'owned')
+          .sort((a, b) => Number(grazing.has(b.id)) - Number(grazing.has(a.id)) || affection(a.id) - affection(b.id));
+        for (const s of sheep) {
+          const tier = Pasture.getAffectionTier(affection(s.id));
+          const card = node('div', '', 'shop-row story-card rarity-' + s.rarity);
+          const info = node('div', '', 'card-copy');
+          info.append(node('b', s.favoriteFood), node('small', s.name + ' · 好感 Lv.' + tier.level + ' ' + tier.name),
+            shopPrice(SNACK_CONFIG.coins, SNACK_CONFIG.wool));
+          const actions = node('div', '', 'shop-actions');
+          actions.append(button('喂给它吃', () => {
+            const res = store.feedSheepSnack(s.id);
+            session.save = res.save;
+            if (!res.ok) return shop(res.reason, tab);
+            audio.sheepTap();
+            wallet();
+            if (actorViews.has(s.id)) updateAura(s.id);
+            shop('🍰 喂了「' + s.favoriteFood + '」！' + s.name + ' 好感 +' + res.gained, tab);
+          }, 'primary'));
+          card.append(node('span', '❤️ 好感 +' + SNACK_CONFIG.affection, 'card-badge'), avatar(s), info, actions);
+          grid.append(card);
+        }
+        const banner = node('p', '🎉 常驻小羊已全部集齐 · 最爱零食铺开业啦！', 'snack-banner');
+        return show('牧场商店', [tabs, balance, banner, grid], [backHome()]);
+      }
+      startTicker();
       if (tab === 'sheep') {
         const rows = rotation.sheepIds.map(id => {
           const s = sheepMeta[id];

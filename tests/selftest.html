@@ -2415,6 +2415,55 @@ addEventListener('DOMContentLoaded', () => {
     check(restored.ok && restored.save.starlightSlots[2] === 'night' &&
       restored.save.decorPlacedByPasture.starlight.some(d => d.id === 'picnic'));
   });
+  test('M45 最爱零食扣费涨好感，余额不足与非法参数拦截', () => {
+    const store = memoryStore();
+    const id = catalog[0].id;
+    const cost = D.SNACK_CONFIG;
+    store.unlockSheep(id);
+    store.addCoins(cost.coins * 2);
+    const shortOnFiber = store.feedSheepSnack(id);
+    check(!shortOnFiber.ok && shortOnFiber.gained === 0 && shortOnFiber.save.coins === cost.coins * 2);
+    store.addWool(cost.wool);
+    const invalid = store.feedSheepSnack(id, -1);
+    check(!invalid.ok && invalid.save.wool === cost.wool);
+    const fed = store.feedSheepSnack(id);
+    check(fed.ok && fed.gained === cost.affection && fed.affection === cost.affection);
+    check(fed.save.coins === cost.coins && fed.save.wool === 0);
+    check(store.load().sheepAffection[id] === cost.affection);
+    store.addWool(cost.wool);
+    store.applyDefenseOutcome(id, false, C);
+    const captured = store.feedSheepSnack(id);
+    check(!captured.ok && captured.save.coins === cost.coins && captured.save.wool === cost.wool);
+  });
+  test('M45 常驻小羊或装饰集齐后对应页面刷新不扣金币', () => {
+    const store = memoryStore();
+    catalog.filter(s => s.rarity !== 'hidden').forEach(s => store.unlockSheep(s.id));
+    store.addCoins(100);
+    const sheep = store.refreshShopManual('sheep');
+    check(!sheep.ok && sheep.reason === '该页常驻商品已全部集齐，无需刷新啦' && store.load().coins === 100);
+    const all = store.refreshShopManual();
+    check(all.ok && all.save.coins === 100 - D.SHOP_CONFIG.manualRefreshCoins);
+    const data = store.load();
+    data.decorOwned = D.DECORATIONS.filter(d => !d.hidden).map(d => d.id);
+    store.save(data);
+    check(!store.refreshShopManual('decor').ok && !store.refreshShopManual().ok);
+    check(store.load().coins === all.save.coins);
+  });
+  test('M45 一次收取四块牧场的就绪羊毛并统一进入冷却', () => {
+    const store = memoryStore(() => 1000);
+    store.unlockAllLevels();
+    const sheep = catalog.slice(0, D.PASTURES.length);
+    D.PASTURES.forEach((p, i) => {
+      store.unlockSheep(sheep[i].id);
+      store.placeOnPasture(sheep[i].id, 0, p.id);
+    });
+    const before = store.markAllWoolReady();
+    const result = store.collectAllWool(1, 2000);
+    check(result.count === 4 && result.woolAdded === 4 && result.save.wool === before.wool + 4);
+    check(result.save.dailyQuests.progress.harvest === before.dailyQuests.progress.harvest + 4);
+    check(sheep.every(s => result.harvestedIds.includes(s.id) && result.save.woolReadyAt[s.id] === 2000));
+    check(store.collectAllWool(1, 2000).count === 0);
+  });
   test('M36 每日挑战关确定性生成与首通奖励不重复', () => {
     const a = E.buildDailyChallenge('2027-01-01', types);
     const b = E.buildDailyChallenge('2027-01-01', types);

@@ -265,11 +265,16 @@
   $('tabShop').onclick = () => pasture.shop();
   $('quickPlay').onclick = () => startLevel(LEVELS[save.unlockedLevel - 1]);
 
-  function show(title, content, actions, celebrate = false) {
+  function show(title, content, actions, celebrate = false, opts = {}) {
     pasture.pause();
     modal.classList.remove('raid-alert', 'raid-fullscreen', 'raid-skip', 'capture-fullscreen',
       'victory-fullscreen', 'rally-fullscreen', 'reunion-fullscreen', 'farewell-fullscreen');
-    modal.onclick = null;
+    const canDismiss = opts.dismissible ?? (!gameCtrl.level && actions.length > 0 && !content.some(el => el?.classList?.contains?.('gift-area')));
+    modal.classList.toggle('is-dismissible', canDismiss);
+    $('modalClose').hidden = !canDismiss;
+    modal.onclick = e => {
+      if (e.target === modal && modal.classList.contains('is-dismissible')) modal.close();
+    };
     modal.classList.toggle('celebrate', celebrate);
     gameCtrl.clearHint();
     gameCtrl.deselect();
@@ -281,7 +286,7 @@
     $('content').replaceChildren(...content);
     $('actions').replaceChildren(...actions);
     if (!modal.open) modal.showModal();
-    modal.scrollTop = 0;
+    $('content').scrollTop = 0;
   }
 
   function home(opts = {}) {
@@ -332,7 +337,8 @@
     $('count').textContent = owned().length + '/' + SHEEP_CATALOG.length;
     pasture.wallet();
     syncDailyBadge();
-    $('grazing').textContent = grazingCount + ' / ' + (save.pastureSlots.length + save.orchardSlots.length + save.forestSlots.length + (save.starlightSlots?.length || 0)) + ' 放牧中';
+    const curSlots = currentPastureSlots();
+    $('grazing').textContent = curSlots.filter(Boolean).length + ' / ' + curSlots.length + ' 放牧中';
     const restCount = warehouseSheep().length;
     $('openWarehouse').replaceChildren(ico('ico_crate'), restCount ? ' 仓库 (' + restCount + ')' : ' 仓库');
     pasture.render(opts);
@@ -602,9 +608,16 @@
     $('continue').onclick = () => startLevel(item);
   }
 
-  modal.oncancel = e => e.preventDefault();
+  $('modalClose').onclick = () => modal.close();
+  modal.oncancel = e => { if (!modal.classList.contains('is-dismissible')) e.preventDefault(); };
   modal.addEventListener('close', () => {
-    if (!modal.open && !gameCtrl.level && gameCtrl.state === 'modal') gameCtrl.state = 'idle';
+    if (modal.open) return;
+    modals.stopTicker();
+    if (!gameCtrl.level && gameCtrl.state === 'modal') {
+      gameCtrl.state = 'idle';
+      pasture.resume();
+    }
+    if (!$('homeView').hidden) updateTimers();
   });
   $('pastureBonus').onclick = e => {
     e.stopPropagation();

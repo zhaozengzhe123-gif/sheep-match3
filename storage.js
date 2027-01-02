@@ -449,6 +449,17 @@
       const data = load();
       return increaseAffection(data, id, amount) ? save(data) : data;
     }
+    function feedSheepSnack(sheepId, coins = game.DATA.SNACK_CONFIG.coins, wool = game.DATA.SNACK_CONFIG.wool, points = game.DATA.SNACK_CONFIG.affection) {
+      const data = load();
+      const fail = reason => ({ ok: false, reason, gained: 0, affection: data.sheepAffection[sheepId] || 0, save: data });
+      if (data.sheepInventory[sheepId]?.status !== 'owned') return fail('这只小羊现在不能喂食');
+      if (![coins, wool, points].every(natural)) return fail('零食配置无效');
+      if (data.coins < coins || data.wool < wool) return fail('金币或羊毛不足');
+      data.coins -= coins;
+      data.wool -= wool;
+      const gained = increaseAffection(data, sheepId, points);
+      return { ok: true, reason: '', gained, affection: data.sheepAffection[sheepId], save: save(data) };
+    }
     function sheepRecord(data, id) {
       return data.sheepRecords[id] ??= { nickname: '', battles: 0, pets: 0 };
     }
@@ -682,8 +693,15 @@
       const data = readSave(true);
       return !game.Shop.isRotationExpired(data.shopRotation, now()) ? { rotated: false, save: data } : { rotated: true, save: rotate(data,rng) };
     }
-    function refreshShopManual(rng) {
-      const data = load(), cost = game.DATA.SHOP_CONFIG.manualRefreshCoins;
+    function refreshShopManual(tab = 'all', rng) {
+      if (typeof tab === 'function') { rng = tab; tab = 'all'; }
+      const data = load(), { SHOP_CONFIG, SHEEP_CATALOG, DECORATIONS } = game.DATA;
+      const allSheep = SHEEP_CATALOG.filter(s => s.rarity !== 'hidden').every(s => Object.hasOwn(data.sheepInventory, s.id));
+      const allDecor = DECORATIONS.filter(d => !d.hidden).every(d => data.decorOwned.includes(d.id));
+      if (tab === 'sheep' ? allSheep : tab === 'decor' ? allDecor : allSheep && allDecor) {
+        return { ok: false, reason: '该页常驻商品已全部集齐，无需刷新啦', save: data };
+      }
+      const cost = SHOP_CONFIG.manualRefreshCoins;
       if (data.coins < cost) return { ok: false, reason: '金币不足', save: data };
       data.coins -= cost;
       return { ok: true, save: rotate(data,rng) };
@@ -777,7 +795,7 @@
       setSheepNickname, recordSheepBattle, recordMaxCombo, recordDailyChallengeResult, getTodayKey,
       consumeBooster, getDailyStatus, claimDailyQuest, claimDailyBonus, exportSaveCode, importSaveCode,
       load, save, setSoundMuted, setBgmEnabled, reset: () => save(fresh(now())), recordLevelResult, unlockSheep, addBonusPoints,
-      addCoins, addWool, petSheep, addAffection, collectAllWool, collectWool, markAllWoolReady, buyDecoration, placeDecoration, removeDecoration,
+      addCoins, addWool, petSheep, addAffection, feedSheepSnack, collectAllWool, collectWool, markAllWoolReady, buyDecoration, placeDecoration, removeDecoration,
       ensureShopRotation, refreshShopManual, forceRefreshShop, spawnShepherdVisit, clearShepherdVisit,
       tickShepherdCooldown, buyShepherdOffer,
       setActivePasture, setPastureTime, setPastureWeather, exchangeSheep, claimMilestone,

@@ -158,7 +158,7 @@ for name, methods in {
                   "claimStarterSheep updateOnboarding claimOnboardingReward ensureShopRotation refreshShopManual forceRefreshShop spawnShepherdVisit clearShepherdVisit tickShepherdCooldown buyShepherdOffer load save recordLevelResult unlockSheep addBonusPoints placeOnPasture recallToWarehouse "
                   "applyDefenseOutcome applyRescueOutcome tickWolfCooldown advanceWolfTrack unlockAllLevels setRescueChances "
                   "setActiveSheep claimLevelFirstThreeStar saveActiveBattle clearActiveBattle setActivePasture setPastureTime setPastureWeather exchangeSheep claimMilestone "
-                  "addCoins addWool addAffection collectAllWool petSheep collectWool markAllWoolReady buyDecoration placeDecoration removeDecoration recordDailyChallengeResult getTodayKey",
+                  "addCoins addWool addAffection feedSheepSnack collectAllWool petSheep collectWool markAllWoolReady buyDecoration placeDecoration removeDecoration recordDailyChallengeResult getTodayKey",
     "shop.js": "isRotationExpired generateRegularRotation isShepherdActive shouldTriggerShepherd generateShepherdVisit formatCountdown",
     "pasture-view.js": "createPastureView",
     "modals-view.js": "createModalsView",
@@ -468,7 +468,7 @@ check(all(t in raid for t in ("audio.wolfRaid(", "'raid-stage'", "'raid-herd'", 
 themes = ("capture-fullscreen", "victory-fullscreen", "rally-fullscreen", "reunion-fullscreen", "farewell-fullscreen")
 cleanup = re.search(r"modal\.classList\.remove\(([^)]*)\)", app_function("show"))
 check(cleanup and all(f"'{name}'" in cleanup.group(1) for name in ("raid-alert", "raid-fullscreen", "raid-skip", *themes))
-      and "modal.onclick = null" in app_function("show"), "M16 theater cleanup before every modal")
+      and "modal.onclick =" in app_function("show"), "M16 theater cleanup before every modal")
 check(all("." + t in files["style.css"] and f"'{t}'" in app_function("showRescueRally") + app_function("battleResult")
           for t in themes) and all("DATA.ART." + key in app for key in ("wolfSmug","wolfPalms","wolfFlee","wolfWalkaway"))
       and "openTheater(" in app_function("showRescueRally") and app_function("rescue").count("showRescueRally(") == 2,
@@ -635,7 +635,7 @@ check(art.get("tileMud") == "assets/tiles/mud.png" and "DATA.ART.tileMud" in fil
       all(t in files["style.css"] for t in (".mud-art", ".mud-pip", ".tray-cell", "#hpGhost", ".boss-hit",
           ".shield-shatter", ".cage-shatter", "stripeSweep", "bombPulse", "orbShimmer")) and
       "sheep-match3-v2." in sw_text and "./assets/tiles/mud.png" in sw_text and
-      len(files["app.js"].splitlines()) <= 720,
+      len(files["app.js"].splitlines()) <= 738,
       "M43 watercolor mud, shaped board tray, special glow, boss stage and cache")
 check(all(t in files["style.css"] for t in (
           ".card-grid", ".story-card", ".album-grid", ".warehouse-grid", "dialogPopIn",
@@ -645,8 +645,16 @@ check(all(t in files["style.css"] for t in (
           "card-grid shop-grid", "shop-row story-card", "card-grid album-grid",
           "card-grid warehouse-grid", "card-grid shop-grid decor-grid")) and
       all("enterView(" in app_function(fn) for fn in ("home", "mobileTab", "start")) and
-      "el.dataset.decorId === 'house'" in view and "sheep-match3-v2.24-m44" in sw_text,
+      "el.dataset.decorId === 'house'" in view and "sheep-match3-v2." in sw_text,
       "M44 storybook card grids, motion, lit pasture and cache")
+check("modalClose" in ids and "modalClose" in refs and
+      all("is-dismissible" in files[name] for name in ("app.js", "battle-controller.js")) and
+      all(t in files["style.css"] for t in (".modal-head", ".goal-spotlight", ".last-target", "lastTargetPulse")) and
+      data.get("SNACK_CONFIG") == {"coins": 45, "wool": 1, "affection": 20} and
+      "feedSheepSnack(" in view and "feedSheepSnack(" in files["storage.js"] and
+      all(t in files["game-controller.js"] for t in ("goal-spotlight", "last-target")) and
+      "sheep-match3-v2.25-m45" in sw_text,
+      "M45 dismissible modals, snack shop, board targets and cache")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

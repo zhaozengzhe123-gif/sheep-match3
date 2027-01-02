@@ -43,6 +43,7 @@
       { id: 'fountain', name: '月光小喷泉', icon: '⛲', imageUrl: 'assets/decor/fountain.png', cost: { coins: 560, wool: 34 }, fx: '💧', desc: '映着月光的石雕小泉，牧场里的稀世珍宝', hidden: true }
     ],
     SHOP_CONFIG: { refreshIntervalMs: 1800000, manualRefreshCoins: 30, decorSlots: 3, sheepSlots: 2 },
+    SNACK_CONFIG: { coins: 45, wool: 1, affection: 20 },
     SHEPHERD_CONFIG: {
       visitChance: 0.25, cooldownGames: 2, stayDurationMs: 900000, discounts: [0.85, 0.9, 1],
       greetings: ['刚从星光山谷赶路过来，背囊里藏了几件稀罕物，天黑前就得动身啦！', '好暖和的牧场呀～来看看我这次捎来的隐藏小宝贝吧。', '每次路过带的东西都不太一样，有缘的话别错过哟！', '听说这里的小羊都被照顾得很好，特意留了点好货给你。']

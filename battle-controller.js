@@ -17,6 +17,8 @@
         if (!layer.classList.contains('raid-panel')) layer.setAttribute('aria-hidden', 'true');
       }
       show(title, content, actions);
+      modal.classList.remove('is-dismissible');
+      $('modalClose').hidden = true;
       modal.classList.add('raid-alert', 'raid-fullscreen');
       if (themeClass) modal.classList.add(themeClass);
       modal.onclick = e => {

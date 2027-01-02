@@ -186,6 +186,25 @@
       $('companionInfo').replaceChildren(nameEl, meta);
     }
 
+    function matchesGoalTarget(tile, goal) {
+      if (tile.void || tile.blocked) return false;
+      if (goal.type === 'collect') return !tile.crate && tile.type === goal.tile;
+      return tile[goal.type] > 0 && (goal.type !== 'mud' || !tile.crate);
+    }
+
+    let spotlightTimer;
+    function highlightGoalTargets(goal) {
+      if (state !== 'idle') return;
+      clearTimeout(spotlightTimer);
+      grid.querySelectorAll('.goal-spotlight').forEach(el => el.classList.remove('goal-spotlight'));
+      const targets = Array.from(grid.children).filter((_, index) =>
+        matchesGoalTarget(board[Math.floor(index / level.cols)][index % level.cols], goal));
+      targets.forEach(el => el.classList.add('goal-spotlight'));
+      spotlightTimer = setTimeout(() => targets.forEach(el => el.classList.remove('goal-spotlight')), 1500);
+      audio.select();
+      $('turnReport').textContent = '已高亮棋盘上 ' + targets.length + ' 处目标';
+    }
+
     function hud(currentBoard = board) {
       renderCompanion();
       if (level.kind === 'practice') return;
@@ -242,7 +261,10 @@
       $('goalBar').replaceChildren(...goalProgress.map(g => {
         const left = Math.max(0, g.target - g.current);
         const done = left === 0;
-        const chip = node('span', '', done ? 'goal done' : 'goal');
+        const chip = node('button', '', done ? 'goal done' : 'goal');
+        chip.type = 'button';
+        chip.disabled = done;
+        if (!done) chip.onclick = () => highlightGoalTargets(g);
         chip.dataset.goalKey = g.type === 'collect' ? 'collect:' + g.tile : g.type;
         const goalName = g.type === 'mud' ? '泥潭' : g.type === 'crate' ? '蜜果筐' : g.type === 'ice' ? '霜雪冰封' : labels[TILES.findIndex(t => t.id === g.tile)];
         chip.setAttribute('aria-label', goalName + ' ' + g.current + '/' + g.target);
@@ -274,6 +296,14 @@
       grid.style.setProperty('--rows', String(rowsLen));
       const isShaped = data.some(line => line.some(t => t.void));
       const tiles = data.flat();
+      const lastTargetIndices = new Set();
+      if (level.kind === 'level') {
+        for (const goal of goalProgress) {
+          if (goal.type === 'collect' || goal.current >= goal.target) continue;
+          const matches = tiles.filter(tile => matchesGoalTarget(tile, goal));
+          if (matches.length === 1) lastTargetIndices.add(tiles.indexOf(matches[0]));
+        }
+      }
       const traySig = isShaped ? rowsLen + '×' + colsLen + ':' + tiles.map(t => t.void ? 1 : 0).join('') : '';
       grid.classList.toggle('shaped', isShaped);
       boardTray.hidden = !isShaped;
@@ -284,6 +314,7 @@
       grid.replaceChildren(...tiles.map((tile, index) => {
         const el = node('button', '', 'tile');
         el.dataset.index = index;
+        if (lastTargetIndices.has(index)) el.classList.add('last-target');
         if (tile.void) {
           el.disabled = true;
           el.tabIndex = -1;
@@ -442,7 +473,7 @@
     }
 
     function scheduleHint(e) {
-      if (e?.target?.closest?.('#companionBar, .play-tools, #devPlay')) return;
+      if (e?.target?.closest?.('#companionBar, .play-tools, #devPlay, #goalBar')) return;
       clearHint();
       if (hammerArmed || state !== 'idle' || !level || level.kind === 'practice') return;
       hintTimer = setTimeout(() => {
