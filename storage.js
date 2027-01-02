@@ -5,6 +5,7 @@
     const pad = n => String(n).padStart(2, '0');
     return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
   }
+  const validDayKey = k => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k);
   function freshDaily(ms) {
     return { date: localDayKey(ms), progress: { pet: 0, harvest: 0, clear: 0 }, claimed: [], bonusClaimed: false };
   }
@@ -12,6 +13,7 @@
     boosters: { hammer: game.DATA.BOOSTERS.hammer.starter, shuffle: game.DATA.BOOSTERS.shuffle.starter, extraMoves: game.DATA.BOOSTERS.extraMoves.starter },
     dailyQuests: freshDaily(nowMs),
     dailyChallenge: { date: localDayKey(nowMs), cleared: false, bestScore: 0, bestStars: 0, rewardClaimed: false },
+    dailyChallengeClaimedDates: [],
     winStreak: 0,
     sheepRecords: {}, stats: { wolfDefends: 0, wolfRescues: 0, maxCombo: 0, levelsCleared: 0, bestWinStreak: 0 },
     soundMuted: false, bgmEnabled: true, shopRotation: null, shepherdVisit: null, shepherdCooldown: 0,
@@ -143,6 +145,13 @@
       if (natural(dc.bestScore)) out.dailyChallenge.bestScore = dc.bestScore;
       if (natural(dc.bestStars)) out.dailyChallenge.bestStars = Math.min(3, dc.bestStars);
     }
+    const claimedDateSet = new Set();
+    if (Array.isArray(raw.dailyChallengeClaimedDates)) {
+      for (const k of raw.dailyChallengeClaimedDates) if (validDayKey(k)) claimedDateSet.add(k);
+    }
+    if (object(dc) && dc.rewardClaimed === true && validDayKey(dc.date)) claimedDateSet.add(dc.date);
+    if (out.dailyChallenge.rewardClaimed) claimedDateSet.add(out.dailyChallenge.date);
+    out.dailyChallengeClaimedDates = [...claimedDateSet].sort().slice(-14);
     const rotation = raw.shopRotation, visit = raw.shepherdVisit;
     const validIds = (ids, pool, count) => Array.isArray(ids) && ids.length === count &&
       new Set(ids).size === count && ids.every(id => pool.some(item => item.id === id));
@@ -723,31 +732,45 @@
       data.wolfState.cooldownGames = Math.max(0, data.wolfState.cooldownGames - 1);
       return save(data);
     }
-    function recordDailyChallengeResult(finalScore, stars, reward = game.DATA.DAILY_CHALLENGE_REWARD) {
+    function grantDailyChallengeReward(data, reward) {
+      data.coins += reward?.coins || 0;
+      data.wool += reward?.wool || 0;
+      for (const [bId, cnt] of Object.entries(reward?.boosters || {})) {
+        if (Object.hasOwn(data.boosters, bId) && natural(cnt)) data.boosters[bId] += cnt;
+      }
+    }
+    function recordDailyChallengeResult(finalScore, stars, reward = game.DATA.DAILY_CHALLENGE_REWARD, challengeDate = null) {
       const data = load();
       const today = localDayKey(now());
+      const settledDate = validDayKey(challengeDate) ? challengeDate : today;
+      const isCrossDay = settledDate !== today;
       if (data.dailyChallenge.date !== today) {
         data.dailyChallenge = { date: today, cleared: false, bestScore: 0, bestStars: 0, rewardClaimed: false };
+      }
+      let firstClearNow = false;
+      if (isCrossDay) {
+        if (stars > 0 && !data.dailyChallengeClaimedDates.includes(settledDate)) {
+          firstClearNow = true;
+          data.dailyChallengeClaimedDates.push(settledDate);
+          grantDailyChallengeReward(data, reward);
+        }
+        return { save: save(data), firstClearNow, isNewBest: false, reward, settledDate, today, isCrossDay: true };
       }
       const dc = data.dailyChallenge;
       const isNewBest = natural(finalScore) && finalScore > dc.bestScore;
       if (isNewBest) dc.bestScore = finalScore;
       if (natural(stars) && stars > dc.bestStars) dc.bestStars = Math.min(3, stars);
-      let firstClearNow = false;
       if (stars > 0) {
         dc.cleared = true;
-        if (!dc.rewardClaimed) {
+        if (!dc.rewardClaimed && !data.dailyChallengeClaimedDates.includes(today)) {
           dc.rewardClaimed = true;
           firstClearNow = true;
-          data.coins += reward?.coins || 0;
-          data.wool += reward?.wool || 0;
-          for (const [bId, cnt] of Object.entries(reward?.boosters || {})) {
-            if (Object.hasOwn(data.boosters, bId) && natural(cnt)) data.boosters[bId] += cnt;
-          }
+          data.dailyChallengeClaimedDates.push(today);
+          grantDailyChallengeReward(data, reward);
           data.dailyQuests.progress.clear++;
         }
       }
-      return { save: save(data), firstClearNow, isNewBest, reward };
+      return { save: save(data), firstClearNow, isNewBest, reward, settledDate: today, today, isCrossDay: false };
     }
     function getTodayKey() { return localDayKey(now()); }
     return { claimStarterSheep, updateOnboarding, claimOnboardingReward,

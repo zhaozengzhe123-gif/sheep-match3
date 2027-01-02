@@ -19,10 +19,20 @@
     const sheepMeta = Object.fromEntries(SHEEP_CATALOG.map(s => [s.id, s]));
     const { AFFECTION_CONFIG, TAG_LABELS, PERSONALITIES, PASTURES, PASTURE_TIMES, PASTURE_WEATHERS, SHEEP_EXCHANGE_COST } = DATA;
     const activePasture = () => ['orchard', 'forest', 'starlight'].includes(session.save.activePasture) ? session.save.activePasture : 'meadow';
+    const slotsOf = id => session.save[id === 'orchard' ? 'orchardSlots' : id === 'forest' ? 'forestSlots' : id === 'starlight' ? 'starlightSlots' : 'pastureSlots'] || [];
     const slotsKey = () => activePasture() === 'orchard' ? 'orchardSlots' : activePasture() === 'forest' ? 'forestSlots' : activePasture() === 'starlight' ? 'starlightSlots' : 'pastureSlots';
     const activeSlots = () => session.save[slotsKey()];
     const activeDecor = () => session.save.decorPlacedByPasture?.[activePasture()] || session.save.decorPlaced;
-    let currentPastureId = null;
+    let currentPastureId = null, pastureMenuOpen = false;
+    function closePastureMenu() {
+      pastureMenuOpen = false;
+      const box = $('pastureSwitch');
+      const btn = box?.querySelector('.pasture-dropdown-btn');
+      const menu = box?.querySelector('.pasture-dropdown-menu');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      if (menu) menu.hidden = true;
+      $('pastureTopBar')?.classList.remove('menu-open');
+    }
     let toastTimer;
     function toast(message) {
       const el = $('pastureToast');
@@ -442,6 +452,7 @@
       $('fullscreenBar').hidden = !fullscreen;
       $('pastureFullscreen').setAttribute('aria-pressed', String(fullscreen));
       if (!fullscreen) setCleanView(false);
+      else closePastureMenu();
       if (arranging) setArrange(false);
       hideBubble();
       clearChatter();
@@ -683,16 +694,54 @@
         $('fsPasture').title = '切到' + nextPasture.name;
         $('fsPasture').setAttribute('aria-label', '切到' + nextPasture.name);
       }
-      $('pastureSwitch').replaceChildren(...PASTURES.map(p => {
+      const nowMs = Date.now();
+      const hasReadyBubble = id => slotsOf(id).some(sid => sid && session.save.woolReadyAt[sid] <= nowMs);
+      const otherPastureReady = PASTURES.some(p => p.id !== pId && session.save.unlockedLevel >= p.unlockLevel && hasReadyBubble(p.id));
+      const trigger = node('button', '', 'pasture-dropdown-btn');
+      trigger.type = 'button';
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.setAttribute('aria-label', '切换牧场，当前' + def.name);
+      trigger.append(node('span', def.icon + ' ' + def.name, 'pasture-dropdown-label'));
+      if (otherPastureReady) trigger.append(node('span', '', 'pasture-ready-dot'));
+      trigger.append(node('span', '▾', 'pasture-caret'));
+      const menu = node('div', '', 'pasture-dropdown-menu');
+      menu.setAttribute('role', 'listbox');
+      menu.setAttribute('aria-label', '选择牧场');
+      menu.hidden = true;
+      trigger.onclick = e => {
+        e.stopPropagation();
+        pastureMenuOpen = !pastureMenuOpen;
+        trigger.setAttribute('aria-expanded', String(pastureMenuOpen));
+        menu.hidden = !pastureMenuOpen;
+        $('pastureTopBar')?.classList.toggle('menu-open', pastureMenuOpen);
+        audio.select();
+      };
+      menu.replaceChildren(...PASTURES.map(p => {
         const unlocked = session.save.unlockedLevel >= p.unlockLevel;
-        const btn = button(unlocked ? p.icon + ' ' + p.name : '🔒 ' + p.name, () => {
+        const selected = p.id === pId;
+        const opt = button('', () => {
+          closePastureMenu();
           if (!unlocked) return toast('通关第 ' + (p.unlockLevel - 1) + ' 关解锁' + p.name + '！');
+          if (selected) return;
           session.save = store.setActivePasture(p.id);
           home();
-        }, unlocked ? '' : 'locked');
-        btn.setAttribute('aria-pressed', String(p.id === pId));
-        return btn;
+        }, 'pasture-option' + (selected ? ' active' : '') + (unlocked ? '' : ' locked'));
+        opt.type = 'button';
+        opt.setAttribute('role', 'option');
+        opt.setAttribute('aria-selected', String(selected));
+        const left = node('span', (unlocked ? p.icon : '🔒') + ' ' + p.name, 'pasture-option-name');
+        const count = slotsOf(p.id).filter(Boolean).length;
+        const metaText = unlocked
+          ? count + '/5' + (hasReadyBubble(p.id) ? ' 🧶' : '') + (selected ? ' ✓' : '')
+          : '第 ' + (p.unlockLevel - 1) + ' 关解锁';
+        const meta = node('small', metaText, 'pasture-option-meta');
+        opt.append(left, meta);
+        return opt;
       }));
+      pastureMenuOpen = false;
+      $('pastureTopBar')?.classList.remove('menu-open');
+      $('pastureSwitch').replaceChildren(trigger, menu);
     }
     function renderStage(opts = {}) {
       clearChatter();
@@ -789,7 +838,11 @@
     $('fsTime').onclick = () => $('timeToggle').click();
     $('fsWeather').onclick = () => $('weatherToggle').click();
     $('fsPhoto').onclick = () => capturePasturePhoto();
+    document.addEventListener('pointerdown', e => {
+      if (pastureMenuOpen && !$('pastureSwitch')?.contains(e.target)) closePastureMenu();
+    });
     document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && pastureMenuOpen) { closePastureMenu(); return; }
       if (e.key === 'Escape' && fullscreen && !modal.open && !$('homeView').hidden) setFullscreen(false);
     });
     $('arrangeDecor').onclick = () => setArrange(!arranging);
@@ -923,6 +976,7 @@
         [button('📦 仓库装饰库', () => openWarehouse('decor')), backHome()]);
     }
     function pause() {
+      closePastureMenu();
       clearChatter();
       stopStage();
       hideBubble();

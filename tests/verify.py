@@ -149,7 +149,7 @@ quests = data["DAILY_QUESTS"]
 check(len(quests) == 3 and [(q["id"], q["target"], q["coins"], q["wool"], q["boosters"]) for q in quests] ==
       [("pet",3,40,1,{}), ("harvest",2,50,0,{"hammer":1}), ("clear",1,60,2,{"extraMoves":1})] and
       data["DAILY_BONUS"] == {"coins":80, "wool":3, "boosters":{}}, "M23 daily quests and bonus")
-fields = """winStreak starlightSlots dailyChallenge forestSlots sheepRecords stats wolfDefends wolfRescues maxCombo levelsCleared bestWinStreak boosters dailyQuests starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
+fields = """dailyChallengeClaimedDates winStreak starlightSlots dailyChallenge forestSlots sheepRecords stats wolfDefends wolfRescues maxCombo levelsCleared bestWinStreak boosters dailyQuests starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
             trackProgress capturedFrom rescueBadges pastureSlots activeSheepId levelFirstThreeStarClaimed activeBattle wolfState rescueChances cooldownGames"""
 check(all(re.search(r"\b" + field + r"\s*:", files["storage.js"]) for field in fields.split()),
       "legacy save fields and per-level streaks")
@@ -579,8 +579,14 @@ check(isinstance(data.get("WIN_STREAK_CONFIG"), dict) and
       all(t in app for t in ("applyWinStreakBoosters(", "getWinStreakTier(", "audio.shuffle(", "audio.haptic(", "streak-badge", "moves-critical")) and
       all(t in audio for t in ("HAPTIC_PATTERNS", "function haptic(", "shuffle()")) and
       all(t in files["style.css"] for t in (".moves-critical", ".streak-badge", ".streak-result", ".streak-planted")) and
-      "sheep-match3-v2.17-m37" in sw_text,
+      ("sheep-match3-v2.17-m37" in sw_text or "sheep-match3-v2.18-m38" in sw_text),
       "M37 win streak opening boosters, windmill shuffle booster and haptic/low-move feel")
+check(all(t in files["storage.js"] for t in ("dailyChallengeClaimedDates", "isCrossDay", "settledDate")) and
+      "level.dateKey" in app and
+      all(t in view for t in ("pasture-dropdown-btn", "pasture-dropdown-menu", "pasture-option", "closePastureMenu")) and
+      all(t in files["style.css"] for t in (".pasture-dropdown-btn", ".pasture-dropdown-menu", ".pasture-option")) and
+      "sheep-match3-v2.18-m38" in sw_text,
+      "M38 cross-day daily challenge date settlement and unified pasture dropdown selector")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

@@ -2438,6 +2438,34 @@ addEventListener('DOMContentLoaded', () => {
     a.haptic('crit');
     a.setMuted(prevMuted);
   });
+  test('M38 每日挑战跨午夜结算按开局日期核算、保留新一天资格且昨日奖励不重复领取', () => {
+    let clock = new Date(2027, 5, 1, 23, 59, 0).getTime();
+    const store = memoryStore(() => clock);
+    const june1 = E.buildDailyChallenge(store.getTodayKey(), types);
+    check(june1.dateKey === '2027-06-01');
+    clock = new Date(2027, 5, 2, 0, 1, 0).getTime();
+    const cross = store.recordDailyChallengeResult(2400, 3, D.DAILY_CHALLENGE_REWARD, june1.dateKey);
+    check(cross.isCrossDay && cross.settledDate === '2027-06-01' && cross.today === '2027-06-02');
+    check(cross.firstClearNow && !cross.isNewBest);
+    check(cross.save.coins === 120 && cross.save.wool === 5 &&
+      cross.save.boosters.hammer === D.BOOSTERS.hammer.starter + 1);
+    check(cross.save.dailyChallenge.date === '2027-06-02' && !cross.save.dailyChallenge.cleared &&
+      !cross.save.dailyChallenge.rewardClaimed && cross.save.dailyChallenge.bestScore === 0);
+    const repeatOld = store.recordDailyChallengeResult(2900, 3, D.DAILY_CHALLENGE_REWARD, june1.dateKey);
+    check(repeatOld.isCrossDay && !repeatOld.firstClearNow && repeatOld.save.coins === 120 &&
+      !repeatOld.save.dailyChallenge.cleared);
+    const todayClear = store.recordDailyChallengeResult(2600, 2, D.DAILY_CHALLENGE_REWARD, store.getTodayKey());
+    check(!todayClear.isCrossDay && todayClear.firstClearNow && todayClear.isNewBest &&
+      todayClear.save.coins === 240 && todayClear.save.wool === 10 &&
+      todayClear.save.dailyChallenge.cleared && todayClear.save.dailyChallenge.rewardClaimed &&
+      todayClear.save.dailyChallenge.bestScore === 2600);
+    const restored = memoryStore(() => clock).importSaveCode(store.exportSaveCode());
+    check(restored.ok && restored.save.dailyChallengeClaimedDates.includes('2027-06-01') &&
+      restored.save.dailyChallengeClaimedDates.includes('2027-06-02'));
+    const migrated = store.save({ version: 1, dailyChallenge: { date: '2027-06-01', cleared: true, rewardClaimed: true, bestScore: 2100, bestStars: 2 } });
+    check(migrated.dailyChallengeClaimedDates.includes('2027-06-01') &&
+      migrated.dailyChallenge.date === '2027-06-02' && !migrated.dailyChallenge.cleared);
+  });
   const wolfStats = [];
   const bounds = {
     defense: { normal:[50,72], rare:[30,55], hidden:[15,40], empty:[55,78] },

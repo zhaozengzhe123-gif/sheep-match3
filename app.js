@@ -1245,7 +1245,7 @@
     const n = engine.computeLevelStars(finalScore, level, complete);
     if (n) audio.win(); else audio.lose();
     const prevStreak = save.winStreak || 0;
-    const dailyRes = level.isDaily ? store.recordDailyChallengeResult(finalScore, n) : null;
+    const dailyRes = level.isDaily ? store.recordDailyChallengeResult(finalScore, n, DATA.DAILY_CHALLENGE_REWARD, level.dateKey) : null;
     if (dailyRes) save = dailyRes.save;
     else save = store.recordLevelResult(level.id, n, LEVELS.length);
     harvestGreeting = true;
@@ -1309,16 +1309,26 @@
     if (level.isDaily) {
       if (complete) {
         const rw = dailyRes.reward || DATA.DAILY_CHALLENGE_REWARD;
-        const msg = dailyRes.firstClearNow
-          ? '🎉 每日挑战首通！获赠 🪙 +' + rw.coins + ' · 🧶 +' + rw.wool + ' · 🔨 +' + (rw.boosters?.hammer || 1)
-          : (dailyRes.isNewBest ? '🏆 刷新今日最高分：' + finalScore + ' 分！' : '今日最高分：' + save.dailyChallenge.bestScore + ' 分');
+        const msg = dailyRes.isCrossDay
+          ? (dailyRes.firstClearNow
+            ? '🌙 已按昨日（' + dailyRes.settledDate.slice(5) + '）挑战结算并补发首通奖：🪙 +' + rw.coins + ' · 🧶 +' + rw.wool + ' · 🔨 +' + (rw.boosters?.hammer || 1) + '；今日（' + dailyRes.today.slice(5) + '）新挑战首通资格已保留！'
+            : '🌙 已按昨日（' + dailyRes.settledDate.slice(5) + '）挑战结算（昨日首通奖已领过）；今日（' + dailyRes.today.slice(5) + '）新挑战首通资格已保留！')
+          : dailyRes.firstClearNow
+            ? '🎉 每日挑战首通！获赠 🪙 +' + rw.coins + ' · 🧶 +' + rw.wool + ' · 🔨 +' + (rw.boosters?.hammer || 1)
+            : (dailyRes.isNewBest ? '🏆 刷新今日最高分：' + finalScore + ' 分！' : '今日最高分：' + save.dailyChallenge.bestScore + ' 分');
         content.push(node('p', msg, 'reward'));
         if (companion) {
           save = store.addAffection(companion.id, AFFECTION_CONFIG.levelWinPoints);
           content.push(node('small', companion.name + ' · 好感 +' + AFFECTION_CONFIG.levelWinPoints));
         }
+      } else if (dailyRes.isCrossDay) {
+        content.push(node('p', '🌙 已跨过午夜，今日（' + dailyRes.today.slice(5) + '）已有全新每日挑战！', 'reward'));
       }
-      actions.unshift(button(complete ? '再刷高分' : '再试一次', () => start(level), ''));
+      if (dailyRes.isCrossDay) {
+        actions.unshift(button('🌟 挑战今日新关', () => start({ ...engine.buildDailyChallenge(store.getTodayKey(), TILES), kind: 'level', isDaily: true }), ''));
+      } else {
+        actions.unshift(button(complete ? '再刷高分' : '再试一次', () => start(level), ''));
+      }
       show(!n ? '每日挑战 · 还差一点' : '🌟 每日挑战通关！', content, actions, n > 0);
       return;
     }

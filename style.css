@@ -1072,12 +1072,49 @@ details h3 { margin: 14px 0 0; font-size: 13px; color: #345642 }
   position: absolute; top: 9.5%; left: 4%; right: 4%; z-index: 3;
   display: flex; align-items: center; justify-content: space-between; gap: 5px;
 }
-#pastureSwitch { display: flex; gap: 4px; flex-wrap: nowrap; min-width: 0 }
-#pastureSwitch button, #timeToggle, #weatherToggle {
-  padding: 4px 7px; font-size: 11px; border-radius: 14px; white-space: nowrap;
+#pastureTopBar.menu-open { z-index: 24 }
+#pastureSwitch { position: relative; flex: 0 1 auto; min-width: 0; overflow: visible }
+.pasture-dropdown-btn {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  padding: 5px 10px; font-size: 12px; font-weight: 800; border-radius: 14px; white-space: nowrap;
+  border: 1.5px solid #e6efd4; background: #fffbedf2; color: #2d5d3f; box-shadow: 0 2px #52743930;
+}
+.pasture-dropdown-btn[aria-expanded="true"] { background: #e6f4da; border-color: #77b36b; color: #1f5534 }
+.pasture-dropdown-label { overflow: hidden; text-overflow: ellipsis }
+.pasture-caret { font-size: 10px; opacity: .78; transition: transform .18s ease }
+.pasture-dropdown-btn[aria-expanded="true"] .pasture-caret { transform: rotate(180deg) }
+.pasture-ready-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto;
+  background: #f09029; box-shadow: 0 0 0 1.5px #fff;
+}
+.pasture-dropdown-menu {
+  position: absolute; top: calc(100% + 5px); left: 0; z-index: 24;
+  min-width: 196px; max-width: min(244px, 76vw); padding: 5px; border-radius: 16px;
+  display: grid; gap: 4px;
+  background: #fffdf5fa; border: 1.5px solid #d5e2c2; box-shadow: 0 10px 24px #1f391b33;
+  backdrop-filter: blur(8px);
+}
+.pasture-dropdown-menu[hidden] { display: none }
+.pasture-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 7px 9px; border-radius: 11px; border: 1px solid transparent;
+  background: #f7faef; color: #2e5339; font-size: 12px; font-weight: 700;
+  box-shadow: none; text-align: left; white-space: nowrap;
+}
+.pasture-option:hover:not(.active) { background: #ebf4df }
+.pasture-option.active { background: #2d6f49; color: #fff8cf; border-color: #ffe99e }
+.pasture-option.locked { background: #eef0e9; color: #72796e }
+.pasture-option-meta { font-size: 10.5px; font-weight: 700; opacity: .88 }
+#timeToggle, #weatherToggle {
+  padding: 5px 8px; font-size: 11.5px; border-radius: 14px; white-space: nowrap;
   border: 1px solid #fffdf2; background: #fffbede8; color: #365c3f; box-shadow: 0 2px #52743930;
 }
-#pastureSwitch button[aria-pressed="true"] { background: #2d6f49; color: #fff8cf; border-color: #ffe99e }
+.meadow.time-night .pasture-dropdown-menu {
+  background: #203057f5; border-color: #5670a6; box-shadow: 0 12px 26px #070e2466;
+}
+.meadow.time-night .pasture-option { background: #2a3d6b; color: #eff4ff }
+.meadow.time-night .pasture-option.active { background: #3b7c5a; color: #fff5c8; border-color: #ffe08a }
+.meadow.time-night .pasture-option.locked { background: #222e4d; color: #95a4c2 }
 #pastureFullscreen {
   padding: 4px 7px; font-size: 13px; border-radius: 14px; border: 1px solid #fffdf2;
   background: #fffbede8; color: #365c3f; box-shadow: 0 2px #52743930; line-height: 1.2;
@@ -1116,7 +1153,6 @@ body.pasture-fullscreen :is(.home-header, .selector, #mobileNav, #quickPlay, #de
   }
   @keyframes photoFlash { from { opacity: .82 } to { opacity: 0 } }
 }
-#pastureSwitch button.locked { background: #ecece3d9; color: #6c7268 }
 .meadow.time-dusk::after, .meadow.time-night::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
   transition: background .45s ease;
@@ -1189,10 +1225,10 @@ body.pasture-fullscreen :is(.home-header, .selector, #mobileNav, #quickPlay, #de
 @media (max-width: 1000px) {
   .meadow h2 { top: 2.5%; left: 3.5%; font-size: 16px }
   #grazing { font-size: 11px; padding: 3px 7px; margin-left: 4px }
-  #pastureTopBar { top: 9.2%; left: 3.5%; right: 3.5%; justify-content: space-between; gap: 2px; flex-wrap: nowrap; white-space: nowrap }
-  #pastureSwitch { gap: 2px; flex-wrap: nowrap }
-  #pastureFullscreen { padding: 3px 5px; font-size: 12px }
-  #pastureSwitch button, #timeToggle, #weatherToggle { padding: 3px 4px; font-size: 9.5px; line-height: 1.4 }
+  #pastureTopBar { top: 9.2%; left: 3.5%; right: 3.5%; justify-content: space-between; gap: 4px; flex-wrap: nowrap; white-space: nowrap }
+  #pastureFullscreen { padding: 3px 6px; font-size: 12px }
+  .pasture-dropdown-btn { padding: 4px 8px; font-size: 11px }
+  #timeToggle, #weatherToggle { padding: 4px 7px; font-size: 10.5px; line-height: 1.3 }
   #pastureBonus { top: 2.5%; right: 3.5%; left: auto; font-size: 10.5px; padding: 3px 7px }
   .bonus-popover { top: 9.8%; right: 3.5%; padding: 8px 10px; font-size: 11px }
   #pastureActions { top: 16.6% !important; left: 3.5%; right: 3.5% }
@@ -1702,8 +1738,6 @@ dialog.raid-fullscreen.raid-skip, .raid-skip *, .raid-skip *::before { animation
 
 .meadow.pasture-forest { filter: saturate(.96) }
 .meadow.pasture-starlight { filter: saturate(1.04) }
-#pastureSwitch { display: flex; gap: 4px; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch }
-#pastureSwitch::-webkit-scrollbar { display: none }
 .daily-challenge-banner {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   width: 100%; padding: 8px 12px; border-radius: 16px; text-align: left;
@@ -1723,9 +1757,8 @@ dialog.raid-fullscreen.raid-skip, .raid-skip *, .raid-skip *::before { animation
 }
 .daily-challenge-banner.is-cleared .dc-cta { background: #2d7548 }
 @media (max-width: 740px) {
-  #pastureSwitch { gap: 2px; flex-wrap: nowrap }
-  #pastureSwitch button { padding: 3px 3px; font-size: 9px }
-  #timeToggle, #weatherToggle { padding: 3px 4px; font-size: 9px }
+  .pasture-dropdown-btn { padding: 4px 7px; font-size: 10.5px }
+  #timeToggle, #weatherToggle { padding: 4px 6px; font-size: 10px }
 }
 
 /* M26: Music-box BGM toggle, tile burst particles and staged victory banner */
