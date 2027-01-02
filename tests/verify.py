@@ -7,7 +7,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-scripts = ["data.js", "storage.js", "engine.js", "wolf.js", "sheep.js", "pasture.js", "shop.js", "audio.js", "pasture-view.js", "modals-view.js", "battle-controller.js", "reward.js", "app.js"]
+scripts = ["data.js", "storage.js", "engine.js", "wolf.js", "sheep.js", "pasture.js", "shop.js", "audio.js", "pasture-view.js", "modals-view.js", "battle-controller.js", "reward.js", "game-controller.js", "app.js"]
 required = scripts + ["index.html", "style.css", "README.md", "tests/selftest.html", "tests/verify.py"]
 errors = []
 
@@ -96,7 +96,7 @@ shapes = {(l["rows"], l["cols"]) for l in levels}
 check(len(shapes) >= 7 and (6, 6) in shapes and (9, 9) in shapes and
       any(r != c for r, c in shapes) and sum(1 for l in levels if l.get("voids")) >= 15 and
       all(t in files["engine.js"] for t in ("voidCell", "isSolidBlocker", "stepDiagonalSlide", "settleVerticalAndSpawn")) and
-      all(t in files["app.js"] for t in ("--cols", "--rows", "classList.add('void')", "grid.classList.toggle('shaped'")) and
+      all(t in files["game-controller.js"] for t in ("--cols", "--rows", "classList.add('void')", "grid.classList.toggle('shaped'")) and
       all(t in files["style.css"] for t in (".tile.void", "#grid.shaped", "repeat(var(--cols")),
       "M28 dynamic 6x6-9x9 shapes, transparent voids and diagonal sliding gravity")
 check(all(l["crate"] for l in levels[6:12]) and all(l["ice"] for l in levels[12:18]) and
@@ -125,7 +125,7 @@ pasture = data["PASTURE_CONFIG"]
 check(pasture["scoreBonusPerSheep"] == .04 and pasture["battlePointsPerSheep"] == .03 and
       {"meadow_chorus","starlight_guard"} <= {b["id"] for b in pasture["synergies"]} and
       all(b["tag"] and b["minCount"] > 0 and b["effect"] for b in pasture["synergies"]), "pasture and synergies")
-for name in ("sheep.js", "engine.js", "wolf.js", "pasture.js", "shop.js", "pasture-view.js", "modals-view.js", "battle-controller.js", "reward.js", "app.js"):
+for name in ("sheep.js", "engine.js", "wolf.js", "pasture.js", "shop.js", "pasture-view.js", "modals-view.js", "battle-controller.js", "reward.js", "game-controller.js", "app.js"):
     code = files[name]
     if name not in ("pasture.js", "pasture-view.js", "app.js"):
         code = re.sub(r"""(?:chosen|kind)\s*[:=]+\s*'wool'|\[\s*'wool',""", "kind: 'fiber'", code)
@@ -164,6 +164,7 @@ for name, methods in {
     "modals-view.js": "createModalsView",
     "battle-controller.js": "createBattleController",
     "reward.js": "createRewardView",
+    "game-controller.js": "createGameController",
     "pasture.js": "computeCoverRect pickNonRepeatingLine buildDialoguePool pickConversation resolveSheepMood formatMoodLine triggerRescueCelebration isInWolfZone avoidWolfPoint enterReturningActor createWolfActor stepWolf createShepherdActor stepShepherd greetShepherd perspectiveScale getAffectionTier checkDecorOverlap findOpenDecorSpot clampPoint sortByDepth createSimulation stepSimulation petActor callActorsTo attractToDecor",
     "sheep.js": "sanitizeNickname formatSheepDisplayName formatSheepShortName computeCompanionDays buildSheepProfile computePastureStats "
                 "pickStarterSheep getOnboardingStep getGrazingSheep getActiveCompanion computePastureBonus createSkillRuntime chargeSkill "
@@ -184,7 +185,7 @@ runtime = "\n".join(files[name] for name in scripts + ["index.html", "style.css"
 check(not re.search(r"new\s+Audio\b|<audio\b|\blog[-_ ]?in\b|\bsign[-_ ]?in\b|登录|\.(mp3|wav|ogg)\b",
                     runtime, re.I), "no login or external audio")
 audio = files["audio.js"]
-app = "\n".join(files[name] for name in ("app.js", "modals-view.js", "battle-controller.js", "reward.js"))
+app = "\n".join(files[name] for name in ("app.js", "modals-view.js", "battle-controller.js", "reward.js", "game-controller.js"))
 view = files["pasture-view.js"]
 ui = app + "\n" + view
 methods = "select swap invalid clear special shuffle blast rainbow skill wolfRaid wolfCapture wolfFlee rescueRally rescueFarewell wolfHit win lose sheepTap woolCollect decorPlace giftOpen".split()
@@ -443,7 +444,7 @@ def app_function(name):
 
 
 attempt = app_function("attempt")
-loop = re.search(r"for \(const \[index, step\] of outcome\.steps\.entries\(\)\) \{(.*?)^    \}",
+loop = re.search(r"for \(const \[index, step\] of outcome\.steps\.entries\(\)\) \{(.*?)^ {4,6}\}",
                  attempt, re.M | re.S)
 battle_guard = re.escape("['defense','rescue'].includes(level.kind)")
 check(loop and re.search(r"await playStep\(.*?if \(isWolfBattle && wolf\.isBattleWon\(level, hp, step\.board\)\) \{\s*board = step\.board;\s*return battleResult\(true\);",
@@ -606,8 +607,16 @@ check("game.BattleController =" in files["battle-controller.js"] and
       all(fn not in files["app.js"] for fn in ("function raid(", "function rescue(", "function battleResult(",
           "function openGiftModal(", "function renderMilestones(", "function renderDailyChallengeBtn(",
           "function finishLevel(", "function levelResult(")) and
-      all(t in sw_text for t in ("./battle-controller.js", "./reward.js", "sheep-match3-v2.20-m40")),
+      all(t in sw_text for t in ("./battle-controller.js", "./reward.js", "sheep-match3-v2.")),
       "M40 battle-controller.js and reward.js extraction")
+check("game.GameController =" in files["game-controller.js"] and
+      "game.GameController.createGameController(" in files["app.js"] and
+      "requestAnimationFrame" not in files["game-controller.js"] and
+      all(fn not in files["app.js"] for fn in ("function start(", "function attempt(", "function playStep(",
+          "function render(", "function hud(", "function renderBoosters(", "function playMoveBonusFireworks(")) and
+      len(files["app.js"].splitlines()) < 750 and
+      all(t in sw_text for t in ("./game-controller.js", "sheep-match3-v2.21-m41")),
+      "M41 game-controller.js extraction and slim app.js entry point")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and
