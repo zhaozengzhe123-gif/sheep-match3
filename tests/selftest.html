@@ -1757,7 +1757,7 @@ addEventListener('DOMContentLoaded', () => {
     const stats = H.computePastureStats(catalog,D.DECORATIONS,D.LEVELS,legacy);
     check(stats.sheepOwned === 1 && stats.sheepTotal === 12 && stats.decorOwned === 1 && stats.decorTotal === 8);
     check(stats.totalStars === 4 && stats.maxStars === 72 && !Object.keys(legacy.sheepRecords).length);
-    check(Object.values(legacy.stats).length === 4 && Object.values(legacy.stats).every(n=>n===0));
+    check(Object.values(legacy.stats).length === 5 && Object.values(legacy.stats).every(n=>n===0));
     const clean = store.save({...legacy, stats:{maxCombo:-1,levelsCleared:'2',wolfDefends:3},
       sheepRecords:{[a.id]:{nickname:'  小羊  ',battles:1.5,pets:-1},[b.id]:{},unknown:{}}});
     check(Object.keys(clean.sheepRecords).length === 1 && clean.sheepRecords[a.id].nickname === '小羊');
@@ -2367,6 +2367,76 @@ addEventListener('DOMContentLoaded', () => {
     check(!second.firstClearNow && second.isNewBest && second.save.coins === 120 &&
       second.save.dailyChallenge.bestScore === 2800);
     check(Object.keys(second.save.levelStars).length === 0);
+  });
+  test('M37 连胜星火档位、开局赠送特效（不覆盖障碍/保留泥潭）、失败清零与每日挑战隔离', () => {
+    check(E.getWinStreakTier(0) === null);
+    check(E.getWinStreakTier(1).specials.join(',') === 'line');
+    check(E.getWinStreakTier(2).specials.join(',') === 'bomb');
+    check(E.getWinStreakTier(3).specials.join(',') === 'line,bomb');
+    check(E.getWinStreakTier(9).specials.join(',') === 'line,bomb');
+    const lv = D.LEVELS[3];
+    const base = E.createBoard(lv.rows, lv.cols, types.slice(0, lv.tileCount), seeded(41), lv);
+    const mudBefore = E.countMudLayers(base);
+    const g1 = E.applyWinStreakBoosters(base, 1, D.WIN_STREAK_CONFIG, seeded(42));
+    check(g1.planted.length === 1 && ['row', 'col'].includes(g1.planted[0].special));
+    check(E.countMudLayers(g1.board) === mudBefore);
+    const g3 = E.applyWinStreakBoosters(base, 3, D.WIN_STREAK_CONFIG, seeded(43));
+    check(g3.planted.length === 2);
+    check(g3.planted.some(p => ['row', 'col'].includes(p.special)) && g3.planted.some(p => p.special === 'bomb'));
+    for (const p of g3.planted) check(!base[p.row][p.col].blocked && !base[p.row][p.col].void);
+    check(E.countMudLayers(g3.board) === mudBefore);
+    const store = memoryStore();
+    store.recordLevelResult(1, 2);
+    store.recordLevelResult(2, 3);
+    store.recordLevelResult(3, 1);
+    check(store.load().winStreak === 3 && store.load().stats.bestWinStreak === 3);
+    store.recordDailyChallengeResult(100, 0);
+    check(store.load().winStreak === 3, '每日挑战失败不影响主线连胜');
+    const restored = memoryStore().importSaveCode(store.exportSaveCode());
+    check(restored.ok && restored.save.winStreak === 3 && restored.save.stats.bestWinStreak === 3);
+    store.recordLevelResult(4, 0);
+    check(store.load().winStreak === 0 && store.load().stats.bestWinStreak === 3);
+  });
+  test('M37 风车洗牌道具库存/消耗、旧存档迁移赠送、重排保留障碍与特效及狼战检查点', () => {
+    const store = memoryStore();
+    check(store.load().boosters.shuffle === D.BOOSTERS.shuffle.starter);
+    const migrated = store.save({ version: 1, boosters: { hammer: 0, extraMoves: 0 } });
+    check(migrated.boosters.hammer === 0 && migrated.boosters.extraMoves === 0 &&
+      migrated.boosters.shuffle === D.BOOSTERS.shuffle.starter);
+    const s1 = store.consumeBooster('shuffle');
+    check(s1.ok && s1.source === 'stock' && s1.save.boosters.shuffle === 0);
+    check(!store.consumeBooster('shuffle').ok);
+    store.addCoins(50); store.addWool(1);
+    const s2 = store.consumeBooster('shuffle');
+    check(s2.ok && s2.source === 'currency' && s2.save.coins === 15 && s2.save.wool === 0);
+    const lv = D.LEVELS[18];
+    const orig = E.createBoard(lv.rows, lv.cols, types.slice(0, lv.tileCount), seeded(77), lv);
+    const target = orig.flat().find(t => !t.blocked && !(t.crate > 0) && !(t.ice > 0));
+    target.special = 'bomb';
+    const shuffled = E.reshuffle(orig, types.slice(0, lv.tileCount), seeded(88), true);
+    check(!E.findMatches(shuffled).length && E.findValidMoves(shuffled).length > 0);
+    check(shuffled.flat().filter(t => t.special === 'bomb').length === 1);
+    check(E.countMudLayers(shuffled) === E.countMudLayers(orig));
+    check(E.countCrateLayers(shuffled) === E.countCrateLayers(orig));
+    check(E.countIceLayers(shuffled) === E.countIceLayers(orig));
+    const sig = b => b.flat().filter(t => !t.blocked && !(t.crate > 0) && !(t.ice > 0)).map(t => t.type + ':' + (t.special || '')).join('|');
+    check(sig(shuffled) !== sig(orig));
+    const def = W.buildDefenseBattle('normal', C);
+    store.saveActiveBattle({ kind: 'defense', tier: 'normal', board: E.createBoard(7, 7, types.slice(0, def.tileCount), seeded(91), def),
+      hp: def.hp, maxHp: def.hp, moves: def.moves, initialMoves: def.moves, tileCount: def.tileCount,
+      activeSheepId: null, skillCharge: 0, skillUses: 0, boosterUses: { hammer: 0, shuffle: 2, extraMoves: 0 } });
+    check(store.load().activeBattle.boosterUses.shuffle === 2);
+  });
+  test('M37 轻震动反馈与静音保护及洗牌音效', () => {
+    const a = globalThis.SheepMatch3.Audio;
+    const prevMuted = a.isMuted();
+    a.setMuted(true);
+    check(a.haptic('combo') === false);
+    a.shuffle();
+    a.setMuted(false);
+    a.shuffle();
+    a.haptic('crit');
+    a.setMuted(prevMuted);
   });
   const wolfStats = [];
   const bounds = {

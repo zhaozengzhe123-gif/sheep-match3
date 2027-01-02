@@ -5,7 +5,15 @@
     PROFILE_CONFIG: { maxNicknameLength: 8, bestFriendBadgeLevel: 5, bestFriendBadgeIcon: '👑', bestFriendBadgeLabel: '挚友纪念徽章' },
     BOOSTERS: {
       hammer: { id: 'hammer', name: '小木锤', icon: '🔨', desc: '敲除任意 1 格并剥 1 层泥（不耗步）', coins: 45, wool: 1, maxPerGame: 2, starter: 1 },
+      shuffle: { id: 'shuffle', name: '风车洗牌', icon: '🌀', desc: '立即重排棋盘图块（保留障碍与特效，不耗步）', coins: 35, wool: 1, maxPerGame: 2, starter: 1 },
       extraMoves: { id: 'extraMoves', name: '+3 步', icon: '🍬', desc: '本局立即增加 3 步', coins: 60, wool: 2, maxPerGame: 2, starter: 1 }
+    },
+    WIN_STREAK_CONFIG: {
+      tiers: [
+        { streak: 1, specials: ['line'], label: '开局送 1 个条纹' },
+        { streak: 2, specials: ['bomb'], label: '开局送 1 个炸弹' },
+        { streak: 3, specials: ['line', 'bomb'], label: '开局送条纹 + 炸弹' }
+      ]
     },
     DAILY_QUESTS: [
       { id: 'pet', name: '温柔问候', desc: '在牧场摸摸小羊 3 次', target: 3, coins: 40, wool: 1, boosters: {} },

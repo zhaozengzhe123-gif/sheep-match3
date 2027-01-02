@@ -142,14 +142,14 @@ check(wolf["trackGoal"] == 3 and wolf["captureRescueChances"] == 5 and wolf["def
 check(data.get("ONBOARDING_CONFIG") == dict(starterLevelId=1, starterSkillType="extra_moves",
       rewardCoins=60, rewardWool=3), "M12 starter and onboarding rewards")
 boosters = data["BOOSTERS"]
-check(set(boosters) == {"hammer", "extraMoves"} and
+check(set(boosters) == {"hammer", "shuffle", "extraMoves"} and
       {key: (b["id"], b["coins"], b["wool"], b["starter"], b["maxPerGame"]) for key,b in boosters.items()} ==
-      {"hammer": ("hammer",45,1,1,2), "extraMoves": ("extraMoves",60,2,1,2)}, "M23 booster costs, starting stock and limits")
+      {"hammer": ("hammer",45,1,1,2), "shuffle": ("shuffle",35,1,1,2), "extraMoves": ("extraMoves",60,2,1,2)}, "M23/M37 booster costs, starting stock and limits")
 quests = data["DAILY_QUESTS"]
 check(len(quests) == 3 and [(q["id"], q["target"], q["coins"], q["wool"], q["boosters"]) for q in quests] ==
       [("pet",3,40,1,{}), ("harvest",2,50,0,{"hammer":1}), ("clear",1,60,2,{"extraMoves":1})] and
       data["DAILY_BONUS"] == {"coins":80, "wool":3, "boosters":{}}, "M23 daily quests and bonus")
-fields = """starlightSlots dailyChallenge forestSlots sheepRecords stats wolfDefends wolfRescues maxCombo levelsCleared boosters dailyQuests starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
+fields = """winStreak starlightSlots dailyChallenge forestSlots sheepRecords stats wolfDefends wolfRescues maxCombo levelsCleared bestWinStreak boosters dailyQuests starterSheepClaimed onboarding dismissed rewardClaimed petted harvested battledWithCompanion shopRotation shepherdVisit shepherdCooldown orchardSlots decorPlacedByPasture activePasture pastureTime pastureWeather claimedMilestones petCooldownAt coins wool sheepAffection woolReadyAt decorOwned decorPlaced version unlockedLevel levelStars levelFailStreak bonusPoints sheepInventory status unlockedAt capturedAt
             trackProgress capturedFrom rescueBadges pastureSlots activeSheepId levelFirstThreeStarClaimed activeBattle wolfState rescueChances cooldownGames"""
 check(all(re.search(r"\b" + field + r"\s*:", files["storage.js"]) for field in fields.split()),
       "legacy save fields and per-level streaks")
@@ -167,7 +167,7 @@ for name, methods in {
                 "consumeSkillUse getOpeningExtraMoves mergeSpawnBias getScoreMultiplier getWolfDamageMultiplier "
                 "getMudBonusAddon pickSkillTarget pickCompanionCheer formatSkillBadge recommendCompanion",
     "engine.js": "pickHintMove createBoard resolveSwap resolveSkillEffect findMatches findValidMoves reshuffle drawThreeStarReward drawGiftBoxReward calculateStars "
-                 "countMudLayers countIceLayers countCrateLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias extractGoalHits planMoveBonusShots buildDailyChallenge",
+                 "countMudLayers countIceLayers countCrateLayers createGoalProgress applyStepToGoals areGoalsComplete computeLevelStars getSpawnBias extractGoalHits planMoveBonusShots buildDailyChallenge getWinStreakTier applyWinStreakBoosters",
     "wolf.js": "getOwnedSheep getCapturedSheep computeTargetWeights pickWolfTarget shouldTriggerRaid getDefenseTier "
                "chapterForUnlockedLevel getChapterSpec buildDefenseBattle buildRescueBattle countShieldCrates countCageLayers "
                "pickWeakTile createBattleRuntime didInterruptCounter isBattleWon computeStepDamage applyWolfCounterattack "
@@ -184,7 +184,7 @@ audio = files["audio.js"]
 app = files["app.js"]
 view = files["pasture-view.js"]
 ui = app + "\n" + view
-methods = "select swap invalid clear special blast rainbow skill wolfRaid wolfCapture wolfFlee rescueRally rescueFarewell wolfHit win lose sheepTap woolCollect decorPlace giftOpen".split()
+methods = "select swap invalid clear special shuffle blast rainbow skill wolfRaid wolfCapture wolfFlee rescueRally rescueFarewell wolfHit win lose sheepTap woolCollect decorPlace giftOpen".split()
 check(not re.search(r"\}\s*\n    (?:%s)\(" % "|".join(methods), audio.split("game.Audio =")[-1]),
       "audio method separators")
 check(all(token in audio for token in ("game.Audio =", "window.AudioContext", "window.webkitAudioContext",
@@ -533,7 +533,7 @@ check(all("renderSheepProfile(" in app_function(fn) for fn in ("visit", "visitWa
       all(t in selftest for t in ("M24", "H.computeCompanionDays(", "H.computePastureStats(", "H.buildSheepProfile(",
           "store.setSheepNickname(", "store.recordMaxCombo(", "store.recordSheepBattle(")),
       "M24 shared sheep profile, nickname, diary and pasture statistics")
-booster_ids = {"dailyBtn", "boosterBar", "useHammer", "useExtraMoves"}
+booster_ids = {"dailyBtn", "boosterBar", "useHammer", "useShuffle", "useExtraMoves"}
 check(booster_ids <= set(ids) and booster_ids <= refs and "'SHEEP1:'" in files["storage.js"] and
       "'hammer'" in files["engine.js"] and "onDailyChange?.()" in view and
       all(t in app for t in ("openDailyQuests(", "openBackupModal(", "renderBoosters(", "store.consumeBooster(",
@@ -573,6 +573,14 @@ check(all(t in sw_text for t in ("CACHE_NAME", "skipWaiting", "clients.claim", "
       "dailyChallengeBtn" in ids and "dailyChallengeBtn" in refs and
       all(t in files["style.css"] for t in (".daily-challenge-banner", ".pasture-starlight")),
       "M36 fourth starlight pasture, daily challenge level and offline PWA service worker")
+check(isinstance(data.get("WIN_STREAK_CONFIG"), dict) and
+      len(data["WIN_STREAK_CONFIG"].get("tiers", [])) == 3 and
+      {"useShuffle"} <= set(ids) and {"useShuffle"} <= refs and
+      all(t in app for t in ("applyWinStreakBoosters(", "getWinStreakTier(", "audio.shuffle(", "audio.haptic(", "streak-badge", "moves-critical")) and
+      all(t in audio for t in ("HAPTIC_PATTERNS", "function haptic(", "shuffle()")) and
+      all(t in files["style.css"] for t in (".moves-critical", ".streak-badge", ".streak-result", ".streak-planted")) and
+      "sheep-match3-v2.17-m37" in sw_text,
+      "M37 win streak opening boosters, windmill shuffle booster and haptic/low-move feel")
 fullscreen_ids = {"pastureFullscreen", "fullscreenBar", "fsTime", "fsWeather", "fsClean", "fsPhoto", "fsExit"}
 check(fullscreen_ids <= set(ids) and fullscreen_ids <= refs and
       all(t in files["style.css"] for t in (".is-fullscreen", ".clean-view", ".photo-preview", "#fullscreenBar")) and

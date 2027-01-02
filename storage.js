@@ -9,10 +9,11 @@
     return { date: localDayKey(ms), progress: { pet: 0, harvest: 0, clear: 0 }, claimed: [], bonusClaimed: false };
   }
   const fresh = nowMs => ({
-    boosters: { hammer: game.DATA.BOOSTERS.hammer.starter, extraMoves: game.DATA.BOOSTERS.extraMoves.starter },
+    boosters: { hammer: game.DATA.BOOSTERS.hammer.starter, shuffle: game.DATA.BOOSTERS.shuffle.starter, extraMoves: game.DATA.BOOSTERS.extraMoves.starter },
     dailyQuests: freshDaily(nowMs),
     dailyChallenge: { date: localDayKey(nowMs), cleared: false, bestScore: 0, bestStars: 0, rewardClaimed: false },
-    sheepRecords: {}, stats: { wolfDefends: 0, wolfRescues: 0, maxCombo: 0, levelsCleared: 0 },
+    winStreak: 0,
+    sheepRecords: {}, stats: { wolfDefends: 0, wolfRescues: 0, maxCombo: 0, levelsCleared: 0, bestWinStreak: 0 },
     soundMuted: false, bgmEnabled: true, shopRotation: null, shepherdVisit: null, shepherdCooldown: 0,
     coins: 0, wool: 0, sheepAffection: {}, petCooldownAt: {}, woolReadyAt: {}, decorOwned: [], decorPlaced: [],
     decorPlacedByPasture: { meadow: [], orchard: [], forest: [], starlight: [] }, activePasture: 'meadow', pastureTime: 'morning', pastureWeather: 'clear',
@@ -114,10 +115,13 @@
     if (!object(raw) || raw.version !== 1) return out;
     const { SHEEP_CATALOG, DECORATIONS, SHOP_CONFIG } = game.DATA;
     for (const id of Object.keys(game.DATA.BOOSTERS)) {
-      if (raw.boosters !== undefined) {
-        out.boosters[id] = object(raw.boosters) && natural(raw.boosters[id]) ? raw.boosters[id] : 0;
+      if (object(raw.boosters) && Object.hasOwn(raw.boosters, id)) {
+        out.boosters[id] = natural(raw.boosters[id]) ? raw.boosters[id] : 0;
+      } else if (raw.boosters !== undefined && !object(raw.boosters)) {
+        out.boosters[id] = 0;
       }
     }
+    if (natural(raw.winStreak)) out.winStreak = raw.winStreak;
     for (const key of Object.keys(out.stats)) {
       if (natural(raw.stats?.[key])) out.stats[key] = raw.stats[key];
     }
@@ -368,7 +372,11 @@
       if (stars) {
         data.dailyQuests.progress.clear++;
         data.stats.levelsCleared++;
+        data.winStreak = Math.min(Number.MAX_SAFE_INTEGER, (data.winStreak || 0) + 1);
+        data.stats.bestWinStreak = Math.max(data.stats.bestWinStreak || 0, data.winStreak);
         data.unlockedLevel = Math.max(data.unlockedLevel, Math.min(totalLevels, levelId + 1));
+      } else {
+        data.winStreak = 0;
       }
       return save(data);
     }

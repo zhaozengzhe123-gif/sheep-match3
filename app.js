@@ -25,10 +25,10 @@
   let battleRuntime = null;
   let refill, defaultTip;
   let companion, pastureBonus, skillRuntime, initialMoves, baseScore;
-  let boosterUses = { hammer: 0, extraMoves: 0 }, hammerArmed = false;
+  let boosterUses = { hammer: 0, shuffle: 0, extraMoves: 0 }, hammerArmed = false;
   let hintTimer, shakeTimer, resumeTimer;
   let speechTimer, reactTimer, recentCheers = [], lowMovesCheered = false, portraitKey = '';
-  let idleCheerCooldownUntil = 0, hintShownForTurn = false;
+  let idleCheerCooldownUntil = 0, hintShownForTurn = false, criticalMovesNudged = false;
   const playArea = grid.parentElement;
   const percentText = ratio => Math.round(100 * ratio) + '%';
   let selectedChapter = 1, selectedLevelId = 1;
@@ -609,6 +609,10 @@
     if (!save.levelFirstThreeStarClaimed[item.id]) {
       const badgeEl = node('span', '🎁 首三星可开礼盒', 'first-prize');
       meta.append(badgeEl);
+    }
+    const streakTier = save.winStreak >= 1 ? engine.getWinStreakTier(save.winStreak, DATA.WIN_STREAK_CONFIG) : null;
+    if (streakTier) {
+      meta.append(node('span', '🔥 ' + save.winStreak + '连胜 · ' + streakTier.label, 'streak-badge'));
     }
     $('levelInfo').replaceChildren(head, meta);
     const levelCompanionEl = $('levelCompanion');
@@ -1240,6 +1244,7 @@
     const finalScore = score + moveBonusTotal;
     const n = engine.computeLevelStars(finalScore, level, complete);
     if (n) audio.win(); else audio.lose();
+    const prevStreak = save.winStreak || 0;
     const dailyRes = level.isDaily ? store.recordDailyChallengeResult(finalScore, n) : null;
     if (dailyRes) save = dailyRes.save;
     else save = store.recordLevelResult(level.id, n, LEVELS.length);
@@ -1316,6 +1321,12 @@
       actions.unshift(button(complete ? '再刷高分' : '再试一次', () => start(level), ''));
       show(!n ? '每日挑战 · 还差一点' : '🌟 每日挑战通关！', content, actions, n > 0);
       return;
+    }
+    if (complete) {
+      const nextTier = engine.getWinStreakTier(save.winStreak, DATA.WIN_STREAK_CONFIG);
+      content.push(node('p', '🔥 连胜星火 ×' + save.winStreak + (nextTier ? ' · 下局' + nextTier.label : ''), 'streak-result'));
+    } else if (prevStreak >= 1) {
+      content.push(node('small', '原 ' + prevStreak + ' 连胜星火已熄灭，下一局重新点亮！', 'streak-lost'));
     }
     let claimedStarter = null;
     if (complete && level.id === DATA.ONBOARDING_CONFIG.starterLevelId && !save.starterSheepClaimed) {
@@ -1625,7 +1636,13 @@
     renderCompanion();
     if (level.kind === 'practice') return;
     $('moves').textContent = moves;
-    $('moves').parentElement?.classList.toggle('moves-low', moves <= 5);
+    const movesPill = $('moves').parentElement;
+    movesPill?.classList.toggle('moves-low', moves > 3 && moves <= 5);
+    movesPill?.classList.toggle('moves-critical', moves > 0 && moves <= 3);
+    if (moves > 0 && moves <= 3 && !criticalMovesNudged && moves < initialMoves) {
+      criticalMovesNudged = true;
+      audio.haptic('tap');
+    }
     if (level.kind !== 'level') {
       const icon = level.wolfIcon || '🐺', title = level.wolfTitle || '大灰狼';
       $('hpText').textContent = icon + ' ' + title + ' HP ' + hp + ' / ' + level.hp;
@@ -1751,13 +1768,15 @@
     $('useHammer').setAttribute('aria-pressed', String(hammerArmed));
     grid.classList.toggle('hammer-targeting', hammerArmed);
     if ($('boosterBar').hidden) return;
-    for (const [id, btn] of [['hammer', $('useHammer')], ['extraMoves', $('useExtraMoves')]]) {
+    const canShuffle = board.flat().filter(t => t && !t.blocked && !(t.crate > 0) && !(t.ice > 0)).length >= 2;
+    for (const [id, btn] of [['hammer', $('useHammer')], ['shuffle', $('useShuffle')], ['extraMoves', $('useExtraMoves')]]) {
       const def = DATA.BOOSTERS[id], stock = save.boosters[id], used = boosterUses[id];
-      const prefix = def.icon + (id === 'extraMoves' ? ' +3' : '');
+      const prefix = def.icon + (id === 'extraMoves' ? '+3' : '');
       btn.textContent = prefix + (stock > 0 ? ' ×' + stock : ' ' + def.coins + '🪙');
       btn.setAttribute('aria-label', def.name + (stock > 0 ? ' 剩余 ' + stock + ' 个' : ' ' + def.coins + ' 金币 ' + def.wool + ' 羊毛'));
       btn.title = def.desc + (stock > 0 ? '' : '（消耗 ' + def.coins + '🪙 ' + def.wool + '🧶）') + ' · 本局已用 ' + used + '/' + def.maxPerGame;
       btn.disabled = state !== 'idle' || used >= def.maxPerGame ||
+        (id === 'shuffle' && !canShuffle) ||
         (!stock && (save.coins < def.coins || save.wool < def.wool));
     }
   }
@@ -1788,6 +1807,26 @@
     if (arm) $('tip').textContent = '🔨 点击棋盘任意可消图块敲掉（不耗步），再点按钮取消';
     else scheduleHint();
     renderBoosters();
+  };
+  $('useShuffle').onclick = () => {
+    if (state !== 'idle' || $('useShuffle').disabled || !level || level.kind === 'practice') return;
+    if (!spendBooster('shuffle')) return;
+    clearHint();
+    board = engine.reshuffle(board, types, Math.random, true);
+    audio.shuffle();
+    render(board);
+    if (!motion.matches) {
+      grid.animate([
+        { transform: 'scale(.96) rotate(-1.5deg)', opacity: .45 },
+        { transform: 'scale(1.02) rotate(1deg)', opacity: .92 },
+        { transform: 'none', opacity: 1 }
+      ], { duration: 340, easing: 'ease-out' });
+    }
+    if (['defense','rescue'].includes(level.kind)) checkpoint({ board, steps: [] });
+    hud();
+    scheduleHint();
+    $('turnReport').textContent = '🌀 风车洗牌完成，棋盘已重新排列！';
+    if (companion) speakCompanion('tap', 'cheer', { text: '呼啦啦～棋盘焕然一新，好机会来啦！', emote: '🌀' });
   };
   $('useExtraMoves').onclick = () => {
     if (!spendBooster('extraMoves')) return;
@@ -1935,13 +1974,14 @@
     clearTimeout(resumeTimer);
     $('toast').hidden = true;
     level = item;
-    boosterUses = { hammer: 0, extraMoves: 0, ...snapshot?.boosterUses };
+    boosterUses = { hammer: 0, shuffle: 0, extraMoves: 0, ...snapshot?.boosterUses };
     hammerArmed = false;
     invalidStreak = 0;
     recentCheers = [];
     lowMovesCheered = false;
     idleCheerCooldownUntil = 0;
     hintShownForTurn = false;
+    criticalMovesNudged = false;
     clearCompanionSpeech();
     $('companionToggle').setAttribute('aria-expanded', 'false');
     const normal = level.kind === 'level';
@@ -1967,6 +2007,11 @@
       : Math.random;
     board = snapshot?.board ?? (demo ? practiceBoard(lesson) :
       engine.createBoard(level.rows, level.cols, types, openingRng, level));
+    let streakBonus = null;
+    if (normal && !item.isDaily && !snapshot && save.winStreak >= 1) {
+      streakBonus = engine.applyWinStreakBoosters(board, save.winStreak, DATA.WIN_STREAK_CONFIG, Math.random);
+      board = streakBonus.board;
+    }
     battleRuntime = (!normal && !demo)
       ? wolf.createBattleRuntime(level, types.map(t => t.id), Math.random, snapshot) : null;
     goalProgress = normal ? engine.createGoalProgress(level, board) : [];
@@ -2008,6 +2053,7 @@
       item.battleMode === 'cage_rescue' ? '第' + item.chapter + '章 · 破笼营救 · ' + item.rows + '×' + item.cols : '特效暴击 · 连消增伤';
     $('mechanic').textContent = demo ? '不限步 · 不计入存档' : normal ? item.difficultyLabel + ' · ' + item.rows + '×' + item.cols : modeDesc;
     if (initialMoves > level.moves) $('mechanic').textContent += ' · +' + (initialMoves - level.moves) + ' 步';
+    if (streakBonus?.tier) $('mechanic').textContent += ' · 🔥' + save.winStreak + '连胜';
     $('target').replaceChildren();
     if (item.kind === 'defense') {
       $('target').textContent = item.hasOwnedSheep ? '守护 牧场羊群' : '守护 空牧场';
@@ -2025,6 +2071,12 @@
     $('tip').textContent = defaultTip;
     hud();
     render(board);
+    if (streakBonus?.planted?.length) {
+      for (const p of streakBonus.planted) cell(p)?.classList.add('new-special', 'streak-planted');
+      $('toast').textContent = '🔥 ' + save.winStreak + ' 连胜星火！' + streakBonus.tier.label;
+      $('toast').hidden = false;
+      resumeTimer = setTimeout(() => { $('toast').hidden = true; }, 1900);
+    }
     if (demo) {
       $('lesson').value = String(level.id);
       $('lessonTip').textContent = lesson.text;
@@ -2265,6 +2317,7 @@
   async function playStep(step, index, total, stepReport = null) {
     effects.replaceChildren();
     audio.clear(index);
+    if (index >= 1) audio.haptic('combo');
     if (step.rainbows.length) audio.rainbow();
     else if (step.blasts.length) audio.blast();
     else if (step.lines.length || step.spawned.length) audio.special();
@@ -2443,6 +2496,7 @@
       }
       if (turn.interrupted) {
         audio.skill();
+        audio.haptic('crit');
         hp = turn.hp;
         const popup = node('span', '⚡ 打断 -' + turn.interruptDamage, 'damage crit');
         $('combatHud').append(popup);
@@ -2453,6 +2507,7 @@
         await wait(motion.matches ? 80 : 420);
       } else if (turn.countered) {
         audio.wolfRaid();
+        audio.haptic('crit');
         hp = turn.hp;
         if (!motion.matches) {
           clearTimeout(shakeTimer);
@@ -2596,6 +2651,7 @@
     if (!DATA.DEV_MODE) return;
     const { rescueChances, cooldownGames } = save.wolfState;
     $('devStatus').textContent = '拥有: ' + owned().length + ' | 被抓: ' + captured().length +
+      ' | 连胜: ' + (save.winStreak || 0) +
       ' | 营救机会: ' + rescueChances + ' | 来袭冷却: ' + cooldownGames +
       ' | 追踪: ' + (save.wolfState.trackProgress || 0) + '/' + (config.trackGoal || 3) +
       ' | 牧羊人: ' + (Shop.isShepherdActive(save.shepherdVisit, Date.now()) ? '来访中' : '未到访') + ' · 冷却 ' + save.shepherdCooldown;

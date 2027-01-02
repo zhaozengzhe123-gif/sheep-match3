@@ -148,13 +148,17 @@
     return board;
   }
 
-  function reshuffle(board, types, rng = Math.random) {
+  function reshuffle(board, types, rng = Math.random, avoidSame = false) {
     const tiles = board.flat().filter(t => isSwappable(t));
+    const sigOf = list => list.map(t => t.type + ':' + (t.special || '')).join('|');
+    const origSig = avoidSame && tiles.length >= 2 ? sigOf(tiles) : null;
+    const canChange = origSig !== null && new Set(tiles.map(t => t.type + ':' + (t.special || ''))).size >= 2;
     for (let n = 0; n < 64; n++) {
       for (let i = tiles.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
         [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
       }
+      if (canChange && n < 32 && sigOf(tiles) === origSig) continue;
       let k = 0;
       const candidate = board.map(line => line.map(t => !isSwappable(t) ? t : onCell(tiles[k++], t)));
       if (!findMatches(candidate).length && findValidMoves(candidate).length) return candidate;
@@ -709,8 +713,41 @@
     };
   }
 
+  function getWinStreakTier(winStreak, config = game.DATA.WIN_STREAK_CONFIG) {
+    if (!(winStreak >= 1) || !config?.tiers?.length) return null;
+    let best = null;
+    for (const tier of config.tiers) {
+      if (tier.streak <= winStreak && (!best || tier.streak > best.streak)) best = tier;
+    }
+    return best;
+  }
+
+  function applyWinStreakBoosters(board, winStreak, config = game.DATA.WIN_STREAK_CONFIG, rng = Math.random) {
+    const tier = getWinStreakTier(winStreak, config);
+    if (!tier) return { board, planted: [], tier: null };
+    const next = copy(board);
+    const candidates = [];
+    next.forEach((line, row) => line.forEach((tile, col) => {
+      if (isSwappable(tile) && !tile.special && tile.type !== 'rainbow') candidates.push({ row, col });
+    }));
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    }
+    const planted = [];
+    const count = Math.min(tier.specials.length, candidates.length);
+    for (let i = 0; i < count; i++) {
+      const p = candidates[i];
+      const kind = tier.specials[i];
+      const special = kind === 'line' ? (rng() < 0.5 ? 'row' : 'col') : kind;
+      next[p.row][p.col] = { ...next[p.row][p.col], special };
+      planted.push({ row: p.row, col: p.col, special });
+    }
+    return { board: next, planted, tier };
+  }
+
   game.Engine = { pickHintMove, createBoard, findMatches, findValidMoves, areAdjacent, resolveSwap, resolveSkillEffect,
     countMudLayers, countIceLayers, countCrateLayers, createGoalProgress, applyStepToGoals, areGoalsComplete, computeLevelStars, getSpawnBias,
-    extractGoalHits, planMoveBonusShots, buildDailyChallenge,
+    extractGoalHits, planMoveBonusShots, buildDailyChallenge, getWinStreakTier, applyWinStreakBoosters,
     calculateStars, drawThreeStarReward, drawGiftBoxReward, reshuffle };
 })();
